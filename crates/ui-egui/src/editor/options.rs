@@ -181,7 +181,7 @@ pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, arrows:
         ));
     }
     // A profile is lines a sweep builds: it isn't placed, cut or hosted, so it has none of a component's placement rows.
-    if category == Category::Profile {
+    if matches!(category, Category::Profile | Category::Truss) {
         tick(ui, SHARED, &mut o.shared, true);
         text(ui, salt, OMNICLASS_NUMBER, &mut o.omniclass_number, w, Some("23.30.20.17"));
         text(ui, salt, OMNICLASS_TITLE, &mut o.omniclass_title, w, None);

@@ -1,11 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
 <title>Fixture</title>
 <g transform="translate(-0.34 0.28) scale(1.3613)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M8.8 13.5h6.4l-1.1 7.1H10Z" fill="#b3b3b1"/>
-<path d="M3 10.1q1 7 9 7t9-7Z" fill="#dededc"/>
-<ellipse cx="12" cy="10.1" rx="9" ry="3" fill="#f4f4f2"/>
-<path d="M12 10V4.5q0-2 2-2h1.7q1.6 0 1.6 2v1.8" fill="none"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M8.8 13.5h6.4l-1.1 7.1H10Z" fill="#6D81A2" stroke="#1F2021" stroke-width="0.771"/>
+<path d="M3 10.1q1 7 9 7t9-7Z" fill="#546782" stroke="#1F2021" stroke-width="0.771"/>
+<ellipse cx="12" cy="10.1" rx="9" ry="3" fill="#8DA3C3" stroke="#1F2021" stroke-width="0.771"/>
+<path d="M12 10V4.5q0-2 2-2h1.7q1.6 0 1.6 2v1.8" fill="none" stroke="#1F2021" stroke-width="2.13"/>
+<path d="M12 10V4.5q0-2 2-2h1.7q1.6 0 1.6 2v1.8" fill="none" stroke="#3A88EE" stroke-width="1.03"/>
 </g>
 </g>
 </svg>

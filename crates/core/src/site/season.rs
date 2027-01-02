@@ -82,6 +82,11 @@ pub fn of(m: &Model, month: u8) -> BTreeMap<(Id, u8), Rgb> {
                     out.insert((id, CANOPY), *rgb);
                 }
             }
+            Element::Creeper(x) => {
+                if let Some(rgb) = x.kind(m).and_then(|t| kinds.get(&(t.family.as_str(), t.type_name.as_str()))) {
+                    out.insert((id, CANOPY), *rgb);
+                }
+            }
             Element::PlantingArea(a) => {
                 for (i, s) in a.mix.iter().enumerate() {
                     if let (Some(rgb), Ok(i)) = (kinds.get(&(s.family.as_str(), s.type_name.as_str())), u8::try_from(i)) {

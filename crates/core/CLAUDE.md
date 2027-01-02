@@ -68,7 +68,7 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 | Levels, walls, floors, roofs, ceilings, shafts, stairs | [levels, walls and roofs](../../docs/areas/levels-walls-roofs.md) |
 | Building codes, their rules and checks (fast and spatial) | [building codes](../../docs/areas/building-codes.md) |
 | Plans, sections, 3D, visibility and graphics, templates, scale and detail | [views and graphics](../../docs/areas/views-and-graphics.md), [performance](../../docs/performance.md) |
-| Tags in sections and elevations, and what Tag All leaves out there (`tag_sight.rs`) | [the desktop](../../docs/areas/desktop.md) |
+| Tags in sections and elevations: where they point, and what Tag All leaves out there (`tag_sight.rs`) | [the desktop](../../docs/areas/desktop.md) |
 | Schedules and project parameters | [schedules](../../docs/areas/schedules.md), [parameters](../../docs/areas/parameters.md) |
 | Windows joined into one, and the fields that read them (`window_units.rs`) | [schedules](../../docs/areas/schedules.md) |
 | The parameters every project has: Type Mark, Comments, Manufacturer, Fire Rating, … (`type_mark.rs`) | [parameters](../../docs/areas/parameters.md#the-parameters-every-project-has) |
@@ -76,6 +76,7 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 | Sizes written as window and door tags letter them, 3⁰5⁰ (`size_text.rs`) | [schedules](../../docs/areas/schedules.md) |
 | Tag types: what tags say and how they draw (`tag_types.rs`); tags that lose what they name find another (`tag_hosts.rs`); clear spots for tags, and the check of them (`tag_spots.rs`); views that tag what is drawn in them (`tag_drawn.rs`); tags of a layer or a face, saying its material (`tag_parts.rs`); keynotes: their tags, what holds a number and what follows the list (`classification/keynotes/tags.rs`) | [the desktop](../../docs/areas/desktop.md) |
 | Phases and design options | [phasing](../../docs/areas/phasing.md) |
+| Parts of walls, floors, roofs, ceilings and components, layer by layer: their solids, quantities and conflicts | [parts](../../docs/areas/parts.md) |
 | Masses and what they make | [masses](../../docs/areas/massing.md) |
 | Families, forms, materials, textures, paint, favorites | [families](../../docs/areas/families.md) |
 | Beams, columns, footings, pipes, conduits, fixtures | [structure and MEP](../../docs/areas/structure-and-mep.md), [disciplines](../../docs/disciplines.md) |
@@ -86,7 +87,7 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 | OpenStreetMap buildings, their shells, fetching buildings | [OSM import](../../docs/areas/osm-import.md), [geofetch](../../docs/areas/geofetch.md), [masses](../../docs/areas/massing.md#building-shell) |
 | Autosave and recovery | [autosave](../../docs/autosave.md) |
 | The site: toposolids, toposurfaces, paths, stormwater (`site/`; a top's pieces found by place: `site/pieces.rs`; what a drag of a shape point would change: `shape_change.rs`), heights for flat contours (`site/flat.rs`), what may be built on a property (`site/limits.rs`, on `overlay.rs`: regions cut and joined) | [the site](../../docs/areas/site.md), [LandXML](../../docs/areas/landxml.md) |
-| Planting: the plant library (`plants.rs`, made by `tools/plants/`), the project's plant databases, search and files (`plants/database.rs`, `exchange.rs`, `commands.rs`), a planting type's plant and its parameters (`plants/params.rs`), the generic plant families and a plant's shown size (`plants/generic.rs`, `growth.rs`), their plan symbols (`plants/symbol.rs`), their low-poly shapes in 3D views (`plants/lowpoly.rs`; tests in `low_poly_tests.rs`), planting areas (`site/planting.rs`), hedges (`site/hedge.rs`) and the planting schedule's rows (`plants/schedule.rs`) | [planting](../../docs/areas/planting.md) |
+| Planting: the plant library (`plants.rs`, made by `tools/plants/`), the project's plant databases, search and files (`plants/database.rs`, `exchange.rs`, `commands.rs`), a planting type's plant and its parameters (`plants/params.rs`), the generic plant families and a plant's shown size (`plants/generic.rs`, `growth.rs`), their plan symbols (`plants/symbol.rs`), their low-poly shapes in 3D views (`plants/lowpoly.rs`; tests in `low_poly_tests.rs`), planting areas (`site/planting.rs`), hedges (`site/hedge.rs`), creepers (`site/creeper.rs`; tests in `creeper_tests.rs`) and the planting schedule's rows (`plants/schedule.rs`) | [planting](../../docs/areas/planting.md) |
 
 ## Testing
 
@@ -126,12 +127,10 @@ The core caches what it works out from the model and keeps the whole computation
   a type say and where they stand kept for the elements' state (a command's copy makes them again); and large tops' planes and
   triangulations, which an edit changes only where it touches. The lookup is brought up to date by what changed (`Model::lookup`). Walls with reveals cut (`grooved`) are kept by
   what went into the cut, compared whole, and shared by a model's copies.
-- `derived/roofs.rs`: each roof's heights and its slab's pieces, which a plan asks of every roof it shows at each draw
-  (`Model::roof_heights`, `Model::roof_prisms_kept`), kept until the roof, its level, the roof it joins, that one's level or a
-  type changes. The model's copies share them. A drawing pass that needs every roof reads these, never `roof_prisms`.
-- `derived/roofs.rs`: each roof's heights and its slab's pieces, which a plan asks of every roof it shows at each draw
-  (`Model::roof_heights`, `Model::roof_prisms_kept`), kept until the roof, its level, the roof it joins, that one's level or a
-  type changes. The model's copies share them. A drawing pass that needs every roof reads these, never `roof_prisms`.
+- `model/roof_join.rs` refuses cycles and paths longer than 32 joins before cutting. `derived/roofs.rs` keeps each roof's heights and
+  slab pieces (`Model::roof_heights`, `Model::roof_prisms_kept`) until that roof, any host along the chain, a level they
+  use or a type changes. The model's copies share them. A pass that draws every roof reads these, never `roof_prisms`.
+- `derived/creepers.rs`: each creeper's leaves, kept until the creeper or its type's leaves change ([planting](../../docs/areas/planting.md#creepers)).
 - `walls/index.rs`: the walls and runs by plan tile and height, kept with the model (`Model::wall_index`) and brought up to
   date from the one before by what a command changed (`Index::updated`); in tests held to the index made of every element.
 - `routing/ports.rs`: the ports of pipes, ducts, trays and conduits (runs' ends and components' connectors) by millimetre
@@ -139,6 +138,9 @@ The core caches what it works out from the model and keeps the whole computation
   tests held to the ports made of every element. `routing::ports::dirty` is the joints an edit touched: what routing solves
   after a command, never a scan of the model ([routing](../../docs/areas/routing.md)). `routing/graph.rs`: one carrier's
   network (nodes, edges through fittings, groups, open ends, warnings), worked out on request; `network.rs` answers with it.
+- `hangers.rs`: what a hanger holds and what holds it: its rod, worked out after the commands that reach it
+  (`unsettled_hangers`, in tests held to working all of them out); `commands/hanger.rs`: `hanger`. `ifc/hvac.rs`: hangers,
+  capacities and airflows in IFC ([HVAC](../../docs/areas/hvac.md)).
 - `irrigation/`: irrigation pipes, a run category of the routing carrier `Pipe`: `irrigation/follow.rs`, a run following the
   ground at a depth (`Run::follow`, its ends and 3D line worked out from the ground, the runs a ground edit moves, its
   checks and fold warnings); `irrigation/drip.rs`, drip lines (`RunType::drip`, the code's `drip_lines`, a run's flow);

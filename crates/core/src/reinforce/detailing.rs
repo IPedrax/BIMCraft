@@ -116,6 +116,16 @@ pub struct BondRules {
     pub lb_bars_min: Option<f64>,
 }
 
+impl BondRules {
+    /// The surface of a bar of steel `grade`, by the name its factor has: the one `grades` gives the grade, as the code
+    /// writes it, else as a user may, as a `check` names its standard (`ca-60` and `CA 60` are `CA-60`), else `ribbed`.
+    pub(crate) fn surface_of(&self, grade: &str) -> &str {
+        let key = crate::reinforce::plain(grade);
+        let loose = || self.grades.iter().find(|(g, _)| crate::reinforce::plain(g) == key).map(|(_, s)| s);
+        self.grades.get(grade).or_else(loose).map_or("ribbed", String::as_str)
+    }
+}
+
 /// A least length: the most of `lb` times the length it is of, `bars` diameters and `mm`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -472,11 +482,7 @@ impl Norm {
     pub(super) fn lb_rqd(&self, d: f64, grade: &str, good: bool) -> Result<f64, String> {
         let b = self.rules.bond.as_ref().ok_or("bond")?;
         let (fck, fyk) = self.fck.zip(self.fyk).ok_or("fck")?;
-        // A grade as the code writes it, else as a user may, as a `check` names its standard: `ca-60` and `CA 60` are `CA-60`.
-        let key = crate::reinforce::plain(grade);
-        let loose = || b.grades.iter().find(|(g, _)| crate::reinforce::plain(g) == key).map(|(_, s)| s);
-        let surface = b.grades.get(grade).or_else(loose).map_or("ribbed", String::as_str);
-        let eta1 = *b.surface.get(surface).ok_or("surface")?;
+        let eta1 = *b.surface.get(b.surface_of(grade)).ok_or("surface")?;
         let l = &b.large;
         let eta2 = if d > l.over + EPS || (l.inclusive && d >= l.over - EPS) { (l.of - d) / l.per } else { 1.0 };
         let fctd = b.alpha_ct * fctk(b.fck_max.map_or(fck, |m| fck.min(m))) / b.gamma_c;

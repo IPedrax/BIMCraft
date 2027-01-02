@@ -277,3 +277,96 @@ fn shift_and_two_fingers_orbit_the_3d_view_both_ways() {
     assert_eq!(turned.scale, before.scale);
     assert!((h.state().screen3(face) - at).length() < 3.0, "about the point under the pointer");
 }
+
+fn mac_wheel(source: MouseWheelSource, phase: TouchPhase, delta: Vec2, modifiers: Modifiers) -> Event {
+    Event::MouseWheel { unit: MouseWheelUnit::Point, delta, phase, modifiers, source }
+}
+
+fn mac_scroll(h: &mut Harness<BimApp>, source: MouseWheelSource, phase: TouchPhase, delta: Vec2, modifiers: Modifiers) {
+    window(h, vec![Event::ModifiersChanged(modifiers), mac_wheel(source, phase, delta, modifiers)]);
+}
+
+#[test]
+fn shift_trackpad_orbit_keeps_the_selected_wall_at_its_screen_position() {
+    let mut h = app(BOX);
+    shortcut(&mut h, "3D");
+    let wall = *h.state().session.model.elements.iter().find(|(_, element)| element.category() == "wall").unwrap().0;
+    let scene = bimcraft_core::view3d::Scene::new(&h.state().session.model);
+    let (lo, hi) = scene.extent_of(&[wall]).unwrap();
+    let pivot = std::array::from_fn(|i| (lo[i] + hi[i]) / 2.0);
+    let at = h.state().orbit.rect.center();
+    h.state_mut().selection = vec![wall];
+    window(&mut h, vec![Event::PointerMoved(at)]);
+    let before = h.state().orbit.camera.unwrap();
+    let screen = h.state().screen3(pivot);
+    assert!((screen - at).length() > 15.0);
+    mac_scroll(&mut h, MouseWheelSource::Trackpad, TouchPhase::Start, Vec2::ZERO, Modifiers::SHIFT);
+    mac_scroll(&mut h, MouseWheelSource::Trackpad, TouchPhase::Move, vec2(40.0, 20.0), Modifiers::SHIFT);
+    let after = h.state().orbit.camera.unwrap();
+    assert!((after.azimuth - before.azimuth).abs() > 10.0);
+    assert_eq!(after.scale, before.scale);
+    let after_screen = h.state().screen3(pivot);
+    assert!((after_screen - screen).length() < 1.0, "the visible pivot moved from {screen:?} to {after_screen:?}");
+    assert_eq!(h.state().selection, vec![wall]);
+}
+
+#[test]
+fn mac_trackpad_orbit_does_not_turn_into_a_pan_after_shift_is_released() {
+    let mut h = app(BOX);
+    shortcut(&mut h, "3D");
+    let at = h.state().orbit.rect.center();
+    window(&mut h, vec![Event::PointerMoved(at)]);
+    let delta = vec2(40.0, 20.0);
+    mac_scroll(&mut h, MouseWheelSource::Trackpad, TouchPhase::Start, Vec2::ZERO, Modifiers::SHIFT);
+    mac_scroll(&mut h, MouseWheelSource::Trackpad, TouchPhase::Move, delta, Modifiers::SHIFT);
+    let before_release = h.state().orbit.camera.unwrap();
+    // Scroll events on both sides of the modifier change can come in one frame.
+    window(
+        &mut h,
+        vec![
+            mac_wheel(MouseWheelSource::Trackpad, TouchPhase::Move, delta, Modifiers::SHIFT),
+            Event::ModifiersChanged(Modifiers::NONE),
+            mac_wheel(MouseWheelSource::Trackpad, TouchPhase::Move, delta, Modifiers::NONE),
+        ],
+    );
+    let turned = h.state().orbit.camera.unwrap();
+    assert!((turned.azimuth - before_release.azimuth).abs() > 10.0, "only the scroll with Shift continues the turn");
+    mac_scroll(&mut h, MouseWheelSource::Trackpad, TouchPhase::Move, delta, Modifiers::NONE);
+    assert_eq!(h.state().orbit.camera.unwrap(), turned, "releasing Shift in the same gesture leaves the view alone");
+    lifted(&mut h);
+    mac_scroll(&mut h, MouseWheelSource::Momentum, TouchPhase::Move, delta, Modifiers::NONE);
+    assert_eq!(h.state().orbit.camera.unwrap(), turned, "an orbit does not coast as a pan");
+
+    window(&mut h, scroll(MouseWheelSource::Trackpad, MouseWheelUnit::Point, delta));
+    let panned = h.state().orbit.camera.unwrap();
+    assert_ne!(panned.target, turned.target, "the next gesture can pan");
+    lifted(&mut h);
+    mac_scroll(&mut h, MouseWheelSource::Momentum, TouchPhase::Move, delta, Modifiers::SHIFT);
+    let coasted = h.state().orbit.camera.unwrap();
+    assert_ne!(coasted.target, panned.target, "pan momentum is preserved");
+    assert_eq!((coasted.azimuth, coasted.elevation, coasted.scale), (panned.azimuth, panned.elevation, panned.scale));
+}
+
+#[test]
+fn two_fingers_pan_a_plan_without_finishing_its_wall_chain() {
+    let mut h = plan();
+    shortcut(&mut h, "WA");
+    click(&mut h, P);
+    let Tool::Wall(points) = &h.state().tool else { panic!("wall tool") };
+    let points = points.clone();
+    assert_eq!(points.len(), 1);
+    let model = Arc::clone(&h.state().session.model);
+    let before = stand(&h);
+    let at = before[0];
+    window(&mut h, vec![Event::PointerMoved(at)]);
+    let offset = vec2(35.0, 24.0);
+    window(&mut h, scroll(MouseWheelSource::Trackpad, MouseWheelUnit::Point, offset));
+    lifted(&mut h);
+    panned(before, stand(&h), offset);
+    assert!(Arc::ptr_eq(&model, &h.state().session.model));
+    assert!(matches!(&h.state().tool, Tool::Wall(current) if *current == points));
+    assert!(h.state().selection.is_empty());
+    let count = walls(&h).len();
+    click(&mut h, FAR);
+    assert_eq!(walls(&h).len(), count + 1);
+}

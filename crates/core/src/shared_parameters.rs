@@ -108,6 +108,8 @@ const CATEGORY_IDS: &[(&str, Category)] = &[
     ("-2001120", Category::Lighting),
     ("-2000151", Category::Generic),
     ("-2000100", Category::Column),
+    ("-2001140", Category::Mechanical),
+    ("-2008010", Category::DuctFitting),
     ("-2000023", Category::Door),
     ("-2000014", Category::Window),
 ];
@@ -128,6 +130,8 @@ pub fn kind_of(datatype: &str, category: &str) -> Option<(Kind, Option<Category>
         "YESNO" => Kind::YesNo,
         "URL" => Kind::Url,
         "MATERIAL" => Kind::Material,
+        "HVAC_COOLING_LOAD" | "HVAC_POWER" => Kind::Power,
+        "HVAC_AIR_FLOW" => Kind::Airflow,
         "FAMILYTYPE" => {
             let of = CATEGORY_IDS.iter().find(|(id, _)| *id == category.trim()).map(|(_, c)| *c);
             return Some((Kind::FamilyType, of));
@@ -149,6 +153,8 @@ pub fn kind_of(datatype: &str, category: &str) -> Option<(Kind, Option<Category>
                 ("autodesk.spec.aec", "volume") => Kind::Volume,
                 ("autodesk.spec.aec", "angle") => Kind::Angle,
                 ("autodesk.spec.string", "url") => Kind::Url,
+                ("autodesk.spec.aec.hvac", "coolingLoad" | "power") => Kind::Power,
+                ("autodesk.spec.aec.hvac", "airFlow") => Kind::Airflow,
                 ("autodesk.spec.reference", "material") => Kind::Material,
                 _ => return None,
             }
@@ -174,6 +180,8 @@ pub fn datatype(kind: Kind, of: Option<Category>) -> Result<(String, String), St
         Kind::YesNo => "YESNO",
         Kind::Url => "URL",
         Kind::Material => "MATERIAL",
+        Kind::Power => "HVAC_COOLING_LOAD",
+        Kind::Airflow => "HVAC_AIR_FLOW",
         Kind::FamilyType => {
             let of = of.ok_or("a family type parameter needs `of`, the category of the families whose types it picks")?;
             let id = CATEGORY_IDS.iter().find(|(_, c)| *c == of).map(|(id, _)| *id).ok_or_else(|| {

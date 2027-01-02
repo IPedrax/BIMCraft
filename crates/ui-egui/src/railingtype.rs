@@ -1441,7 +1441,7 @@ impl RailingEditor {
 
 impl BimApp {
     pub(crate) fn open_railing_editor(&mut self, name: &str) {
-        self.railing_editor = RailingEditor::new(&self.session.model, name);
+        self.railing_editor = RailingEditor::new(&self.session.model, name).map(Box::new);
     }
 
     /// Edit Railing, while it's open: the drawings over the parts and the picked part's parameters.

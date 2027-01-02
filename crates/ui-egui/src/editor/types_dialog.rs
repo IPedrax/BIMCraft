@@ -282,6 +282,10 @@ fn preview(ed: &mut FamilyEditor, ui: &mut Ui) {
     let height = (ui.available_height() - 12.0 - 16.0).max(150.0);
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
     ui.painter().rect(rect, 5.0, pal().surface, Stroke::new(1.0, crate::popup::soft_line()), egui::StrokeKind::Inside);
+    if ed.is_truss() {
+        ed.picture(ui.painter(), rect);
+        return;
+    }
     ui.add_space(12.0);
     ui.label(RichText::new(t("Axonometric")).size(12.0).color(pal().muted));
     // A family with a width, a depth or a height is drawn as the Studio dialog draws it: its box on an axonometric grid.

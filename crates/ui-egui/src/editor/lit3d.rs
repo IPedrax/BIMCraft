@@ -286,10 +286,10 @@ impl FamilyEditor {
     }
 
     /// What {3D} lays over its picture through `cam`: Work Plane > Show's plane, and the reference plane or line selected.
-    pub(crate) fn marks_3d(&self, cam: &Camera) -> Vec<PlaneMark> {
+    pub(crate) fn marks_3d(&self, m: &Model, cam: &Camera) -> Vec<PlaneMark> {
         let Ok(f) = self.family() else { return Vec::new() };
         let values = self.values();
-        let extents = bimcraft_core::family::views::extents(&f, &values);
+        let extents = bimcraft_core::family::views::extents(m, &f, &values);
         let mut marks: Vec<PlaneMark> =
             self.shown_work_plane_3d().and_then(|shown| super::views::work_plane_mark(&shown, extents)).into_iter().collect();
         // Where a Modify tool in hand would put the forms it takes.

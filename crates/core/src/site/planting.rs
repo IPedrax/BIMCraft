@@ -255,6 +255,7 @@ pub fn one(m: &Model, level: Guid, share: &PlantShare) -> Component {
         face_paint: Vec::new(),
         fitting: None,
         in_box: None,
+        hangs: None,
     }
 }
 

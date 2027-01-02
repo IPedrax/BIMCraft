@@ -59,7 +59,7 @@ fn sample(m: &Model, key: &str) -> Option<RunType> {
             Section::Battered => (45.0, 120.0, 0.0),
             _ => (0.0, 0.0, 60.0),
         };
-        Profile { shape, name: String::new(), web, flange, thickness: 0.0, radius, turned: false }
+        Profile { shape, name: String::new(), web, flange, thickness: 0.0, radius, slope: 0.0, turned: false }
     });
     Some(of)
 }

@@ -14,6 +14,7 @@ use bimcraft_i18n::msg;
 use egui::{ComboBox, Context, DragValue, Id as UiId, Painter, PointerButton, Rect, Response, Stroke, StrokeKind, TextEdit, Ui, vec2};
 use serde_json::{Value, json};
 
+use crate::dimtypes::places_row;
 use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::{canvas_pal, pal};
@@ -146,7 +147,7 @@ impl BimApp {
                         true,
                     );
                     let below = typeprops::foot_height(ui, d.error.is_some());
-                    typeprops::table(ui, "spot-type", below, |tb| type_rows(tb, &mut d, &fonts));
+                    typeprops::table(ui, "spot-type", below, |tb| type_rows(tb, &mut d, &fonts, model.units));
                     typeprops::error(ui, d.error.as_deref());
                 });
                 crate::popup::footer(ui, |ui| {
@@ -279,8 +280,8 @@ impl BimApp {
     }
 }
 
-/// Every row of Spot Coordinate Type Properties, grouped as Revit's.
-fn type_rows(tb: &mut Table, d: &mut SpotTypeDialog, fonts: &[String]) {
+/// Every row of Spot Coordinate Type Properties, grouped as Revit's, in a project in `project` units.
+fn type_rows(tb: &mut Table, d: &mut SpotTypeDialog, fonts: &[String], project: Units) {
     let x = &mut d.t;
     tb.group("Constraints");
     tb.check(t("Rotate with Component"), &mut x.rotate_with_component);
@@ -357,10 +358,7 @@ fn type_rows(tb: &mut Table, d: &mut SpotTypeDialog, fonts: &[String]) {
     let mut units: Vec<(Option<Units>, &str)> = vec![(None, msg!("Use Project Settings"))];
     units.extend(Units::ALL.iter().map(|u| (Some(*u), u.label())));
     choice(tb, t("Units Format"), &mut x.units, &units);
-    let mut places: Vec<(Option<u8>, String)> = vec![(None, t("As the units show").to_string())];
-    places.extend((0..=6u8).map(|n| (Some(n), n.to_string())));
-    let options: Vec<(Option<u8>, &str)> = places.iter().map(|(v, l)| (*v, l.as_str())).collect();
-    choice(tb, t("Decimal Places"), &mut x.decimals, &options);
+    places_row(tb, t("Decimal Places"), &mut x.decimals, x.units.unwrap_or(project));
     choice(
         tb,
         t("Alternate Units"),
@@ -369,7 +367,7 @@ fn type_rows(tb: &mut Table, d: &mut SpotTypeDialog, fonts: &[String]) {
     );
     let alt: Vec<(Units, &str)> = Units::ALL.iter().map(|u| (*u, u.label())).collect();
     choice(tb, t("Alternate Units Format"), &mut x.alternate_units, &alt);
-    choice(tb, t("Alternate Decimal Places"), &mut x.alternate_decimals, &options);
+    places_row(tb, t("Alternate Decimal Places"), &mut x.alternate_decimals, x.alternate_units);
     tb.text(t("Alternate Units Prefix"), &mut x.alternate_prefix, "");
     tb.text(t("Alternate Units Suffix"), &mut x.alternate_suffix, "");
 }

@@ -30,13 +30,13 @@ use crate::memory;
 use crate::model::{
     Annotation, Axonometric, CEILING_HEIGHT, CadImport, Ceiling, CeilingComposition, CeilingType, Column, ColumnType, Component,
     DEFAULT_HEIGHT, DetailView, DimKind, Dimension, Dimension3D, DraftingView, Element, End, Extrusion, Face, Facing, Flips, Floor,
-    FloorComposition, FloorType, FramingMember, FramingRule, FramingSystem, Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer,
-    LeaderKind, Level, Line, Location, MAX_COORD, MAX_JOINS, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberComposition, MemberSection,
-    MemberSide, Model, Note, Oblique, Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer,
-    Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, RailRole, Railing, RailingMiddle, RailingType, Ramp,
-    Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section, SectionBox, Shaft, Sheet,
-    Side, Spot, Stair, SystemKind, TOL, Tag, TagOrientation, TitleAlign, Toposolid, Unbound, View3D, Viewport, Wall, WallArea,
-    WallComposition, WallType, heading,
+    FloorComposition, FloorType, FramingMember, FramingRule, FramingSystem, FramingSystemType, Grid, Guid, HostRef, Hosted, Id, Key,
+    Landing, Layer, LeaderKind, Level, Line, Location, MAX_COORD, MAX_JOINS, MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberComposition,
+    MemberSection, MemberSide, Model, Note, Oblique, Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind, Pattern,
+    PatternLayer, Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, RailRole, Railing, RailingMiddle,
+    RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section,
+    SectionBox, Shaft, Sheet, Side, Spot, Stair, SystemKind, TOL, Tag, TagOrientation, TitleAlign, Toposolid, Unbound, View3D, Viewport,
+    Wall, WallArea, WallComposition, WallType, heading,
 };
 use crate::paint;
 use crate::phasing;
@@ -60,6 +60,7 @@ mod column_schedule;
 mod connect;
 mod cut_geometry;
 mod fittings;
+mod hanger;
 mod join_geometry;
 mod model_by_code;
 mod osm_plans;
@@ -70,6 +71,7 @@ mod rebar_detail;
 mod revisions;
 mod route;
 mod routing_display;
+mod split_segments;
 mod type_catalog;
 mod work_plane;
 pub(crate) use work_plane::pick_component;
@@ -267,16 +269,16 @@ pub static ALL: &[Command] = &[
         "insert",
         ui_msg!("Insert from File"),
         &[],
-        "{path, ids?: [id, …], same_parameters?: [name, …]} elements of another project (.bimc, .bimcraft or .ifc) brought into this one: those `ids` names \
-         (their ids there), else all of them, and what they point at that this project hasn't (a level not asked for is \
-         this project's of the same name, where it has one). A whole file reuses a level of the same name only at the same \
+        "{path, ids?: [id, …], with_contents?, same_parameters?: [name, …]} import a .bimc, .bimcraft or .ifc, or the source `ids` (as many as the file holds) \
+         and their dependencies. Each drafting view in `ids` brings its drawing unless `with_contents: false`. An unselected level \
+         reuses a local level of the same name if present. A whole file reuses a level of the same name only at the same \
          elevation, when the source level has default settings, no viewport on a sheet and no primary plan of its own. \
          Each keeps its id unless this project has that id, and its GUID \
          unless this project has that GUID: then it's a copy, with a GUID of its own (the same file inserted into itself is \
-         copied whole). What they point at among themselves follows them. A name or a number taken here gets ` 2`, ` 3`…; \
-         types, families, materials and parameters this project hasn't come by name, and so do the line styles (with their line \
-         patterns), fill patterns, filled region types and detail groups a detail line, a filled region or a group uses. Returns `ids` {there: here}, \
-         `copies`, `library`, `left_out`",
+         copied whole). References follow the copies. A name or number in use gets a suffix like ` 2`. Missing types, families, materials, \
+         parameters, styles, patterns, filled region types and detail groups come by name. A selection of just drafting views and \
+         their annotations brings only the definitions they use, including dependencies of families and styles. Omit `ids` for \
+         the whole file and its library. Returns `ids` {there: here}, `copies`, `library`, `left_out`",
         insert_from,
         Files::Read,
     ),
@@ -478,7 +480,8 @@ pub static ALL: &[Command] = &[
         ui_msg!("Grid"),
         &["GR"],
         "{start: [x,y], end: [x,y], name?, type?} a grid line of the project's grid type `type` (its default type \
-         without one); names follow the last grid: 1, 2… or A, B…",
+         without one); names follow the last grid: 1, 2… or A, B…. Its type's head (the bubble) stands at both ends; \
+         `graphics` with `heads` draws it at one of them, or at neither, in one view",
         grid,
     )
     .menu("Architecture > Grid"),
@@ -639,7 +642,8 @@ pub static ALL: &[Command] = &[
          what tells a contour map. With `family` it brings the drawing into that family instead, exploded (Import CAD in the \
          Family Editor): {family, path, as, at?, angle?, units?, scale?, layers?: [names]}, `as` profile (lines, arcs and circles \
          added to a profile family's outline, which builds) or symbolic (its lines added to the family's symbols, drawn and never \
-         built: a profile's show where its wall sweeps are cut square); its origin on `at`. Returns `lines` brought in and \
+         built: a profile's show where its wall sweeps are cut square; more of them than a family holds have those that meet joined, as \
+         `family`'s `join_lines` does); its origin on `at`. Returns `lines` brought in, how many were `joined` into others and \
          what was `left_out`",
         import_cad,
         Files::Read,
@@ -766,7 +770,7 @@ pub static ALL: &[Command] = &[
         "wall_composition",
         ui_msg!("Wall Composition"),
         &[],
-        "{id, phase?, layers?} reads or changes the complete layer build-up of an existing wall instance in one phase, without replacing the Wall element. `phase` defaults to the session's current phase, or the project's last phase. `layers` is the complete exterior-to-interior list [{function?, material, thickness, framed?, demolished?}], not a partial patch; omit it to read the effective composition. Earlier phase snapshots are preserved. Thicknesses are mm. The finishes may come and go and a structure layer may be thickened or change material, as a retrofit does; a snapshot that drops, adds or demolishes a structure layer is refused — demolishing the structure demolishes the wall whole. A curtain wall has no layer composition and is refused. A layer with `demolished: true` stays in that phase's build-up at its real thickness, drawn with the demolished override; the next phase's composition simply no longer carries it. Adding a finish needs no demolition mark and no intermediate phase. The wall as drawn is the reference: the structure stands where it stands and the finishes accommodate themselves around it, a finish added outside growing outward and one added inside growing inward, so the wall is never displaced by its new finish; a thickened structure grows about its core's centre, or from the core face the wall was drawn on. Returns the same wall id, phase and resulting layers",
+        "{id, phase?, layers?} reads or changes the complete layer build-up of an existing wall instance in one phase, without replacing the Wall element. `phase` defaults to the session's current phase, or the project's last phase. `layers` is the complete exterior-to-interior list [{function?, material, thickness, framed?, demolished?, new?}], not a partial patch; omit it to read the effective composition. Earlier phase snapshots are preserved. Thicknesses are mm. The finishes may come and go and a structure layer may be thickened or change material, as a retrofit does; a snapshot that drops, adds or demolishes a structure layer is refused — demolishing the structure demolishes the wall whole, and the structure is never marked new. A curtain wall has no layer composition and is refused. A layer with `demolished: true` stays in that phase's build-up at its real thickness, drawn with the demolished override; the next phase's composition simply no longer carries it. A layer laid in a phase where none like it stood before is new work there, drawn with the new-work override, and existing work after; `new: true` marks one new where the build-up cannot tell, as a finish replaced by one like it. Adding a finish needs no demolition mark and no intermediate phase. The wall as drawn is the reference: the structure stands where it stands and the finishes accommodate themselves around it, a finish added outside growing outward and one added inside growing inward, so the wall is never displaced by its new finish; a thickened structure grows about its core's centre, or from the core face the wall was drawn on. Returns the same wall id, phase and resulting layers",
         wall_composition,
     )
     .menu("Architecture > Wall"),
@@ -872,7 +876,7 @@ pub static ALL: &[Command] = &[
         "floor_composition",
         ui_msg!("Floor Composition"),
         &[],
-        "{id, phase?, layers?, top_offset?} reads or changes the complete layer build-up of an existing floor instance in one phase, without replacing the Floor element. `phase` defaults to the session's current phase, or the project's last phase. `layers` is the complete top-down list [{function?, material, thickness, variable?, framed?, demolished?}], not a partial patch; omit it to read the effective composition. Submit the full desired list for that phase. Earlier phase snapshots are preserved. Thicknesses are mm; an empty list removes all layers. A layer with `demolished: true` stays in that phase's build-up at its real thickness, drawn with the demolished override; the next phase's composition simply no longer carries it. Adding a layer over an existing floor needs no demolition mark and no intermediate phase: the new phase's snapshot just carries the extra layer. `top_offset` is the top's height over the level in that phase (a number sets it, null inherits the floor's offset). Returns the same floor id, phase and resulting layers",
+        "{id, phase?, layers?, top_offset?} reads or changes the complete layer build-up of an existing floor instance in one phase, without replacing the Floor element. `phase` defaults to the session's current phase, or the project's last phase. `layers` is the complete top-down list [{function?, material, thickness, variable?, framed?, demolished?, new?}], not a partial patch; omit it to read the effective composition. Submit the full desired list for that phase. Earlier phase snapshots are preserved. Thicknesses are mm; an empty list removes all layers. A layer with `demolished: true` stays in that phase's build-up at its real thickness, drawn with the demolished override; the next phase's composition simply no longer carries it. Adding a layer over an existing floor needs no demolition mark and no intermediate phase: the new phase's snapshot just carries the extra layer. A layer laid in a phase where none like it stood before is new work there, drawn with the new-work override, and existing work after; `new: true` marks one new where the build-up cannot tell, as a finish replaced by one like it. Only layers, or the structure whole, as a ceiling is configured: a whole build-up marked demolished in one phase is gone from the next, where the designer creates the new structure in the same geometry. `top_offset` is the top's height over the level in that phase (a number sets it, null inherits the floor's offset). Returns the same floor id, phase and resulting layers",
         floor_composition,
     )
     .menu("Architecture > Floor"),
@@ -880,7 +884,7 @@ pub static ALL: &[Command] = &[
         "ceiling_composition",
         ui_msg!("Ceiling Composition"),
         &[],
-        "{id, phase?, layers?, bottom_offset?, grid?} reads or changes the complete layer build-up of an existing ceiling instance in one phase, without replacing the Ceiling element. `phase` defaults to the session's current phase, or the project's last phase. `layers` is the complete top-down list [{function?, material, thickness, variable?, framed?, demolished?}], not a partial patch; omit it to read the effective composition. Earlier phase snapshots are preserved. Thicknesses are mm; an empty list removes all layers. A layer with `demolished: true` stays in that phase's build-up at its real thickness, drawn with the demolished override; the next phase's composition simply no longer carries it. Adding a lining under an existing ceiling needs no demolition mark and no intermediate phase. `bottom_offset` is the finished underside's height over the level in that phase (a number sets it, null inherits the ceiling's offset): a lining added below lowers it. `grid` is the tile grid of that phase in mm, 0 for no tiles (null inherits the type's grid). Returns the same ceiling id, phase and resulting layers",
+        "{id, phase?, layers?, bottom_offset?, grid?} reads or changes the complete layer build-up of an existing ceiling instance in one phase, without replacing the Ceiling element. `phase` defaults to the session's current phase, or the project's last phase. `layers` is the complete top-down list [{function?, material, thickness, variable?, framed?, demolished?, new?}], not a partial patch; omit it to read the effective composition. Earlier phase snapshots are preserved. Thicknesses are mm; an empty list removes all layers. A layer with `demolished: true` stays in that phase's build-up at its real thickness, drawn with the demolished override; the next phase's composition simply no longer carries it. Adding a lining under an existing ceiling needs no demolition mark and no intermediate phase. A layer laid in a phase where none like it stood before is new work there, drawn with the new-work override, and existing work after; `new: true` marks one new where the build-up cannot tell, as a lining replaced by one like it. `bottom_offset` is the finished underside's height over the level in that phase (a number sets it, null inherits the ceiling's offset): a lining added below lowers it. `grid` is the tile grid of that phase in mm, 0 for no tiles (null inherits the type's grid). Returns the same ceiling id, phase and resulting layers",
         ceiling_composition,
     )
     .menu("Architecture > Ceiling"),
@@ -949,7 +953,7 @@ pub static ALL: &[Command] = &[
         "edit_boundary",
         ui_msg!("Edit Boundary"),
         &[],
-        "{id, sketch?: [[[x,y],[x,y]],…]} redraws a floor's, a ceiling's, a roof's footprint's or a shaft's outline and its \
+        "{id, sketch?: [[[x,y],[x,y]],…]} redraws a floor's, a ceiling's, a roof's footprint's, a shaft's or a creeper's (in its plane's own coordinates) outline and its \
          holes (a floor's or a ceiling's openings, a roof's courtyards or a shaft's openings) as a sketch, all at once (see \
          `sketch`); a roof's gable edges stay gables where the new footprint has the same edge. Roof lines may carry \
          `slope` (degrees, 0 inherits) and `defines_slope` (false upright, true sloping); explicit choices override the \
@@ -957,8 +961,8 @@ pub static ALL: &[Command] = &[
          outline and holes it has now, as the lines to edit. The line a Pick Walls placed in the window's sketch remembers its \
          wall and face while that sketch is open, never in the project: a command gives every line by its coordinates, and \
          `floor`'s `outline` takes their place. The outline must be simple, as `floor` says; a line that \
-         crosses itself is found as two that cross are. A framing system's contour is one simple polygon with holes in it, and \
-         drawing it again lays its `auto/` members again inside it, as its plan grips do. A soffit's locked lines stay locked; \
+         crosses itself is found as two that cross are. A hole drawn in a beam system cuts each beam it crosses into separate \
+         members of that system, leaving the floor intact. A rule redraws its `auto/` members. A soffit's locked lines stay locked; \
          `picked` (as `soffit`'s) locks more, as a padlock clicked shut, and `unlocked` lets go, as one clicked open",
         edit_boundary,
     ),
@@ -1520,7 +1524,8 @@ pub static ALL: &[Command] = &[
          `Plan Line Style`, a type's values `family {name, types}` changes), and a foliage material of its own in the \
          entry's colour; a family that already has a type of the plant gives that one. `habit` alone (tree_round, shrub, \
          grass…) gives the type of no plant whose 3D model draws it (Generic Tree, Generic Shrub), made where there is \
-         none. Returns {family, type, made, loaded, model, plant}. Place it with `component {family, type, at, age? | \
+         none. Returns {family, type, made, loaded, model, plant}. One whose `model` is Climber covers a surface: `creeper {plant, \
+         boundary}`. Place another with `component {family, type, at, age? | \
          planted_height?}`: a plant is drawn at its mature size (the middle of its entry's range), at `age` years by its \
          growth curve (its entry's years to maturity and growth rate), or at `planted_height` mm with its spread in \
          proportion, which wins over an age; 0 is not said. `type {category: planting, family, name, plant? | values?}` \
@@ -1753,6 +1758,24 @@ pub static ALL: &[Command] = &[
          count, …}, with `places` where each stands. What is no plant (`plant` a family of another category: a road's lamps) is \
          placed as single components in one model group named Hedge – <family>: ids, count, by, group and group_name",
         crate::site::hedge::hedge,
+    ),
+    edit(
+        "creeper",
+        ui_msg!("Creeper"),
+        &[],
+        "{boundary: [[x,y,z],…] | [[x,y],…] | sketch, openings?, plane?, type? | plant?, level?, name?, params?} or \
+         {id, …} a creeper: an area on a plane at any angle (a wall's face, a roof's slope, a level) grown over with a climbing \
+         plant's leaves, one element of Planting > Creepers. `boundary` with corners in space goes round one plane, counter-clockwise \
+         seen from the side its leaves grow on; corners [x, y] (and `sketch`, lines as a floor's) are in the plane's own \
+         coordinates, across it (level) and up it from its origin: `plane` {level | points: 3 | surface: {point, normal} | \
+         ref_plane | name, offset?}, as `work_plane` takes one; without it `level`'s, else the default 3D view's work plane. \
+         `openings` are outlines left bare. `type` is a creeper type, which holds its plant, how many and how large its leaves are, \
+         how they are drawn and their material (`type {category: creeper, name, plant?, density?, leaf_size?, seed?, leaves?, \
+         material?}`); or `plant`, a plant of the databases by GUID or botanical name, a planting family or {family, type?}, whose \
+         creeper type it then is, made if there is none; with neither, Hedera helix. 100000 leaves at most. Its leaves are not \
+         elements: they are worked out, each 25 to 50° off the plane. A 3D view whose `plants` is none leaves it out. It stays where it is drawn when what is under it moves. `edit_boundary` redraws \
+         it in its plane. Returns it: {id, area_m2, count: its leaves, slope, plant, …}",
+        crate::site::creeper::creeper,
     ),
     edit(
         "number",
@@ -2222,6 +2245,7 @@ pub static ALL: &[Command] = &[
          `bars` {diameter, x?, y?, hook?, jog?} (`hook`, a leg turned into the section at the foot and the top, or {below, above}; `jog` {by, from_top, slope?} steps the bars in `by` mm toward the axis, starting `from_top` mm below the top and running `slope` mm up for each mm across (6 unless told), to leave room for the column above; bars along each face across its width and across its depth, corners counted, \
          2 each; a round column takes `count` instead of x and y, evenly round its circle, with hoops of 24 sides), `stirrup`, `ties` {diameter, hook?} \
          across a rectangular section between bars that are not at a corner (`hook`, a tail in mm at each end), `anchor` {below?, above?}. \
+         Bars go in the core, never in a type's finish; a column or beam of several segments has each plain one armed, or the one `segment` (from 1) names. \
          Footing: `mesh` {x?, y?: {diameter, spacing}, hook?} (hook turns the ends up; a round footing's bars stop at its circle). \
          Strip footing: `transverse` {diameter, spacing} across it on the bottom cover, spaced along it, with `hook` mm turned up at their ends, and \
          `longitudinal` {diameter, spacing} along it over them, spaced across it, a cover short of its ends; where another strip footing \
@@ -2739,11 +2763,16 @@ pub static ALL: &[Command] = &[
         "column",
         ui_msg!("Column"),
         &["CL"],
-        "{at: [x,y], family?, type?, params?, angle?, level?, top_level?, top_offset?, height?, base_offset?, attach_top?, attach_base?} a column, \
+        "{at: [x,y], family?, type?, params?, angle?, level?, top_level?, top_offset?, height?, base_offset?, attach_top?, attach_base?, segment_tops?, slant?} a column, \
          its width along `angle` degrees; up to the next level, or `height` mm tall, or up to `top_level` (`top_offset` mm above \
          it). `attach_top`, `attach_base`: a roof or floor (id) its top follows from below, or its base stands on, as a wall's do. \
          `family`: a column family (`family` with category column), of `type` or its first: made as a component, its `Height` \
-         worked out from its levels, never attached, `params` the values of its family's other instance parameters. `modify {id, family, type}` puts a column on a family, and `{id, family: null, \
+         worked out from its levels, never attached. `segment_tops` \
+         [null | {level, offset?} | {height}, …] holds the top of each of its type's segments, from the lowest up, to a level (it \
+         stretches with it) or makes it that tall; null leaves it to the type. `slant` {angle?, toward?, to?: [x,y], base?, top?} leans it `angle` degrees from upright (up \
+         to 80), its top going `toward` degrees counter-clockwise from its width's direction, or over the point `to`; `base` and \
+         `top` say how its ends are cut: \"level\" (unless told), \"square\" (perpendicular to its centerline) or {turn?, tilt?}, \
+         degrees from square about its depth and its width. It isn't attached then. `params` the values of its family's other instance parameters. `modify {id, family, type}` puts a column on a family, and `{id, family: null, \
          type}` back on a type of the project's",
         column,
     )
@@ -2752,10 +2781,10 @@ pub static ALL: &[Command] = &[
         "structural_column",
         ui_msg!("Structural Column"),
         &["CL"],
-        "{at: [x,y], type?, angle?, level?, top_level?, top_offset?, height?, base_offset?, attach_top?, attach_base?} a column of \
+        "{at: [x,y], type?, angle?, level?, top_level?, top_offset?, height?, base_offset?, attach_top?, attach_base?, segment_tops?, slant?} a column of \
          the structure, as `column` makes one but in its own category with its own types (`type` with category structural column): \
-         up to the next level, or `height` mm tall, or up to `top_level`, with `column`'s `top_offset`, `attach_top` and \
-         `attach_base`. CL is `column`'s too; on the desktop's Structure tab it is this one",
+         up to the next level, or `height` mm tall, or up to `top_level`, with `column`'s `top_offset`, `attach_top`, \
+         `attach_base` and `slant`. CL is `column`'s too; on the desktop's Structure tab it is this one",
         structural_column,
     ),
     edit(
@@ -2770,18 +2799,23 @@ pub static ALL: &[Command] = &[
         "beam",
         ui_msg!("Beam"),
         &["BM"],
-        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, start_extension?, end_extension?, justify?: top|centre|bottom, system?} a beam for each \
+        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, start_extension?, end_extension?, justify?: top|centre|bottom, system?, curve?} a beam for each \
          segment of the points: its section the type's (category beam: `width` across, `depth` deep, or round), its `justify` \
          line (top by default) `offset` mm over the level at its start (0: at the level, so it hangs below) and `end_offset` at \
          its end (the same: level), for a single segment; `start_extension` and `end_extension` (mm, signed) extend or cut back \
-         each physical end from its trimmed cap while leaving the analytical line unchanged; `system` names the system it belongs to. It slopes up to 75°",
+         each physical end from its trimmed cap while leaving the analytical line unchanged; `system` names the system it belongs to. It slopes up to 75°. \
+         `curve` {bow?, start?, end?}, for a single segment: `bow` is how many degrees it turns from its start to its end, over 0 \
+         to the left in plan, or {turn, upright: true}, arched over the line between its ends (under 0, sagging); `start` and \
+         `end` say how its ends are cut: \"plumb\" (upright, unless told), \"square\" (perpendicular to its centerline) or \
+         {turn?, tilt?}, degrees from square about its depth and its width. A beam with a `curve` mitres against no other; \
+         `modify {id, curve: null}` makes it straight again",
         beam,
     ),
     edit(
         "member_composition",
         ui_msg!("Beam and Column Composition"),
         &[],
-        "{id, phase?, side?, layers?, sides?, clear?} reads or changes the finish layers of a structural column or a beam in one phase, per side, without replacing the element. `phase` defaults to the session's current phase, or the project's last phase. A column's sides are left|right|front|back in its own frame, as paint names them; a beam's are left|right by its start-to-end direction and bottom, its soffit — never its top. With `side` and `layers` (the complete list for that side, from the structural face outward: [{function?, material, thickness, demolished?}]) that side is set in that phase's snapshot, the other sides keeping what stands there; `sides: {left: [layers], …}` sets several at once, as applying one finish to every side does. Finishes only: the section is the structure and no snapshot adjusts it. A face held against a wall or a floor in that phase is offered no finish and is refused; demolish what holds it and the finish goes on in the phase the face stands free. A layer with `demolished: true` stands in that phase at its real thickness, drawn with the demolished override, and is gone from later phases. `clear: true` removes that phase's snapshot, the member inheriting the earlier one again. Omit `layers`/`sides` to read. Returns id, phase, each side's layers and which sides are held, and the history",
+        "{id, phase?, side?, layers?, sides?, clear?} reads or changes the finish layers of a structural column or a beam in one phase, per side, without replacing the element. `phase` defaults to the session's current phase, or the project's last phase. A column's sides are left|right|front|back in its own frame, as paint names them; a beam's are left|right by its start-to-end direction, bottom, its soffit, and top, the face over it — four sides as a column has, and which of them takes a finish is the held-face rule's to say. With `side` and `layers` (the complete list for that side, from the structural face outward: [{function?, material, thickness, demolished?, new?}]) that side is set in that phase's snapshot, the other sides keeping what stands there; `sides: {left: [layers], …}` sets several at once, as applying one finish to every side does. Finishes only: the section is the structure and no snapshot adjusts it. A face held against a wall or a floor in that phase is offered no finish and is refused; demolish what holds it and the finish goes on in the phase the face stands free. A layer with `demolished: true` stands in that phase at its real thickness, drawn with the demolished override, and is gone from later phases. A layer laid in a phase is new work there and existing after, drawn with the new-work override in that phase; `new: true` marks it where the build-up alone cannot tell, as a finish replaced by one like it. `clear: true` removes that phase's snapshot, the member inheriting the earlier one again. Omit `layers`/`sides` to read. Returns id, phase, each side's layers and which sides are held, and the history",
         member_composition,
     ),
     edit(
@@ -2931,6 +2965,22 @@ pub static ALL: &[Command] = &[
         conduit,
     ),
     edit(
+        "hanger",
+        ui_msg!("Hanger"),
+        &["HG"],
+        "{ids: [duct | pipe | conduit | cable tray | cable | component, …], at?: [[x, y], …], count?, spacing?, family?, type?} hangers \
+         that hold each of `ids` from the structure over it: on a run at the points `at` (each taken to its line), or `count` of \
+         them spread evenly, or as many as keep two no further apart than `spacing` mm, or one at its middle; on a component at \
+         the points `at`, or one at each corner. A trapeze holds a rectangular run, a clevis a round one and a rod a component, \
+         unless `family` (of category hanger) says. The rod runs straight up to the lowest underside of a floor, a roof or a beam \
+         at or over the top of what hangs, at that point; a ceiling, a wall or an opening is no support. It is worked out again \
+         when the host, the structure or the hanger changes, and the hanger goes with its host. With nothing over it a hanger \
+         stays, its `Supported` no and its rod as its family draws it, and `warnings` says so. No spacing is assumed: it is a \
+         standard's. Replies {ids, hangers: [{id, support, rod_length}], warnings?}",
+        hanger::hanger,
+    )
+    .menu("HVAC > Hanger"),
+    edit(
         "cable_tray",
         ui_msg!("Cable Tray"),
         &["CT"],
@@ -2980,7 +3030,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Stair"),
         &[],
         "{start: [x,y], end?: [x,y] | angle?, level?, top_level?, height?, width?, riser?, tread?, landings?: [{at, turn?, winders?, balance?, length?, width?}, …], \
-         line?, offset?, path?, spiral?, sketch?, type?, multistorey?, base_offset?, top_offset?, lock_going?, railings?} a stair from the middle of its first riser at `start`, climbing toward `end` (or `angle` degrees) up to the next level: \
+         line?, offset?, path?, spiral?, sketch?, type?, multistorey?, base_offset?, top_offset?, extend_below?, lock_going?, railings?} a stair from the middle of its first riser at `start`, climbing toward `end` (or `angle` degrees) up to the next level: \
          as many risers as keep each at most `riser` mm, treads `tread` deep (the project's building code's, 180 and 280 with \
          none: `building_code`), `width` wide (1000). One straight \
          run, as long as that makes it (`landings`: \"auto\" gives it the landings its code says are due, straight on); or with landings (each as deep as the stair is wide) after `at` risers, the next run \
@@ -3032,6 +3082,8 @@ pub static ALL: &[Command] = &[
          is the ground between it and the next, or its `outline` (a landing round a corner). `stair_check` measures what is drawn. \
          `base_offset` stands its foot that far below its level, `top_offset` its top that far below its `top_level` (a stair \
          stopping short of it, as one drawn and finished before its top; negative, above). \
+         `extend_below` (mm, 0) takes its slab, its stringers or its solid that much farther down than its foot, on to the slab \
+         under a floor's finish; its steps and risers stay where they are. \
          `lock_going` (true as it starts): drawn along a `path`, every tread `tread` deep; false, each flight's treads stretch or \
          shrink inside the rules so it ends where it was drawn. \
          `multistorey`: with a `top_level` several levels up, it is the stair of its first storey and stands again on each \
@@ -3130,7 +3182,7 @@ pub static ALL: &[Command] = &[
          the gable choice there. At least one edge of a pitched roof must slope. Or with `extrusion` {line: \
          [[x,y],[x,y]], profile: [[along, up],…], from?, to}: its underside's profile in the upright plane through `line`, \
          along it from its start and up from the base, swept square to it from `from` (0) to `to` mm to its left. \
-         `openings` are holes through it in plan; with `join`, a roof it runs into, it ends where it meets that one's top. \
+         `openings` are holes through it in plan. `join` ends it at another roof's top. A chain allows up to 32 joins and no cycles. \
          `rafter_cut` (Revit's Rafter Cut) ends a footprint roof's eaves: `plumb` (the default), a plumb face its whole \
          thickness; `two_cut_plumb`, a plumb face `fascia_depth` mm tall from the eave's top, then level in to the \
          underside; `two_cut_square`, a face square to the slope `fascia_depth` mm deep, then level in from its foot. A \
@@ -3207,9 +3259,10 @@ pub static ALL: &[Command] = &[
          reference named (`ref`, its index in `refs` from 0) `gap` mm of the model off what it measures, where its type \
          starts them off the element; null goes back to its type's gap. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
          start-to-end direction), start or end; a door's or window's centre, or its jamb toward its wall's start or end; \
-         a column's or structural column's centre line along its angle (the default; west to east at angle 0), `across`, \
+         a column's, structural column's or isolated footing's centre line along its angle (the default; west to east at angle 0), `across`, \
          its centre line square to that (south to north), its left or right face (of its angle's direction: north or \
-         south), or its start or end cap (west or east); a round column has only its two centre lines (radial: its edge); \
+         south), or its start or end cap (west or east); a round one has only its two centre lines (radial: its edge); \
+         a strip footing's centre line (the default), its left or right face (of the way it runs), or its start or end; \
          a grid's line; a straight detail line, or its start or end (radial: a circle or an arc of one); a component's \
          reference planes that stand upright and are a reference, where it stands: its centre line along it (the default, \
          its family's Center (Front/Back)), `across` (Center (Left/Right)), or any other plane of its family by its GUID, \
@@ -3248,15 +3301,15 @@ pub static ALL: &[Command] = &[
         "text",
         ui_msg!("Text"),
         &["TX"],
-        "{text | html | continues: id, at: [x, y], view?, ceiling?, type?, angle?, leader?: [x, y], leader_kind?, override_format?, runs?: [{from, to, \
+        "{text | html | continues: id, at: [x, y], view?, ceiling?, type?, angle?, leader?: [x, y], leaders?, leader_kind?, override_format?, runs?: [{from, to, \
          bold?, italic?, underline?}, …], width?, columns?, column_gap?, column_height?, line_spacing?, paragraph_spacing?, \
          paragraphs?: [{from, to, list?, level?, start?, resume?, hanging?}, …]} a text note, its first line's top left at `at`, in a view by name or id: a level's \
          plan (the lowest by default; `at` in plan mm; `ceiling: true`, its reflected ceiling plan), a section or an elevation (`at` along its line from its start, and \
          up), or a sheet by number (`at` in paper mm). Lettered as its text `type` says (2.5mm unless told; `text_type` \
-         lists and makes them: its font, its size, its border), turned `angle` degrees counter-clockwise; with `leader`, a \
-         line to that point, `leader_kind` being how it runs there: `straight` (the default), `two_segment` (a shoulder \
-         level with the note, its lettering's height long, then to the point) or `curved` (an arc bowing from that \
-         shoulder's corner). Lines break at \\n. With `override_format`, each run makes characters `from` up to `to` \
+         lists and makes them: its font, size and border), turned `angle` degrees counter-clockwise. Give `leader` for one \
+         point or `leaders` for a list of [x,y] or {end:[x,y], elbow:[x,y]}; they stay put when the note alone moves. \
+         `leader_kind` is straight (default for `leader`; by the elbow if set), two_segment (default for `leaders`, a level \
+         shoulder unless set) or curved (an arc, through the elbow if set). Lines break at \\n. With `override_format`, each run makes characters `from` up to `to` \
          (counted in characters, a line break one) bold, italic or underlined (true), or not (false), whatever the type \
          says; they stay when the type changes, and `modify` with a new `text` alone keeps them on what didn't change. Font \
          and size are the type's. `width` (mm on paper) breaks its lines to fit; with `columns` (2 to 12) it is each column's, \
@@ -3522,7 +3575,8 @@ pub static ALL: &[Command] = &[
          text types take; Arial), `text_size` (2.5), `bold`, `italic`, `underline`, `width_factor` (1), `text_offset` off \
          the line (1), `auto_text_outside` (true: a number too wide for its segment moves past the outer witness line; a \
          dimension may differ, by `modify`), `background` opaque|transparent, `read` up_then_left|up_then_right (Read Convention), `units` (mm, cm, \
-         m, in, ft, ft-in; null for the project's) and `decimals` (0 to 6; null as the units show), `radius_symbol` (R), \
+         m, in, ft, ft-in; null for the project's) and `decimals` (0 to 6; null as the units show; in in and ft-in the binary \
+         fraction of an inch: 0 a whole inch, 3 an eighth, 4 and more a sixteenth), `radius_symbol` (R), \
          `diameter_symbol` (Ø), `equality_text` (EQ). A new one starts as `like` says, else as the default. A project starts \
          with `Diagonal - 2.5mm Arial` (aligned, linear, angular and arc length dimensions start in it) and `Arrow - 2.5mm \
          Arial` (radial and diameter ones). `rename` renames it, its dimensions following; `delete` takes it away while no \
@@ -3590,7 +3644,8 @@ pub static ALL: &[Command] = &[
          `background` opaque|transparent, `origin` base|survey|internal (Coordinate Origin), `top` and `bottom` \
          north_south|east_west|none (Top Value, Bottom Value), `north_south_indicator` (\"N \"), `east_west_indicator` \
          (\"E \"), `include_elevation`, `elevation_indicator` (\"EL \"), `indicator` prefix|suffix, `units` (mm, cm, m, in, \
-         ft, ft-in; null for the project's) and `decimals` (0 to 6), `alternate` none|right|below with \
+         ft, ft-in; null for the project's) and `decimals` (0 to 6; in in and ft-in the binary fraction of an inch: 3 an \
+         eighth, 4 and more a sixteenth), `alternate` none|right|below with \
          `alternate_units`, `alternate_decimals`, `alternate_prefix` and `alternate_suffix`. A new one starts as `like` \
          says, else as the default. A project starts with `Spot Coordinate - Project Base Point` and `Spot Coordinate - \
          Survey Point`. `rename` renames it, its spot coordinates following; `delete` takes it away while none is of it. \
@@ -3693,7 +3748,8 @@ pub static ALL: &[Command] = &[
          project parameter); doors, windows, walls, columns, components, floors, ceilings, roofs, toposolids, rooms, runs, stairs, railings, masses, bars, and areas on their area plans. `offset` \
          mm from the point it names (beside the wall for a door or window, else up and right); without ids, every door and window \
          on the level not tagged yet, or of `category`. `level` is the plan it is in: a level's, a plan view or a detail of a \
-         plan; `ceiling: true`, that plan's reflected ceiling plan rather than its floor plan. `orientation` (Revit's): \
+         plan, of any level whose plan shows what it names (a column that stands through several storeys, in each); without it, the \
+         plan of that element's level; `ceiling: true`, that plan's reflected ceiling plan rather than its floor plan. `orientation` (Revit's): \
          `horizontal` (the default) or `vertical` in the view, whichever way the view is turned, or `model`, along what it \
          names as it turns (a door's or window's wall, a wall's or a run's line, a column's or component's angle; what has no \
          direction, a room or a floor, reads level, and the reply's `warnings` say so); it reads from the bottom or the right, \
@@ -3707,7 +3763,8 @@ pub static ALL: &[Command] = &[
          `above` and `below` are words of this tag's own around what it says (`TYP.`, `(E)`), a space between; `above` and `below` are lines \
          of their own; \"\" takes one off, and a tag with nothing to say doesn't show them. \
          `view` names a section, an elevation or a detail of one instead of a plan: the \
-         tag is drawn there alone, pointing at its element's middle as the view sees it (a door's or window's half way up it), \
+         tag is drawn there alone, pointing at its element's middle as the view sees it (a door's or window's half way up it; of a wall, a \
+         column, a run or a slab it has only a part of, the middle of that part), \
          `offset` along the view's line and up, mm (none: where its type puts it, one of no type on a door or window, else up and right); it goes with its element, \
          and only what the view sees (along its line, between its clips, in its crop) is tagged; without ids, every door and \
          window it sees not tagged in it yet, or of `category`, but none hidden behind something or edge-on (`ids` tags those). \
@@ -3727,12 +3784,15 @@ pub static ALL: &[Command] = &[
          field's members are (Revit's structural framing tag), and `span` ([[x, y], [x, y]], or true for one across the middle \
          of the field; on a roof, of `slope`) is a framing callout: a line across the joists or rafters with a half arrow at each \
          end, reading the section of the members it crosses and the type's spacing (`2x10 RAFTERS @ 16\" O.C.`), as Revit's \
-         beam system span tag. Both are worked out whenever drawn; a member the framing no longer has leaves its tag pointing \
+         beam system span tag. On a run of trusses (`truss {run}`) `span` calls the run out: how many, their mark and their spacing \
+         (`(14) T1 TRUSSES @ 24\" O.C.`). Both are worked out whenever drawn; a member the framing no longer has leaves its tag pointing \
          at nothing until it is back. A member's tag takes `label: \"Mark\"` (the mark `framing_member` gave it), `attach` \
          (start, middle or end of the member, Revit's Tag Location) and `orientation`, `model` being along the member; a callout \
          lies along its line and takes no `orientation`. \
          `category: \"framing\"` without `member` tags every member (of `roles`, as `framing` names them) of the framed floors \
-         and roofs the plan shows, or of the hosts `ids` names, that has no tag in the plan yet, as Revit's Beam Annotations",
+         and roofs the plan shows, or of the hosts `ids` names, that has no tag in the plan yet, as Revit's Beam Annotations. \
+         For individual elements made with `framing_members`, use their `ids` or `category: \"structuralframing\"`. Their tags \
+         read Section by default, or a schedule field such as Length, and `orientation: \"model\"` follows the member's axis",
         tag,
     ),
     edit(
@@ -3779,7 +3839,7 @@ pub static ALL: &[Command] = &[
          starts a line, the text type that line alone is lettered in, `text_type` a text \
          type of the project's (null, the drawing's own lettering), `shape` none|box|hexagon|circle and `background` solid|clear. \
          `family` draws its tags with an annotation family instead of those four (null, with those): each of the family's parameters \
-         named as a field a schedule of `of` has reads what is tagged, and `params` gives others a value; its origin is where the \
+         named as a field a schedule of `of` has reads what is tagged. `params` sets instance parameters only. Its origin is where the \
          middle of the words would stand. `position` beside|above|centered|below|left|right is where its tags stand until moved, `gap` mm on paper clear of what \
          they name (beside, as a tag of no type goes; above is up in the view, or, for a tag whose orientation is model, up from its words), \
          `orientation` how a new tag of it lies, and `leader` auto|always|never: auto, once it is moved clear by hand. `leader_arrowhead` \
@@ -3848,11 +3908,16 @@ pub static ALL: &[Command] = &[
         "title_block",
         ui_msg!("Title Block"),
         &["TB"],
-        "{sheet?, type?} title blocks, as Revit's: families of the `title_block` category, each type a paper (its Sheet \
-         Width and Sheet Height), which `family` makes, loads and edits. A sheet's title block is its sheet type's: with \
-         `sheet` (an id or a number), gives that sheet the sheet type whose title block is `type` (\"Family: Type\", or a \
-         family's name for its type of the standard's paper, else its first; \"none\" for none), made when there is none, \
-         and returns {sheet, type, title_block, id}. Without, lists the title block families and their types' papers, the \
+        "{sheet?, type?, values?: {parameter: value | null}} title blocks, as Revit's: families of the `title_block` category, \
+         each type a paper (its Sheet Width and Sheet Height), which `family` makes, loads and edits. A sheet's title block is its \
+         sheet type's: with `sheet` (an id or a number), `type` gives that sheet the sheet type whose title block it is \
+         (\"Family: Type\", or a family's name for its type of the standard's paper, else its first; \"none\" for none), made \
+         when there is none. `values` changes what its labels say, as typing over them on the sheet does: each parameter by the \
+         name a label reads it by, written where it is kept, so the project's information changes on every sheet, a sheet's \
+         parameter on it alone, and a type's on every sheet of the type. A length is mm, or a text in the project's units; null \
+         or \"\" empties it. Returns {sheet, type, title_block, id, labels: [{text, reads: [{name, value, of: project | sheet | \
+         sheet_type | title_block | title_block_type, or read_only: why it can't be set}]}]}, which `sheet` alone reads. \
+         Without a sheet, lists the title block families and their types' papers, the \
          sheet types and their title blocks, and the parameters a title block's labels may read: `sheet`, a sheet's built-in \
          ones (Sheet Number, Sheet Name, Scale, Created By, Approved By, Revision, Date, Scale Override, Sheet Index, Sheet \
          Count, Current Revision, Current Revision Date, Current Revision Description, Current Revision Issued To, Current \
@@ -3879,8 +3944,9 @@ pub static ALL: &[Command] = &[
          if none fits; a schedule keeps its size), its middle `at` mm from the paper's bottom left corner (by default in a free \
          spot clear of the other views, their titles and the title block, or in the title block's drawing area; right of all \
          views when full); `angle` turns it counter-clockwise about its middle, degrees, 0 by default, and the free spot and \
-         the paper test use its turned bounds; a view goes on one sheet, but a schedule on as many as asked, once on each (one of revisions lists on each those of that sheet). `detail_number` is only for a section and is unique \
-         on the sheet; `modify` can renumber it or clear it with null. A viewport's title settings belong to its viewport type \
+         the paper test use its turned bounds; a view goes on one sheet, but a schedule on as many as asked, once on each (one of revisions lists on each those of that sheet). `detail_number` is the view's number on this sheet (3 of 3/A301), \
+         apart from any number the view has of its own: for any view but a schedule, and unique on the sheet. Its title starts with it, \
+         and the marks that open the view print it with the sheet's; `modify` can renumber it or clear it with null. A viewport's title settings belong to its viewport type \
          (`type`, the project's default `Title and Scale` unless named; `viewport_type` lists and edits them); the flat \
          `title_*` fields here pick the type with those settings or make one for this new viewport, leaving other viewports \
          alone. The title is shown unless `title_visible` is \
@@ -4029,11 +4095,11 @@ pub static ALL: &[Command] = &[
         ui_msg!("Detail Level"),
         &[],
         "{view, detail?: coarse | medium | fine} how much a plan, a section or an elevation draws of what it cuts: coarse, one \
-         poché and openings as their gaps; medium, compound layers with the lines between them and an opening's leaf, swing and \
-         glass; fine (the default), the layers' patterns and a floor's surface pattern too. A family's forms and symbols with \
-         Visibility Settings (`family` `visibility`) are drawn only at the levels they tick, in every view. A 3D view (`{3D}` \
-         for the default one, made when its level first changes) has a detail level too, which only those settings read. \
-         Without `detail` it only says what the view has",
+         poché, openings as their gaps and a beam in plan as one line; medium, compound layers with the lines between them and an \
+         opening's leaf, swing and glass; fine (the default), the layers' patterns and a floor's surface pattern too. A family's \
+         forms and symbols with Visibility Settings (`family` `visibility`) are drawn only at the levels they tick, in every \
+         view. A 3D view (`{3D}` for the default one, made when its level first changes) has a detail level too, which only \
+         those settings read. Without `detail` it only says what the view has",
         view_detail,
     ),
     edit(
@@ -4071,15 +4137,23 @@ pub static ALL: &[Command] = &[
         ui_msg!("Edit Type"),
         &[],
         "{category: wall|floor|ceiling|door|window|column|structuralcolumn|footing|roof|railing|room|toposolid|framing|beam|stripfooting|pipe|duct|conduit|\
-         cabletray|wire|downconductor|groundconductor|cable|curtainpanel|mullion|cornermullion|sheet|fascia|gutter|downspout, name, title_block? | thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
+         cabletray|wire|downconductor|groundconductor|cable|curtainpanel|mullion|cornermullion|sheet|fascia|gutter|downspout|framingsystem|truss|creeper, name, title_block? | thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
          material?, profile?, shape?, web?, flange?, radius?, clear_section?, routing?, system?, insulation?, drip? | height?, spacing?, rails?, posts?, panel?, transition?, extra?, extension?, plan?, line_visible?, line_hidden? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?\
          | spacing?, layout?, thickness?, depth?, material?, bottom_plates?, top_plates?, kings?, jacks?, window_rough?, door_rough?, headers?, \
-         sill_plates?, corner?, tee?, blocking?, stock?, rim?, lap?, bridging?, trimmers?, under_partitions?, ridge?} creates the type, or \
-         changes it everywhere it's used. \
+         sill_plates?, corner?, tee?, blocking?, stock?, rim?, lap?, bridging?, trimmers?, under_partitions?, ridge? | family?, family_type?, panel?, top_chord?, bottom_chord?, web? | beam_type?, \
+         framing_type?, start?, spacing?, spacing_rule?, end?, layout?, direction? | plant?, density?, leaf_size?, seed?, leaves?, material?} creates the type, or changes it everywhere it's used. \
+         A Framing System type (`framingsystem`) has a `beam_type` (one of the project's beam types, or of the steel catalogue), which \
+         its systems lay only inside the limits `start` and `end` mm from the edges (null means zero), every `spacing` mm \
+         between them (1200). `spacing_rule` is fixed (from `layout`) or maximum (equal spaces up to that limit). Along `direction` (x | y | degrees from east), its \
+         systems laid again as it changes; or a `framing_type`, a Framing Rule its systems follow. Giving one takes the other away. \
          A sheet type's `title_block` (\"Family: Type\", a family's name, or \"none\") is the title block every sheet of it \
          has, and so its paper: changing it swaps the title block on each. \
          A fascia type (Revit's) has `profile` (a profile family) and `profile_type` (its type), and `material?`; a gutter \
          type the same. \
+         A creeper type's `plant` is a plant of the databases by GUID or botanical name (its planting type is made), a planting \
+         family or {family, type?} (left out of a new one, Hedera helix); `density` is leaves a square metre (200; 1 to 2000), \
+         `leaf_size` how long one is, mm (100; 10 to 1000), `seed` what scatters them (1), `leaves` simple (a triangle each) or \
+         low_poly, and `material` what they are made of (null: the plant's own foliage). \
          A pipe, duct, cable tray or conduit type's `routing` ({segments: [{segment, min?, max?}], elbow?, junction?, cross?, \
          transition?, union?, cap?, tap?: [{family, type?, min?, max?}], preferred_junction?: tee|wye|tap, angles?}, or null) is its \
          routing preference: its runs then take a `size` of their own from those segments (Building Codes: pipe segments in \
@@ -4107,7 +4181,8 @@ pub static ALL: &[Command] = &[
          the centre line of a beam or wall they're cut over; more, each runs that far past it, at most halfway to the next, \
          and every other piece lies a thickness over, side by side), `bridging` (0: none; else the longest a joist runs between rows of solid blocking, 300 \
          or more), `trimmers` (2, 1 to 3: plies of trimmer each side of an opening and of header across each end) and \
-         `under_partitions` (true: a pair of joists under each wall standing on the floor along its joists); for a roof (its \
+         `under_partitions` (true: a pair of joists under each wall standing on the floor along its joists), and, in a framing system, \
+         `direction` (x | y | degrees from east); for a roof (its \
          rafters `spacing` apart up each slope, `thickness` thick and as deep square to the slope as its type's structure \
          layer), `rim` (a sub-fascia along each eave), `lap` (where a rafter longer than the longest `stock` is spliced over \
          walls or beams, into the fewest pieces that stock holds and of those the split whose longest piece is shortest), \
@@ -4129,8 +4204,15 @@ pub static ALL: &[Command] = &[
          which keeps a rotation of 0 square to the corner's diagonal at any angle, and its offsets from the two walls' grid planes. A column's, a structural column's or \
          a footing's type is a `width` by `depth`, or `round` (`width` across), and a run's (a beam's, a pipe's, a cable tray's…) too, each \
          made of a `material` of the library (null, none). Set `clear_section` to {diameter} for a round conduit or {width, depth, enclosure?:blind_box|lidded_box} \
-         for a rectangular cable tray (mm), or null to clear it. Steel beam/structural-column types accept `profile` (IPE 80-600, HEA/HEB 100-600, \
-         e.g. IPE 300) or `shape` I/H, U, L, T, RHS/SHS or CHS plus `width`, `depth` and plates. I/U/T take `web`, `flange`, \
+         for a rectangular cable tray (mm), or null to clear it. A beam's and a column's type is one of three kinds: a plain section, a steel section, or a \
+         `family` ({family, type?}: a loaded beam or column family, drawn as it was modelled; null, none). A plain one may have a \
+         `finish` ({thickness, material?}, or null) round it, which is no part of its core. `segments` [{name?, width, depth, round?, \
+         profile?, material?, finish?, length?}, …] (null, none) makes it of several plain or steel sections one after another, a column's from its base \
+         up, a beam's from its start: each `length` mm long, those of 0 sharing what the others leave; it stays one element. \
+         A column's `above_cut` is the line pattern a floor plan draws what of it leans or widens over the cut plane in (one of \
+         `line_pattern`'s, `Solid`, or `none` to leave it out; null, the project's Hidden). \
+         Steel beam/column types accept `profile` (a name of `steel_library`, \
+         e.g. IPE 300, W12X26, UB 457x191x67) or `shape` I/H, U, L, T, RHS/SHS or CHS plus `width`, `depth` and plates. I/U/T take `web`, `flange`, \
          `radius`; L takes `thickness`, `radius`; RHS/CHS take `thickness` (CHS width is its diameter); `turned: true` turns \
          a section half round in its plane (a T's flange below, an inverted T). `shape: rectangle` \
          removes the profile. Beam/structural-column creation auto-adds a catalogue type when its given name is absent. \
@@ -4294,11 +4376,11 @@ pub static ALL: &[Command] = &[
         ui_msg!("Project Parameters"),
         &[],
         "{name, kind?: text|number|integer|length|area|volume|angle|yesno|key|image, table?: the key table a `key` picks from, categories?: [wall|floor|ceiling|roof|door|window|room|\
-         column|component|stair|ramp|railing|railingrail|railingpost|railingbaluster|railingpanel|mass, …], sets?: {category: property set name|null}, classification?: {system, \
+         column|beam|framing|component|stair|ramp|railing|railingrail|railingpost|railingbaluster|railingpanel|mass, …], sets?: {category: property set name|null}, classification?: {system, \
          edition?}|null, rename?, delete?: true, description?, group?, read_only?: bool, scope?: instance|type, dictionary?: null, \
          vary_by_group?: bool} a project parameter, as Revit's Manage > Project Parameters makes one: a value of its kind each element of its \
          categories may have of its own, set with `modify {id, params: {name: value}}`, or, `scope` type, each of their types, \
-         set with `type_parameter`. Rooms, stairs, ramps and masses have no types. Made a type parameter, its elements' values \
+         set with `type_parameter`. Use `framing` for individual framing members, which have no type. Structural Framing means `beam`, as in a parameter file. Made a type parameter, its elements' values \
          are wiped (answers `wiped`); made an instance parameter, each type's value is copied to its elements (`copied`). \
          (Lengths in mm, areas in m², volumes in m³, angles in degrees, yes or no as true or false, an image as a picture's id or name, or a file's bytes, `{name?, png: base64}`.) Off a category, that \
          category's elements lose their values of it; deleted, every element does; renamed, they follow it, as schedules, their \
@@ -4623,12 +4705,12 @@ pub static ALL: &[Command] = &[
         "family",
         ui_msg!("Load Family"),
         &[],
-        "{name?, category?: furniture|casework|plumbing|lighting|mechanical|specialty|audiovisual|fireprotection|firealarm|entourage|planting|site|column|\
+        "{name?, category?: furniture|casework|plumbing|lighting|mechanical|hanger|specialty|audiovisual|fireprotection|firealarm|entourage|planting|site|column|\
          structuralcolumn|beam|generic|door|window|profile, template?: Profile|Profile - Hosted|\
          Profile - Mullion|Profile - Rail|Profile - Reveal|Profile - Stair Nosing (a new profile family started as Revit's profile \
          templates start one: no outline, and notes on the centre planes saying where the host, wall, mullion centre, rail or \
          tread is, text a sweep's section never draws), parameters?: [{name, kind?: length|number|\
-         integer|angle|area|volume|yesno|material|text|multilinetext|image|currency|url|familytype, instance?, value?, formula?, group?: constraints|\
+         integer|angle|area|volume|power (W)|airflow (m³/h)|yesno|material|text|multilinetext|image|currency|url|familytype, instance?, value?, formula?, group?: constraints|\
          construction|dimensions|graphics|identity-data|materials-and-finishes|text|visibility|electrical|mechanical|plumbing|\
          structural|data|other, shared?: guid, reporting?, of?: category}], parameter?: {name, rename?, …a parameter's \
          fields}, delete_parameter?: [name, …], types?: {type: {parameter: value}}, forms?: [{host?: {plane: guid} | {line: guid, face: \
@@ -4649,7 +4731,10 @@ pub static ALL: &[Command] = &[
          profile's y points out of `on_face`, else the first of `between`, and its x out past the edge), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
          on: Edit Vertices' Twist), code?: a script (Model by Code: its shape made by the code from the family's parameters, \
          in place of a sketch; see `model_by_code`), subcategory? (solid forms only)}], profile?: [sketch lines] (a profile family's cross-section: closed loops in its x and y, \
-         its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | curve?: {centre, radii: [a, b], angle?, span?: [from, to]} | \
+         its origin what a sweep places, the host's face along y and the shape toward +x), webs?: [{bottom, top, repeat?}] (a truss \
+         family's webs: how far along the truss each one's foot is on the bottom chord and its head on the top one, mm or formulas of its \
+         `Span`, `Peak` and `Height`, which the truss sets, as it does `Panel`: with `repeat` the web is laid in every panel, from 0, its \
+         lower end, to `Panel`), web?: {id | guid, …a web's fields}, symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | curve?: {centre, radii: [a, b], angle?, span?: [from, to]} | \
          {control: [[x, y], …], knots?} | {fit: [[x, y], …], start_tangent?, end_tangent?} | \
          text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, \
          parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | \
@@ -4697,7 +4782,7 @@ pub static ALL: &[Command] = &[
          {line: guid, face: horizontal|vertical|start|end} | {model_line: guid, point?: start|end}, …], at: [x, y, z], kind?: aligned|radial|diameter, label?: parameter, \
          locked?: [{segment, length}], equal?, alignment?}], \
          dimension?: {id | guid, …a dimension's fields} (none: one added), delete_dimension?: [id | guid, …], \
-         invalid_dimensions?: delete, solve?: type, wall_thickness?: mm, \
+         invalid_dimensions?: delete, join_lines?: true, solve?: type, wall_thickness?: mm, \
          operation?: swing|double-swing|sliding|double-sliding|folding|fixed|sectional|roller (a door's or window's, for IFC and schedules), \
          kind?: which fixture or fitting it is, for IFC's predefined type (plumbing: wc|lav|sink|laundry|shower|bath|bidet|urinal; \
          drain: floor_drain|floor_waste|roof_drain; pipefitting: bend|tee|cross|transition|coupling; \"\" clears it), \
@@ -4732,7 +4817,10 @@ pub static ALL: &[Command] = &[
          and symbols replaced, patched and deleted by id, the `rename`) instead of doing it; a change that's refused comes back \
          as an error, as it would without it. `form` merges its fields over the one form of that `id` or `guid` (a `null` takes \
          a field away; its place, its id and its GUID stay), `delete_form` takes those forms away; `symbol` and `delete_symbol` \
-         do the same for symbols — where `forms` and `symbols` still replace whole lists. A form, reference plane, reference line, \
+         do the same for symbols — where `forms` and `symbols` still replace whole lists. `join_lines`, with any change or alone, makes \
+         the straight symbolic lines that meet end to end polylines of up to 64 points, so that a drawing of many short lines takes few \
+         of the 256 symbols a family holds; only lines alike in all but their points, drawn solid, that look the same joined, and never one \
+         pinned, grouped or measured to by a dimension; the reply's `joined` is how many symbols fewer there are. A form, reference plane, reference line, \
          dimension, symbol, connector or nested instance with `pinned` set to true stays in place in the family editor. \
          `visibility` controls the Visibility Settings, drawing only (IFC, schedules and `visible` are untouched; it ANDs with `visible`): {plan?, front_back?, \
          left_right?, coarse?, medium?, fine?, only_when_cut?}, each true by default but `only_when_cut`; `plan` is plans and \
@@ -5528,6 +5616,18 @@ pub static ALL: &[Command] = &[
         trim_extend,
     ),
     edit(
+        "split_segments",
+        ui_msg!("Split by Segments"),
+        &[],
+        "{id | ids} takes a column or a beam whose type has several segments apart: each segment becomes an element of its own where it \
+         stands, of a type of that one section (one the project has that is the same, else a new one, named `<type> - <name>` after a \
+         segment with a name, or by its steel section or `<type> - <number>`), in its finish. The lowest (a beam's first) stays the element it was, by its id and GUID; what a \
+         segment's top is held to a level by holds the one element's top and the next one's base; a lean, an arc and the ends' cuts \
+         stay as they are; each bar goes with the segment it is in. Returns `ids`, and `split`, those of each element given",
+        split_segments::split_segments,
+    )
+    .keywords(&["stacked", "column", "beam", "segments", "separate", "explode"]),
+    edit(
         "split",
         ui_msg!("Split"),
         &["SL"],
@@ -5683,6 +5783,21 @@ pub static ALL: &[Command] = &[
         move_pattern,
     ),
     edit(
+        "align_material",
+        ui_msg!("Align Material"),
+        &[],
+        "{id, at: [x, y, z], normal?: [x, y, z], origin?: [x, y, z], angle?, scale?} | {id, at, normal?, reset: true} lays the material's picture and its \
+         surface pattern on one face of element `id`: the face nearest the point `at` of the model, mm, of those that face about `normal` \
+         where that is given. They start at `origin`, a point of the face (any point of its plane), are turned `angle` degrees \
+         counter-clockwise there as whoever looks at the face sees them, and are `scale` times as big as the material makes them, 0.01 to 100; what \
+         isn't given stays as it is. Round a curved face they run on at their real size. A 3D view shows the picture so, and a plan, a section or an elevation the \
+         pattern, both from the one start: a wall's side holds it in `surface_patterns`, as a pitched roof's slope does, a floor, a ceiling and a \
+         toposolid in `pattern_origin`, `pattern_angle` and `pattern_scale`, and any other face (a wall's end, a side of a column, a \
+         component's) in the element, which takes it along. `reset` puts the face back as it was made. To run one wall's bricks on into the next, give \
+         both faces an `origin` on the edge they share, at one height. Returns the `face`, its `origin`, `angle`, `scale`, and whether it is `aligned`",
+        align_material,
+    ),
+    edit(
         "make_line_pattern",
         ui_msg!("Make Line Pattern"),
         &[],
@@ -5810,7 +5925,9 @@ pub static ALL: &[Command] = &[
         &[],
         "{type, start: [x,y], end: [x,y], spacing, mirrored?, view?} detail group `type` repeated along the line from \
          `start` to `end`, every `spacing` mm from `start` (at most 2000 of them), each turned along the line, as Revit's \
-         Repeating Detail Component: brick coursing, blocking, batt ties. A view draws up to 10000 group members in all (a \
+         Repeating Detail Component: brick coursing, blocking, batt ties. Each repeat draws the type's lines, regions, notes, \
+         tables, detail items and generic annotations, as a placed group does; not its dimensions, which measure the \
+         elements of a placed group. A view draws up to 10000 group members in all (a \
          repeat places each member of the type again), so a type of 100 members repeats up to 100 times. `ceiling: true` is \
          refused: a ceiling plan takes no repeating details yet. Returns {id, count}",
         repeating_detail,
@@ -5952,6 +6069,25 @@ pub static ALL: &[Command] = &[
         revisions::revision,
     ),
     edit(
+        "revision_cloud",
+        ui_msg!("Revision Cloud"),
+        &[],
+        "{id?, revision?, region?: [[x,y,z],[x,y,z]], hosts?: [id, …], detach?: bool, views?, show?, mark?, comments?, remove?: bool} \
+         create a project revision cloud with lower and upper corners in mm or a set of model elements to follow. Omit revision to \
+         use the latest open revision or create one. Use the returned cloud id to edit, detach at the current bounds or remove. \
+         views takes model view names or ids, null includes all, [] none. show takes cloud_and_tag, tag or none",
+        revisions::revision_cloud,
+    ),
+    edit(
+        "element_revision",
+        ui_msg!("Revision Cloud"),
+        &[],
+        "{id, revision, views?: [view, …] or null, show?: cloud_and_tag|tag|none, remove?: bool} mark a model element with an \
+         existing revision. Each view draws the mark where it shows the element. Give view names, ids or GUIDs to restrict it, [] for \
+         no views, null for all (the default). Returns the cloud id. Use remove with id and revision to remove the host from the cloud",
+        revisions::element_revision,
+    ),
+    edit(
         "sheet_revisions",
         ui_msg!("Revisions on Sheet"),
         &[],
@@ -6075,8 +6211,8 @@ pub static ALL: &[Command] = &[
          Manage > Line Weights: what each pen draws on paper, mm. `model` gives, whole, the model's pens 1 to 16 at each of \
          its scales (1 to 32 of them, 1 : `scale`): a view draws its walls, doors, patterns and the rest of the model in the \
          column of the scale nearest its own (by how many times finer or coarser; the finer of two as near). `annotation` \
-         gives the 16 pens that dimensions, tags, text, grids, levels and marks draw in, at any scale. Each width is 0.01 to \
-         20 mm; pen 0 is always a hairline. `reset` goes back to what a project in its units starts with (the model's pens \
+         gives the 16 pens that dimensions, tags, text, grids, levels, marks and all a drafting view shows draw in, at any \
+         scale. Each width is 0.01 to 20 mm; pen 0 is always a hairline. `reset` goes back to what a project in its units starts with (the model's pens \
          wider at finer scales; at 1 : 100, pen 4 is 0.18 mm and pen 10 0.35 mm). Without any, it says what they are, each \
          scale named as the project's units name it, and `own` whether the project has set them. Under a built-in technical \
          standard they are read-only: `custom_standard` makes a copy where they are the project's to change",
@@ -6299,6 +6435,17 @@ pub static ALL: &[Command] = &[
         Files::Read,
     ),
     other(
+        "steel_library",
+        ui_msg!("Steel Section Library"),
+        "{list?, series?, all?} the lists of standard steel sections the project's structural building code offers (`all`: every \
+         list: EN, UK, US, CA, AU/NZ, JP, CN), each with its standard, its source and its series; with `series` (HEA, UB, W, …), its \
+         sizes: `name`, which `type`'s `profile` takes, depth, width, plates and mass (kg/m). `own`: the sections the project names \
+         itself, which `profile` takes too (`series`: Project); `building_code {discipline: structural, rules: {steel: {lists: [EN], \
+         sections: [{name, shape: i|u|l|t|rhs|chs, width, depth?, web?, flange?, thickness?, radius?, slope?}]}}}` picks the region's \
+         lists and adds them (`sections` is the whole list)",
+        steel_library,
+    ),
+    other(
         "code_rules",
         ui_msg!("Building Code Rules"),
         "{discipline?, section?} the rules in force for a discipline (architectural where none is named), by section: each \
@@ -6445,34 +6592,87 @@ pub static ALL: &[Command] = &[
     )
     .menu("Structure > Framing"),
     edit(
+        "truss",
+        msg!("Truss"),
+        &[],
+        "{start: [x,y], end: [x,y], type?, level?, offset?, attach_top?, height?, overhang_start?, overhang_end?, plies?, run?, spacing?, mark?, on_walls?} a wood truss \
+         on a line in plan from bearing to bearing, its overhangs apart. Its pieces are worked out, never stored: its top chords keep \
+         under the roof over it, and it changes when the roof does. `attach_top` is that roof; left out, the lowest one that covers \
+         the line; null for none, and then it is a gable `height` mm from its bearing to its peak (a quarter of its span when left \
+         out). `on_walls: true` takes each end that is on a wall to the wall's outside face, of its core where it has one. It bears \
+         `offset` mm over `level` (the roof's when left out), at the bottom of its bottom chord; `offset` left out is the top of the \
+         walls its ends are on, else the roof's base. `overhang_start` and `overhang_end` are how far its top chords run past its \
+         ends, mm; null, to the roof's edge, as when left out, but that with `on_walls` an end inside the roof, another wall \
+         between it and the edge, has none. `plies` (1 to 12) stand side by side about the line, as a girder's. With `run` it is a row of them, laid across the roof: the \
+         first on the line, one every `spacing` mm (24 inches in a project in feet, else 600), and the last `run` mm to the left of the line from \
+         start to end (less than 0, to the right). `run: \"walls\"` lays them all along the walls under its ends, from outside face to \
+         outside face, or with no walls under its roof from edge to edge: the line is then moved to the first. Each keeps under the \
+         roof where it stands, so they differ under a hip; one with no room is left out, and `notes` says which. `tag {ids: [the truss], \
+         span: true}` calls the run out, and `truss_split` parts it. A truss type (`type {category: truss, name, \
+         family?, family_type?, panel?, top_chord?, bottom_chord?, web?}`) names the truss family that draws its webs (a new project has \
+         `King Post Truss`, `Fink Truss`, `Howe Truss` and `Pratt Truss`; `family {category: truss, webs}` makes another), the longest a \
+         panel is that a repeated web is laid in, and each section as {width, depth, size?, material?, species?, grade?, density?}. \
+         It is for drawing and layout, not for engineering: no loads, plates or design values. A truss its roof has no room for is \
+         never refused: `notes` say what is wrong, and a later command whose roof leaves it so replies with `trusses`: [{id, note}]. \
+         `elements` gives its span, height, heels, slopes, `cut_list` (a run's all together, what most of them are, how many `trusses`, and where they differ each of its `kinds` with the `numbers` of its own), and as `tail_start` and `tail_end` the overhangs it has; `modify` changes any of these, and with \
+         `attach_top: null` it stays as high as it was. Returns {id, start, end, level, offset, attach_top, span, height, notes}",
+        truss,
+    )
+    .menu("Structure > Truss")
+    .keywords(&["truss", "trusses", "fink", "howe", "pratt", "girder", "roof", "framing", "chord", "web", "run", "spacing"]),
+    edit(
+        "truss_split",
+        ui_msg!("Split Trusses"),
+        &[],
+        "{id, at} parts a run of trusses (`truss {run}`): `at`, the number of one of them from 1 at its line, leaves that one by itself, \
+         a girder's or a gable end's to change, and a run on each side of it; `at: \"changes\"` parts it wherever the trusses' shape \
+         does, as under a hip, leaving out those there is no room for, so each kind can have its own mark. Each part keeps its type, its mark and its place, \
+         and a callout goes with the part it crosses most of. Returns {id, ids, numbers}: the parts in order, and the first and last number of each",
+        truss_split,
+    )
+    .menu("Structure > Truss")
+    .keywords(&["truss", "trusses", "split", "run", "girder", "gable", "roof", "framing"]),
+    edit(
         "framing_system",
         ui_msg!("Framing System"),
         &[],
-        "{id? | name?, host?, path?, at?, envelope?, outline?, holes?, type?, kind: wall|joists|rafters|manual, rule?, generate?, members?} a \
-         framing system, made or changed: the owner of a set of framing members (`framing_members`). `kind` says what it frames: a `wall` \
+        "{id? | name?, host?, path?, at?, envelope?, outline?, holes?, level?, offset?, type?, kind: wall|joists|rafters|manual, rule?, \
+         generate?, members?} a framing system, made or changed: it lays beams of one of the project's beam types across its contour, or \
+         owns a set of framing members (`framing_members`). Its `type` (see `type`, category framingsystem) says which: a `beam_type`, or a \
+         Framing Rule (`framing_type`: studs, plates, headers). `kind` says what it frames: a `wall` \
          system's `host` is a wall, a `joists` system's a floor, a `rafters` system's a roof (or a `path` between two points for joists \
          and rafters); a `manual` system has none. `host` and `path` are never both given. `at` is a manual system's plan point, \
          `envelope` its editable 3D box after its grips are dragged and `outline` its arbitrary plan contour; without either its \
          contour follows its host, path or members. `holes` are holes in an `outline` (simple rings inside it), with no members laid \
-         in them. `rule` is what the framing is made to (`framing_type`, `spacing`, `thickness`, \
+         in them. `level` is the level its members lie at, the tops of them `offset` mm over it (a beam system's lowest level unless \
+         given; on a floor, under it). A system of beams is `manual`, or `joists` on a floor (`kind` may be left out): its beams are \
+         elements like any other beam (`beam`), its `members`, laid at once. Make an opening in them by deleting, moving or shortening \
+         beams: a host's openings cut none. They stay so while the system moves or takes another level or beam type; another spacing, \
+         start, end, layout, direction or contour, or `generate: true`, lays them all again, a beam keeping its id while there is a \
+         place for it. In its `rule`, `beam_type` (one of the project's, or of the steel catalogue), `start` and `end` (how far in from \
+         its edges the two limits lie, both left free), `spacing`, `spacing_rule` (fixed | maximum), `layout` (start | end | centre: where the spacing is measured \
+         from) and `direction` (x | y | degrees from east) are its own over its type's. For the others `rule` is what the framing is \
+         made to (`framing_type`, `spacing`, `thickness`, \
          `depth`, `header_height`, `openings`, `direction`, `offset`, `length`, `material`, `density`). `generate: true` works the rule \
          out into members: a framed host's computed studs, joists or rafters where it has one, else a grid across its contour at \
-         `spacing` along `direction` (`x` unless `y`), which makes `manual` systems real too; its old `auto/` members that the rule no \
+         `spacing` along `direction` (`x` unless given), which makes `manual` systems real too; its old `auto/` members that the rule no \
          longer lays are removed and hand-placed ones stay. `members` lists members already made. Returns the system's `id`, `guid`, \
-         `name`, `kind`, `host`, `path`, `at`, `envelope`, `outline`, `holes`, `rule`, `members` and, with `generate`, `generated` \
-         (`created`, `updated`, `removed`, `warnings`)",
+         `name`, `kind`, `host`, `path`, `at`, `envelope`, `outline`, `holes`, `level`, `offset`, `rule`, `members` and, where it laid \
+         any, `generated` (`created`, `updated`, `removed`, `warnings`)",
         framing_system,
-    ),
+    )
+    .see_also(&["type", "beam", "framing_members", "edit_boundary"]),
     edit(
         "framing_members",
         ui_msg!("Framing Members"),
         &[],
-        "{system?, host?, members: [{key, role, start, end, width, depth, plies?, plies_axis?, width_axis, depth_axis, material?, \
-         density?, params?}, …], prune?: true} framing members made or changed by their keys, all in one undo step, up to 5000. Each \
-         spec's `key` is unique within its system (or, with no system, within its manual group of the same host), and a member found \
-         by key keeps its id and GUID while its geometry, section, role and material change; one not found is made. `system` names a \
-         framing system, and the members join it; `host` names a wall, floor or roof (a system's own unless given); with neither, the \
-         members are free. `prune` (only with `system`) removes the system's members whose keys aren't in the list. Returns `system`, \
+        "{system?, host?, members: [{key, role, start, end, width, depth, plies?, plies_axis?, width_axis?, depth_axis?, material?, \
+         density?, params?}, …], prune?: true} Make or update up to 5000 members in one undo step. Each ply is solid rectangular \
+         stock given by `width` and `depth`. Any unknown member field, including a beam type or profile, rejects the batch. A \
+         `key` already in its system (or manual group of the same host) keeps the member's id and GUID. A new key makes a member. \
+         `system` names the framing system to join. `host` names a wall, floor or roof (a system's own unless given). With neither, the \
+         members are free. Bind instance parameters to `framing`. Omit `params` to keep them. `prune` (only with `system`) removes the \
+          system's members whose keys aren't in the list. Returns `system`, \
          and the `created`, `updated` and `removed` counts, with `members` as {key, id, guid}",
         framing_members,
     ),
@@ -6579,14 +6779,15 @@ pub static ALL: &[Command] = &[
         &[],
         "{name?, category?, categories?, fields?, filters?, match?: all|any, sort?, grouped?, by_unit?, text_type?, border_pen?, border_line_style?, border_weight_mm?, suppress_zero?, show_zero?, appearance?, conditional?, total_label?, grand_total?, grand_count?, only?: [element id]|null, phase?, phase_filter?, options?, linked?, embed?, overrides?, override?, title_lines?, layout?, style?, save_style?, template?, templates?, host?, level?, show?, path?, units?: project|metric, calculate?: shown|exact, visible_in?: \"sheet\"|[view id]|null, sheet?} a schedule view, as Revit's View > Schedules makes one, \
          and its table: columns, rows, the `elements` each row lists, and totals (and a .csv file with a path, or an .xlsx workbook for a path ending .xlsx, its numbers in the project's units with the \
-         unit in the heading, or in mm, m² and m³ with `units: \"metric\"`; the reply is always in those). A new one needs `name` and `category`: rooms, \
+         unit in the heading, or in mm, m², m³, W and m³/h with `units: \"metric\"`; the reply is always in those). A new one needs `name` and `category`: rooms, \
          doors, windows, walls, floors, ceilings, roofs, columns, structural columns, footings, beams, strip footings, components, \
          stairs, ramps, railings, levels, sheets (one `modify {unlisted: true}` leaves out is not listed), `views` (a row for each, with \
          View Name, View Type, View Scale, Sheet Number, Sheet Name, Detail Number, Associated Level, Detail Level and View Template), \
          `annotations` (the symbols of annotation families placed), `materiallayer` (a material takeoff: a row for each layer and framing of \
          each wall, floor, roof and ceiling, with Material, Category, Type, Function, Thickness, Area, Volume, Mass, Level, Density), revision clouds or revisions (Number, Date, Description, Sequence, Issued, Issued To, Issued By, Count, in the \
          list's order; on each sheet it lists the revisions that sheet has; `sheet`, a number or \
-         id, reads it as that sheet shows it); `structuralframing`, a row for each framing member a plugin materialized \
+         id, reads it as that sheet shows it), or parts (what elements are taken apart into, those `excluded` left out unless a \
+         filter is on `Excluded`); `structuralframing`, a row for each framing member a plugin materialized \
          (`framing_members`), with Host, Host Type, System, Role, Section, Length, Volume, Mass, Key, Level and Count; `framingmembers`, a row for each member of every framed wall (Host, Host Type, \
          Framing Rule, Role, Section as `38 x 89` or `2 x 38 x 184`, Length cut to the mm, Stock Length, 0 when spliced; Level, \
          Key, Count; grouped by Role, Section and Length it is the cut list); `keynotes`, a keynote legend: the keynotes on the types \
@@ -6745,6 +6946,9 @@ pub static ALL: &[Command] = &[
          | null, phase_filter?: name | null, options?: {set: option | null, …}, layers?: {drawing: [layer, …] | null, …}, template?: name | null, \
          background_grid?: {visible?, main?: {enabled?, color?: [r,g,b], pen?: 0..16}, sub?: {enabled?, color?, pen?}, \
          spacing?: [X,Y] (mm), divisions?: [X,Y] (1..1000), rotation?: degrees (-360..360)} | null, \
+         discipline?: architectural|structural|mechanical|electrical|plumbing|coordination, \
+         show_hidden_lines?: by_discipline|all|none (floor plans only, null restores the default). By discipline hides concealed \
+         edges in architectural and coordination plans and draws them dashed in the others. The view range must reach the element. \
          orientation?: project_north|true_north (a plan's: which north is up; true north turns it on screen by the active \
          location's angle to true north, never the model), surface_analysis?: {kind: elevation|slope|aspect|cutfill, \
          bands?: [{from, to, color: [r,g,b]}], ids?: [toposolid or toposurface]} | null (the ground coloured in bands in \
@@ -6775,6 +6979,8 @@ pub static ALL: &[Command] = &[
          clearing their hidden override while keeping their other overrides; a detail group is accepted only in the view \
          that holds it, while a model group is hidden independently in each view. The reply's `hidden_groups` lists the \
          groups all of whose drawable members in that view are hidden by element override. \
+         A 3D view's section box goes by the view's own id in `hide_elements`, `show_elements` and `elements`, and by the category \
+         `sectionbox`: hidden, its frame and grips aren't drawn and it cuts the view as before. \
          In a 3D view rooms are hidden unless shown (`show: [rooms]`), every new 3D view so; shown, each is a \
          see-through solid. Subcategories are hidden and shown as categories are, and go with their category: under rooms, `roomreference` (the \
          cross at each room's point, hidden unless shown, as Revit's Rooms > Reference), `roomlabel` (the \
@@ -6789,7 +6995,7 @@ pub static ALL: &[Command] = &[
          roofs, `roofframing` (a framed roof's rafters, ridge boards, rims, trimmers, headers and \
          blocking in 3D and sections: hidden, its structure layer is drawn whole) and `roofframingline` (their outlines, \
          in a plan of the roof's level: shown unless the view hides them). An \
-         override is {hidden?, projection?: style, cut?: style, halftone?, transparency?, scan?}, a style {color?, weight? (a pen, \
+         override is {hidden?, projection?: style, cut?: style, halftone?, transparency?, scan?, heads?}, a style {color?, weight? (a pen, \
          0 to 16: 0 a hairline, the thinnest line the screen or printer draws at any scale; 1 to 16 widths on paper from 0.10 to \
          4 mm, 4 being 0.18 mm and 10 0.35 mm, a cut wall's outline), dash? (solid, dashed, dotted), fill?, foreground?, background?, no_fill?}, a colour [r, g, b] or \"#rrggbb\". \
          Foreground and background override independent pattern layers: {pattern: a fill pattern's name | null, color?: [r,g,b]}; \
@@ -6800,12 +7006,17 @@ pub static ALL: &[Command] = &[
          Projection is what a plan sees below its cut plane, a section beyond its line and the annotation; cut is what the view \
          cuts; `fill` is the cut's poché, or a 3D view's surface; in a 3D view, and in what a section sees beyond its line, a \
          projection's `color` is the colour of the edges (weight and dash draw lines, and those are vectors). Halftone draws it \
-         halfway to the paper; transparency (percent) sees through it in a 3D view. `scan` is what a point cloud's points are \
+         halfway to the paper; transparency (percent) sees through it: its surfaces in a 3D view, and the solid fills and pictures of its surface in a \
+         plan, where the CAD drawing, the image or the ground under a floor shows through its colour (what the view cuts stays \
+         opaque). `scan` is what a point cloud's points are \
          coloured by (Revit's Color Mode): {by: normal | elevation | intensity, low?, high?}, `normal` their own colours, \
          `elevation` their height from blue through green to red between `low` and `high` (mm in the model; the scan's own foot \
          and head where not given), `intensity` through the same colours by each point's rank among the scan's intensities, \
          weakest blue and strongest red (a scan whose file had none keeps its colours); a projection `fill` still colours them \
-         all one colour over it. Halftone and transparency only add: a \
+         all one colour over it. `heads` is a grid's: start | end | both | none, the ends of its line this view draws its head \
+         (its type's bubble or annotation family) at, `start` and `end` as the grid was drawn in a plan, its foot and its top in a \
+         section or an elevation; for one grid in `elements`, for all of them in `categories: {grid: …}` (a filter picks no \
+         grids). Without it both ends have one. Halftone and transparency only add: a \
          filter or an element can lighten what its category doesn't, not take its category's away. Overrides merge into the last (null takes a field or the override away); an element's own \
          beats the filters applied (the first prevailing), which beat the category's. `filters` replaces the list applied; \
          `template` follows a view template; `reset` takes away all of the view's own settings. `phase` is the phase the view \
@@ -6822,8 +7033,10 @@ pub static ALL: &[Command] = &[
          [x, y, z]} the box a 3D view is cut to, as Revit's Section Box: six planes square to the axes, keeping what lies \
          between `min` and `max` (mm; each at least 10 mm past the other on every axis), the model's surfaces and its point \
          clouds alike, so a scan's floors and ceilings can be cut away to show its walls. What it cuts away isn't drawn or \
-         picked. A corner not given stays where it was; turned on with none, it's fitted round the model, 300 mm clear of \
-         it. `on: false` turns it off and keeps its extents for when it's turned on again",
+         picked. A corner not given stays where it was; turned on with none, it's fitted round the model and its \
+         links, 300 mm clear of them. `on: false` turns it off and keeps its extents for when it's turned on again; to hide its \
+         frame and grips and keep the cut, `graphics {view, hide_elements: [the view's own id]}`. The reply's `hidden` says whether \
+         they are",
         section_box,
     ),
     edit(
@@ -6967,14 +7180,14 @@ pub static ALL: &[Command] = &[
         &[],
         "{name, from?: a level's, section's, elevation's or 3D view's name or id, like?: another template's name, \
          kind?: plan | section | 3d | null, rename?, controls?: [categories, filters, range, \
-         phase, options, scale, detail, style, background_grid, stairs, tags], tag_new?: as `graphics` takes it, stairs?: {below?, same?, above?} | null, view_range?: {top?, cut?, bottom?, depth?, top_from?, bottom_from?, depth_from?}, phase?, phase_filter?, options?, \
+         phase, options, scale, detail, style, background_grid, stairs, tags, discipline, show_hidden_lines], discipline?: as in `graphics`, show_hidden_lines?: as in `graphics`, tag_new?: as `graphics` takes it, stairs?: {below?, same?, above?} | null, view_range?: {top?, cut?, bottom?, depth?, top_from?, bottom_from?, depth_from?}, phase?, phase_filter?, options?, \
          scale?: 1 | … | 100000, detail?: coarse | medium | fine, visual_style?: shaded | hidden_line | wireframe, \
          background_grid?: grid settings as in graphics, hide?, show?, categories?, filters?, reset?, delete?: true} a view template, as Revit's: settings under a name for \
          views to follow with `graphics {template}`. `kind` is the views it is for (plans, elevations and sections, or 3D \
          views; null, any), which `from` sets; `like` makes a new one a copy of another (Duplicate); `rename` names it anew, \
          and its views follow it under that name. `from` takes a view's categories (hidden and overridden), filters and, a \
          plan's, view range and stair display, its phase and phase filter, its design options, its scale, detail level and visual style; \
-         `controls` is what views following it get from it (all unless it says, `tags` only when it has `tag_new`) and cannot change for themselves: its \
+         `controls` is what views following it get from it (all unless it says, `tags` only when it has `tag_new`, discipline and hidden lines when given or taken from a plan) and cannot change for themselves: its \
          categories, its filters, a plan's view range, its phase with its phase filter, its design options, its scale (`scale` \
          command), its detail level (`detail`), its visual style (`visual_style`), a plan's stair display (`stair_display`), the kinds a plan tags as they are drawn (`tag_new`). `stairs` merges \
          into how its plans show stairs as `stair_display` takes them (null: as each type says). `hide`, `show`, `categories`, `filters`, \
@@ -7552,6 +7765,48 @@ pub static ALL: &[Command] = &[
         ids_of,
     )
     .menu("Manage > IDs of Selection"),
+    edit(
+        "create_parts",
+        ui_msg!("Create Parts"),
+        &[],
+        "{ids: [id, …] | id} takes walls, floors, roofs, ceilings and components apart into parts: a \
+         part for each layer with thickness in the project's last phase (a wall's from its exterior side in, the others' \
+         from the top down), or one part of all of it where it has no layers, or it is a component. A part is an element \
+         of its own (category `part`) that holds what it is of and no shape: it is its layer of its host as the host stands, so \
+         it follows the host when that moves, stretches, takes a door or changes layers, and says so \
+         (`conflict`) once it can't. The host stays what it is, and views draw it as before. An element that has some of its \
+         parts gets those it lacks; refused when none of the elements lacks any, for a curtain wall, for a member of a group, and \
+         where a part of all of an element stands in its layers' place. Deleting an element deletes its parts; copying one \
+         copies them. Returns `ids` (the parts made, in the order of the elements and of their layers) and `existing` (those \
+         the elements had)",
+        crate::parts::commands::create_parts,
+    ),
+    edit(
+        "part",
+        ui_msg!("Part Properties"),
+        &[],
+        "{id | ids: [id, …], material?: name | null, excluded?: true | false, layer?: n | null} says of parts what they are: `material`, \
+         one of the library's in place of the layer's (null, the layer's again); `excluded`, left out of what schedules count \
+         (false puts it back). `layer` says which layer of its host in the last phase, counted from 1 (null, all of its host): what \
+         puts right a part in conflict after its host's type changed, keeping what was said of it. \
+         Other values go in project parameters for parts (`parameter`, category part). With one `id` returns the part as `parts` \
+         lists it, else `modified`; with nothing to change, the same without changing anything",
+        crate::parts::commands::part,
+    ),
+    other(
+        "parts",
+        ui_msg!("Building Parts"),
+        "{host?: id, ids?: [id, …], conflicts?: true, limit?, offset?} the project's parts, or those of element `host`, or \
+         those in `ids`; with `conflicts`, only those that can't be worked out from their host as it stands. Each with what it \
+         holds (`host`, `source`, `excluded`, `params`) and what it is now: `host_category`, `host_type`, `level`, \
+         `layer` (its place on the host in the last phase, from 1) and its `function`, `material` (its own, else its layer's; \
+         `own_material` says which), `thickness` (mm), `area_m2` (the net area of the face it shows, openings, holes and shafts \
+         out of it: a wall's layer inside the structure on the wall's interior face, any other on its exterior one, a ceiling's \
+         layer under its structure on its underside, a floor's, a roof's or another ceiling's on its top; none for a \
+         component's), `volume_m3` (its solid's), `mass_kg` (by its material's density or, for a sheet, its mass per m²) and, in \
+         place of its area, volume and mass, `conflict`: why it can't be worked out, and what to do. Returns `count`, `returned`, `conflicts` (how many of them are in conflict) and `parts` (up to `limit`, 500)",
+        crate::parts::commands::parts,
+    ),
     other(
         "select_instances",
         ui_msg!("Select All Instances"),
@@ -7586,7 +7841,7 @@ pub static ALL: &[Command] = &[
          holds, as an element's `room` field shows. `structuralframing` lists the framing members a plugin materialized \
          (`framing_members`), with `role`, `section`, `length`, `volume_m3`, `mass_kg`, `key`, `host` and `system`; \
          `column` lists the columns made of a family too, whose own `category` reads `component`, as they are placed; \
-         `framingsystem` lists their systems (kind, host or path, rule and members). `bounds` keeps elements whose 3D bounds \
+         `framingsystem` lists their systems (kind, host or path, level, rule, `beams` they lay and members). `bounds` keeps elements whose 3D bounds \
          intersect the box in internal mm and reports those without bounds before paging",
         elements,
     ),
@@ -7824,7 +8079,7 @@ pub(crate) fn ids_param(c: &str, m: &Model, p: &Value) -> Result<Vec<Id>, String
     ids_param_with_limit(c, m, p, MAX_POINTS)
 }
 
-/// Queries may name an entire large project's selection rather than a drawing's points.
+/// Queries and an insert may name an entire large project's selection rather than a drawing's points.
 fn ids_param_with_limit(c: &str, m: &Model, p: &Value, limit: usize) -> Result<Vec<Id>, String> {
     let as_id = |v: &Value| element_id(c, m, v);
     let ids: Vec<Id> = match (p.get("ids"), p.get("id")) {
@@ -7851,7 +8106,7 @@ pub(crate) fn id_opt(c: &str, p: &Value, key: &str) -> Result<Option<Guid>, Stri
     }
 }
 
-fn count_opt(c: &str, p: &Value, key: &str, default: usize) -> Result<usize, String> {
+pub(crate) fn count_opt(c: &str, p: &Value, key: &str, default: usize) -> Result<usize, String> {
     match p.get(key) {
         v if absent(v) => Ok(default),
         Some(v) => {
@@ -7965,7 +8220,7 @@ pub(crate) fn type_param(c: &str, p: &Value, m: &Model, category: &str) -> Resul
 pub(crate) fn category(s: &str) -> String {
     // `structural column` and `structural_column` are `structuralcolumn`.
     let s: String = s.to_ascii_lowercase().chars().filter(char::is_ascii_alphanumeric).collect();
-    // `mass` and `switch` end in the plural's letter, and an accessory's plural isn't made by it.
+    // `mass`, `truss` and `switch` end in the plural's letters, and an accessory's plural isn't made by it.
     match s.as_str() {
         "mass" | "masses" => "mass".into(),
         "switch" | "switches" => "switch".into(),
@@ -7973,7 +8228,9 @@ pub(crate) fn category(s: &str) -> String {
         "pipeaccessory" | "pipeaccessories" => "pipeaccessory".into(),
         "ductaccessory" | "ductaccessories" => "ductaccessory".into(),
         "scopebox" | "scopeboxes" => "scopebox".into(),
+        "sectionbox" | "sectionboxes" => graphics::SECTION_BOX.into(),
         "dormercut" | "dormercuts" => "dormercut".into(),
+        "truss" | "trusses" => "truss".into(),
         _ => s.trim_end_matches('s').to_string(),
     }
 }
@@ -8584,6 +8841,12 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
     if let Some(o) = m.family_of(e).and_then(|f| f.omniclass.as_ref()) {
         extra.insert("omniclass".into(), json!(o));
     }
+    // The framing system that laid a beam.
+    if let Element::Beam(_) = e
+        && let Some(system) = crate::framing::beams::system_of(m, id)
+    {
+        extra.insert("framing_system".into(), json!(system));
+    }
     if m.is_pinned(id) {
         extra.insert("pinned".into(), json!(true));
     }
@@ -8727,7 +8990,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                     extra.insert("values".into(), values_json(values));
                 }
                 if let Ok(values) = f.values(&a.type_name, &a.given())
-                    && let Ok(Some([lo, hi])) = crate::family::annotation::bounds(f, &values)
+                    && let Ok(Some([lo, hi])) = crate::family::annotation::bounds(m, f, &values)
                 {
                     let size = P2(hi.0 - lo.0, hi.1 - lo.1);
                     extra.insert("size".into(), json!([size.0, size.1]));
@@ -8753,6 +9016,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
         }
         Element::PlantingArea(a) => crate::site::planting::told(m, a, &mut extra),
         Element::Hedge(h) => crate::site::hedge::told(m, h, &mut extra),
+        Element::Creeper(x) => crate::site::creeper::told(m, x, &mut extra),
         Element::PropertyLine(pl) => {
             put_measure(&mut extra, "area_m2", geom::area(&pl.points).abs(), M2);
             put_measure(&mut extra, "perimeter_m", geom::perimeter(&pl.points), METRES);
@@ -8822,6 +9086,9 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             // Where its top's model pattern starts and how far it's turned: shown at their defaults too, to be set by modify.
             extra.insert("pattern_origin".into(), json!(t.pattern_origin));
             extra.insert("pattern_angle".into(), json!(t.pattern_angle));
+            if !t.pattern_scale.is_one() {
+                extra.insert("pattern_scale".into(), json!(t.pattern_scale));
+            }
         }
         Element::Area(a) => areas::describe(m, rooms.areas(), id, a, &mut extra),
         Element::AreaLine(l) => {
@@ -8961,6 +9228,13 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             // Its work plane, as Properties shows it, and its Offset from Host: on a level, its height over it.
             extra.insert("work_plane".into(), json!(m.work_plane_name(cp)));
             extra.insert("offset_from_host".into(), json!(cp.host.map_or(cp.offset, |h| h.offset)));
+            // A hanger's: what it holds, and what holds it up.
+            if let Some(h) = cp.hangs {
+                extra.insert("host_element".into(), json!(h.host));
+                if parts.told {
+                    extra.insert("support".into(), json!(m.hanger_support(id)));
+                }
+            }
             // What it is hosted on, a face's element or a reference plane (Revit's Host); none on a level.
             if let Some(h) = cp.host {
                 extra.insert("host_element".into(), json!(h.host.guid()));
@@ -8970,13 +9244,24 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
         Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => {
             let (bottom, top) = m.column_span(e);
             extra.insert("height".into(), json!(top - bottom));
+            if m.is_shaped(e) {
+                extra.insert("length".into(), json!(hundredth(m.member_length(e))));
+            }
             shared_at(m, &mut extra, col.at, bottom);
             if let Some(t) = m.column_type(e) {
                 extra.insert("width".into(), json!(t.width));
                 extra.insert("depth".into(), json!(t.depth));
                 extra.insert("round".into(), json!(t.round));
-                if let Some(pr) = &t.profile {
-                    steel_take_off(&mut extra, pr, (t.width, t.depth), top - bottom, true);
+                if !t.segments.is_empty() {
+                    segments_take_off(m, e, &mut extra);
+                } else if let Some(pr) = &t.profile {
+                    steel_take_off(
+                        &mut extra,
+                        pr,
+                        (t.width, t.depth),
+                        if m.is_shaped(e) { m.member_length(e) } else { top - bottom },
+                        true,
+                    );
                 }
             }
         }
@@ -8989,11 +9274,11 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                 extra.insert("round".into(), json!(g.round));
                 // A routed run's length is between the connectors of the fittings at its ends; its centre line's runs to
                 // the joints' points (`routing::fitting`), which a pipe's, duct's, tray's and conduit's schedule lists too.
-                let cut = crate::routing::fitting::cut_length(m, id).unwrap_or_else(|| g.length());
+                let cut = crate::routing::fitting::cut_length(m, id).unwrap_or_else(|| m.member_length(e));
                 extra.insert("length".into(), json!(hundredth(cut)));
                 // One that follows the ground: its centre line runs along the ground too.
                 let line = e.run().and_then(|r| crate::irrigation::follow::line(m, r));
-                let centre = line.as_deref().map_or_else(|| g.length(), crate::irrigation::follow::length);
+                let centre = line.as_deref().map_or_else(|| m.member_length(e), crate::irrigation::follow::length);
                 if (cut - centre).abs() > 1e-9 || crate::routing::preference::routed(e).is_some() {
                     extra.insert("centre_line_length".into(), json!(hundredth(centre)));
                 }
@@ -9025,18 +9310,21 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                     extra.insert("insulation_thickness".into(), json!(i.thickness));
                     extra.insert("insulation_material".into(), json!(i.material));
                 }
-                if let Some(pr) = &t.profile {
+                if !t.segments.is_empty() {
+                    segments_take_off(m, e, &mut extra);
+                } else if t.family.is_some() {
+                } else if let Some(pr) = &t.profile {
                     // A material of the project weighs what it says, unknown where it says nothing; a section of none is steel.
                     let density = match m.materials.get(&t.material) {
                         Some(mat) => Some(mat.density).filter(|&d| d > 0.0),
                         None => (t.material.is_empty() || t.material == m.language.word("Metal")).then_some(crate::profiles::STEEL_DENSITY),
                     };
-                    profile_take_off(&mut extra, pr, (t.width, t.depth), g.length(), density);
+                    profile_take_off(&mut extra, pr, (t.width, t.depth), m.member_length(e), density);
                 } else if let Some(mat) = m.materials.get(&t.material).filter(|mat| mat.density > 0.0) {
                     let area = if t.round { std::f64::consts::PI * (t.width / 2.0).powi(2) } else { t.width * t.depth };
                     let per_metre = area * 1e-6 * mat.density;
                     extra.insert("weight_kg_m".into(), json!(hundredth(per_metre)));
-                    extra.insert("weight_kg".into(), json!(hundredth(per_metre * g.length() / 1000.0)));
+                    extra.insert("weight_kg".into(), json!(hundredth(per_metre * m.member_length(e) / 1000.0)));
                 }
             }
             if let Element::Curb(r) = e {
@@ -9070,6 +9358,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             extra.insert("offset".into(), json!(st.offset));
             extra.insert("base_offset".into(), json!(st.base_offset));
             extra.insert("top_offset".into(), json!(st.top_offset));
+            extra.insert("extend_below".into(), json!(st.extend_below));
             extra.insert("lock_going".into(), json!(st.lock_going));
             if st.multistorey {
                 let storeys: Vec<Value> = (m.storeys(st).into_iter())
@@ -9355,6 +9644,9 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             // Where its top's model pattern starts and how far it's turned: shown at their defaults too, to be set by modify.
             extra.insert("pattern_origin".into(), json!(f.pattern_origin));
             extra.insert("pattern_angle".into(), json!(f.pattern_angle));
+            if !f.pattern_scale.is_one() {
+                extra.insert("pattern_scale".into(), json!(f.pattern_scale));
+            }
             // The room it follows, when it is a room's own.
             if let Some((room, _)) = m.finish_of(id) {
                 extra.insert("room".into(), json!(room));
@@ -9390,6 +9682,9 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             // Where its tiles and its pattern start, null through its middle, and how far they're turned, to be set by modify.
             extra.insert("pattern_origin".into(), json!(cl.pattern_origin));
             extra.insert("pattern_angle".into(), json!(cl.pattern_angle));
+            if !cl.pattern_scale.is_one() {
+                extra.insert("pattern_scale".into(), json!(cl.pattern_scale));
+            }
             if let Some((room, _)) = m.finish_of(id) {
                 extra.insert("room".into(), json!(room));
             }
@@ -9464,6 +9759,15 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
         Element::NorthArrow(_) => {
             extra.insert("level".into(), json!(m.level_of(e)));
         }
+        Element::RevisionCloud(c) => {
+            extra.extend(crate::schedule::project_cloud_facts(m, id, c));
+            extra.insert("host_ids".into(), json!(c.hosts.iter().filter_map(|g| m.elements.id(*g)).collect::<Vec<_>>()));
+            if let Some((_, r)) = m.revision(c.revision) {
+                extra.insert("revision_id".into(), json!(r.id));
+                extra.insert("revision_description".into(), json!(r.description));
+                extra.insert("issued".into(), json!(r.issued));
+            }
+        }
         // Its size and its edges (numbered as `scope_box_edge` takes them), and what follows it.
         Element::ScopeBox(b) => {
             let [lo, hi] = b.bounds();
@@ -9515,6 +9819,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             extra.insert("level".into(), json!(m.level_of(e)));
             if l.cloud.is_some() {
                 let of = l.revision.as_ref().and_then(crate::revisions::RevisionRef::guid);
+                extra.insert("show".into(), json!(of.and_then(|g| m.revision(g)).map(|(_, r)| r.show).unwrap_or_default()));
                 extra.insert("revision_number".into(), json!(of.and_then(|g| m.revision_number(g, l.view))));
                 if let Some((_, r)) = of.and_then(|g| m.revision(g)) {
                     for (key, said) in [
@@ -9645,9 +9950,26 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             extra.insert("type".into(), json!(sys.type_name));
             extra.insert("name".into(), json!(sys.name));
             extra.insert("host".into(), json!(sys.host));
+            extra.insert("level".into(), json!(sys.level));
+            extra.insert("offset".into(), json!(sys.offset));
             extra.insert("path".into(), json!(sys.path));
             extra.insert("at".into(), json!(sys.at));
             extra.insert("rule".into(), json!(sys.rule));
+            // The beams it lays, its own settings over its type's.
+            if let Some(set) = crate::framing::beams::settings(m, sys) {
+                extra.insert(
+                    "beams".into(),
+                    json!({
+                        "beam_type": set.beam_type, "start": set.start, "spacing": set.spacing, "spacing_rule": set.spacing_rule, "end": set.end, "layout": set.layout,
+                        "direction": crate::framing::beams::direction_name(set.direction),
+                    }),
+                );
+                if set.spacing_rule == crate::framing::beams::SpacingRule::Maximum
+                    && let Some(info) = extra.get_mut("beams")
+                {
+                    info["actual_spacing"] = json!(crate::framing::beams::actual_spacing(m, sys, &set));
+                }
+            }
             extra.insert("members".into(), json!(sys.members));
             extra.insert("count".into(), json!(sys.members.len()));
             extra.insert("mass_kg".into(), json!(m.framing_system_mass(m.guid(id)).map(|x| (x * 1000.0).round() / 1000.0)));
@@ -9668,6 +9990,37 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
                 extra.insert("note".into(), json!(why));
             }
         },
+        // As it is worked out now, and why it can't be, where it can't: of a run, what most of its trusses are, and each kind apart.
+        Element::Truss(t) => {
+            extra.insert("length".into(), json!(hundredth(t.span())));
+            extra.insert("plies".into(), json!(t.plies));
+            extra.insert("bearing".into(), json!(hundredth(crate::truss::bearing(m, t))));
+            let ty = m.types.truss.get(&t.type_name);
+            if let (Some(ty), Some(worked)) = (ty, crate::truss::worked(m, id))
+                && let Ok(laid) = worked.as_ref()
+                && let Some(shape) = laid.usual()
+            {
+                truss_shape(&mut extra, shape);
+                extra.insert("family".into(), json!(ty.family));
+                extra.insert("trusses".into(), json!(laid.places.len()));
+                let all = laid.alike();
+                truss_wood(&mut extra, m, ty, t, &all);
+                if all.len() > 1 {
+                    let kinds = all.iter().map(|x| {
+                        let mut one = Map::new();
+                        one.insert("numbers".into(), json!(x.numbers));
+                        truss_kind(&mut one, m, ty, t, x);
+                        one.remove(EXACT);
+                        Value::Object(one)
+                    });
+                    extra.insert("kinds".into(), kinds.collect());
+                }
+            }
+            let notes = crate::truss::notes(m, id);
+            if !notes.is_empty() {
+                extra.insert("note".into(), json!(notes.join("; ")));
+            }
+        }
         // Its points and triangles are told as how many there are: a survey's hundreds of thousands are no reply.
         Element::Toposurface(t) => {
             let (lo, hi) = t.range();
@@ -9691,6 +10044,7 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             extra.insert("rows".into(), json!(shown.rows));
             extra.insert("types".into(), json!(g.types));
         }
+        Element::Part(p) => crate::parts::json(m, e, p, &mut extra),
         Element::Grid(_)
         | Element::RefPlane(_)
         | Element::Schedule(_)
@@ -10228,17 +10582,19 @@ fn insert_from(s: &mut Session, p: &Value) -> R {
     let mut sources = crate::central::folder::files::ImportSources::default();
     let at = sources.source(s, &path)?;
     let other = read_for(s, at).map_err(|e| bad(c, e))?;
-    let ids: Vec<Id> = match p.get("ids") {
-        v if absent(v) => Vec::new(),
-        Some(_) => ids_param(c, &other, p)?,
-        None => Vec::new(),
-    };
+    // Each is an element of that file and counts once, so the file itself bounds them.
+    let mut ids = if absent(p.get("ids")) { Vec::new() } else { ids_param_with_limit(c, &other, p, usize::MAX)? };
+    let with_contents = flag_or(c, p, "with_contents", true)?;
+    if with_contents {
+        crate::insert::include_drafting_contents(&other, &mut ids);
+    }
     let same: BTreeSet<String> = match p.get("same_parameters") {
         v if absent(v) => BTreeSet::new(),
         Some(v) => serde_json::from_value(v.clone()).map_err(|_| bad(c, "`same_parameters` is a list of parameters' names"))?,
         None => BTreeSet::new(),
     };
-    let made = crate::insert::insert_with(s.model_mut(), &other, &ids, &same).map_err(|e| bad(c, e))?;
+    let progress = s.progress.clone();
+    let made = crate::insert::insert_with(s.model_mut(), &other, &ids, &same, progress.as_deref()).map_err(|e| bad(c, e))?;
     let there: BTreeMap<String, Id> = made.ids.iter().map(|(a, b)| (a.to_string(), *b)).collect();
     Ok(json!({"ids": there, "copies": made.copies, "library": made.library, "left_out": made.left_out, "parameters": made.parameters}))
 }
@@ -10257,7 +10613,7 @@ fn read_for(s: &mut Session, full: PathBuf) -> Result<Arc<Model>, String> {
     {
         return Ok(m);
     }
-    read_project(&full, None)
+    read_project(&full, s.progress.clone())
 }
 
 /// The project at `path` as a link or `insert` reads it: as `open` does, its own links not followed. `progress` says how far
@@ -11152,7 +11508,8 @@ fn stood_alone(
             ),
             "a sheet",
         )?;
-        let [lo, _hi] = crate::family::annotation::bounds(family, &values).ok().flatten().unwrap_or([P2(0.0, 0.0), P2(100.0, 50.0)]);
+        let [lo, _hi] =
+            crate::family::annotation::bounds(&scratch.model, family, &values).ok().flatten().unwrap_or([P2(0.0, 0.0), P2(100.0, 50.0)]);
         made(
             scratch.execute("annotation", &json!({"family": name, "type": ty, "sheet": "PREVIEW", "at": [30.0 - lo.0, 40.0 - lo.1]})),
             "the annotation",
@@ -11250,6 +11607,8 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         let scene = view3d::Scene::new_for_view(m, three);
         // As the view asked for says: what it hides, its filters and template, its section box.
         let look = Look::of_3d_view(m, three);
+        let key = three.map(|id| m.guid(id)).unwrap_or_default();
+        let cloud_points = render::revision_points_3d(m, key, look.section_box());
         // Through the view's lens, if it's in perspective, and from as high as the eye is put.
         let lens = held.as_ref().and_then(View3D::lens);
         let name = held.as_ref().map_or_else(|| "{3D}".to_string(), |v| v.name.clone());
@@ -11273,11 +11632,11 @@ fn render_view(s: &mut Session, p: &Value) -> R {
                     let c = v.active_camera().unwrap_or(crate::model::ViewCamera { eye: [0.0, -1000.0, 0.0], target: [0.0; 3] });
                     view3d::Camera::parallel_at(c.eye, c.target, 1.0, w3, h3)
                 };
-                scene.fit_from(base, &look)
+                scene.fit_from_with_points(base, &look, &cloud_points)
             }
             Some(v) if v.lens().is_none() && (v.active_camera().is_some() || v.parallel_frame.is_some()) => {
                 view3d::placed_camera(v, w3, h3).unwrap_or_else(|| {
-                    scene.fit_from(
+                    scene.fit_from_with_points(
                         view3d::Camera {
                             azimuth,
                             elevation: elevation.clamp(-view3d::STEEPEST, view3d::STEEPEST),
@@ -11289,13 +11648,14 @@ fn render_view(s: &mut Session, p: &Value) -> R {
                             oblique: view3d::ObliqueView::from_view(v),
                         },
                         &look,
+                        &cloud_points,
                     )
                 })
             }
-            _ => held
-                .as_ref()
-                .and_then(|v| view3d::placed_camera(v, w3, h3))
-                .unwrap_or_else(|| scene.fit_from(view3d::Camera { lens, ..scene.fit_in(azimuth, elevation, w3, h3, &look) }, &look)),
+            _ => held.as_ref().and_then(|v| view3d::placed_camera(v, w3, h3)).unwrap_or_else(|| {
+                let base = view3d::Camera { azimuth, elevation, scale: 1.0, target: [0.0; 3], width: w3, height: h3, lens, oblique: None };
+                scene.fit_from_with_points(base, &look, &cloud_points)
+            }),
         };
         let cam = match (num(c, p, "eye_elevation")?, lens) {
             (Some(z), Some(_)) if z.is_finite() && z.abs() <= MAX_COORD => fitted.with_eye_elevation(z),
@@ -11316,6 +11676,7 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         if let Some(v) = three {
             crate::dims3d::paint(&mut image, &crate::dims3d::marks(m, v, &cam, &look, crate::dims3d::SCREEN));
         }
+        render::paint_element_clouds_3d(m, key, &cam, look.section_box(), &mut image);
         let png = image.png().map_err(|e| bad(c, e))?;
         return png_reply(
             c,
@@ -11900,7 +12261,7 @@ fn schedule_as_told(s: &mut Session, p: &Value) -> R {
         };
         std::fs::write(&path, bytes).map_err(|e| bad(c, format!("{path}: {e}")))?;
     }
-    let columns: Vec<String> = t.columns.iter().map(|col| crate::schedule::heading(Units::Millimetres, col)).collect();
+    let columns: Vec<String> = t.columns.iter().map(crate::schedule::heading_stored).collect();
     let available: Vec<String> = crate::schedule::fields(m, &category(&sc.of)).into_iter().map(|(n, _)| n).collect();
     let mut out = json!({"id": id, "name": sc.name, "category": category(&sc.of), "columns": columns, "rows": t.rows, "elements": t.ids, "available": available, "calculate": sc.calculate});
     if sc.takeoff.is_none() {
@@ -12120,8 +12481,8 @@ fn drawn_category(c: &str, m: &Model, given: &str) -> Result<String, String> {
     }
 }
 
-/// A list of element ids, as `key` gives them: elements of the model that views draw.
-fn drawn_elements(c: &str, m: &Model, p: &Value, key: &str) -> Result<Vec<Guid>, String> {
+/// A list of element ids, as `key` gives them: elements of the model that views draw, or view `view`'s own section box.
+fn drawn_elements(c: &str, m: &Model, p: &Value, key: &str, view: Option<Id>) -> Result<Vec<Guid>, String> {
     let list = match p.get(key) {
         v if absent(v) => return Ok(Vec::new()),
         Some(Value::Array(a)) if a.len() <= graphics::MAX_ENTRIES => a,
@@ -12132,13 +12493,16 @@ fn drawn_elements(c: &str, m: &Model, p: &Value, key: &str) -> Result<Vec<Guid>,
         .map(|v| {
             serde_json::from_value::<Guid>(v.clone())
                 .map_err(|_| bad(c, format!("`{key}`: {v} is not an element id or GUID")))
-                .and_then(|id| drawn_element(c, m, id))
+                .and_then(|id| drawn_element(c, m, id, view))
         })
         .collect()
 }
 
-/// `id`'s GUID if it's an element views draw.
-fn drawn_element(c: &str, m: &Model, id: impl Key) -> Result<Guid, String> {
+/// `id`'s GUID if it's an element views draw, or view `view`'s own id, which in its graphics names its section box.
+fn drawn_element(c: &str, m: &Model, id: impl Key, view: Option<Id>) -> Result<Guid, String> {
+    if m.elements.id(id).is_some_and(|id| graphics::is_section_box(m, view, id)) {
+        return Ok(m.guid(id));
+    }
     match m.elements.get(id) {
         None => Err(bad(c, format!("no element {id}"))),
         Some(e) if !graphics::draws(m, e) => {
@@ -12228,6 +12592,8 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
             (touches_phase, Group::Phase, "phase and phase filter"),
             (touches_options, Group::Options, "design options"),
             (p.get("background_grid").is_some(), Group::BackgroundGrid, "background grids"),
+            (p.get("discipline").is_some(), Group::Discipline, "discipline settings"),
+            (p.get("show_hidden_lines").is_some(), Group::ShowHiddenLines, "hidden lines"),
             (given("tag_new"), Group::Tags, "tagging as you draw"),
         ] {
             if touches && let Some(t) = follows(group) {
@@ -12243,6 +12609,21 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
     }
     if flag(c, p, "reset")? {
         *g = Graphics::default();
+    }
+    if p.get("discipline").is_some() || p.get("show_hidden_lines").is_some() {
+        if !of_template && !matches!(view.and_then(|v| m.elements.get(v)), Some(Element::Level(_) | Element::PlanView(_))) {
+            return Err(bad(c, "discipline and show_hidden_lines apply to floor plans"));
+        }
+        if let Some(v) = p.get("discipline") {
+            g.discipline = serde_json::from_value::<Option<graphics::Discipline>>(v.clone())
+                .map_err(|_| bad(c, "discipline is architectural, structural, mechanical, electrical, plumbing or coordination"))?
+                .unwrap_or_default();
+        }
+        if let Some(v) = p.get("show_hidden_lines") {
+            g.show_hidden_lines = serde_json::from_value::<Option<graphics::ShowHiddenLines>>(v.clone())
+                .map_err(|_| bad(c, "show_hidden_lines is by_discipline, all or none"))?
+                .unwrap_or_default();
+        }
     }
     // How a run passing under another is drawn in plan: null, the default (broken).
     match p.get("mep_hidden") {
@@ -12368,8 +12749,8 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
         (o.hidden, o.shown) = (false, graphics::off_unless_shown(&name) || graphics::OFF_IN_3D.contains(&name.as_str()));
         g.categories.retain(|_, o| !o.is_empty());
     }
-    let hide_elements = drawn_elements(c, m, p, "hide_elements")?;
-    let show_elements = drawn_elements(c, m, p, "show_elements")?;
+    let hide_elements = drawn_elements(c, m, p, "hide_elements", view)?;
+    let show_elements = drawn_elements(c, m, p, "show_elements", view)?;
     let hide_groups = drawn_groups(c, m, p, "hide_groups", view)?;
     let show_groups = drawn_groups(c, m, p, "show_groups", view)?;
     for id in hide_elements {
@@ -12448,7 +12829,7 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
         Some(Value::Object(o)) if o.len() <= graphics::MAX_ENTRIES => {
             for (key, patch) in o {
                 let id = Guid::parse(key).ok_or_else(|| bad(c, format!("`elements`: `{key}` is not an element id or GUID")))?;
-                let id = drawn_element(c, m, id)?;
+                let id = drawn_element(c, m, id, view)?;
                 let over = if patch.is_null() {
                     Override::default()
                 } else {
@@ -12525,6 +12906,7 @@ fn graphics_reply(g: &Graphics) -> Value {
         "hidden": hidden, "categories": g.categories, "filters": g.filters, "layers": g.layers,
         "phase": g.phase, "phase_filter": g.phase_filter, "options": g.options,
         "scale": g.scale, "detail": g.detail, "visual_style": g.style,
+        "discipline": g.discipline, "show_hidden_lines": g.show_hidden_lines,
         "background_grid": g.background_grid, "orientation": g.orientation, "tag_new": g.tag_new,
     })
 }
@@ -12691,7 +13073,9 @@ fn section_box(s: &mut Session, p: &Value) -> R {
         (_, Some(lo), Some(hi)) => (lo, hi),
         (Some(b), lo, hi) => (lo.unwrap_or(b.min), hi.unwrap_or(b.max)),
         (None, lo, hi) => {
-            let (flo, fhi) = m
+            // Round what the view draws: its links too.
+            let (flo, fhi) = s
+                .seen()
                 .model_box()
                 .ok_or_else(|| bad(c, "there's nothing in the project to fit a section box round: give its `min` and `max`"))?;
             let room = |v: [f64; 3], k: f64| v.map(|x| x + k * SECTION_BOX_ROOM);
@@ -12706,7 +13090,8 @@ fn section_box(s: &mut Session, p: &Value) -> R {
     if let Some(Element::View3D(v3)) = s.model_mut().elements.get_mut(v) {
         v3.section_box = Some(b);
     }
-    Ok(json!({"view": v, "on": b.on, "min": b.min, "max": b.max}))
+    let hidden = graphics::section_box_frame(&s.model, v).is_none();
+    Ok(json!({"view": v, "on": b.on, "min": b.min, "max": b.max, "hidden": hidden}))
 }
 
 fn orient_to_view(s: &mut Session, p: &Value) -> R {
@@ -12738,7 +13123,7 @@ fn orient_to_view(s: &mut Session, p: &Value) -> R {
         None => Ok(None),
     };
     let (ceiling, cut) = (flag("ceiling")?.unwrap_or(false), flag("box")?.unwrap_or(true));
-    let Some(o) = crate::orient::orient(m, to, ceiling) else {
+    let Some(o) = crate::orient::orient(m, &s.seen(), to, ceiling) else {
         return Err(bad(c, format!("{} can't be oriented to: only a plan, a section, an elevation or a 3D view", view_title(m, to))));
     };
     let boxed = o.section_box.filter(|_| cut);
@@ -13508,6 +13893,8 @@ fn view_template(s: &mut Session, p: &Value) -> R {
             options: resolved.options.clone(),
             scale: resolved.scale,
             detail: resolved.detail,
+            discipline: resolved.discipline,
+            show_hidden_lines: resolved.show_hidden_lines,
             style: resolved.style,
             background_grid: resolved.background_grid,
             stairs: resolved.stairs,
@@ -13553,6 +13940,19 @@ fn view_template(s: &mut Session, p: &Value) -> R {
             ));
         }
         None => {}
+    }
+    // A generic template must not unexpectedly lock these new properties on existing plans.
+    for (field, group) in [("discipline", Group::Discipline), ("show_hidden_lines", Group::ShowHiddenLines)] {
+        if t.kind.is_some_and(|k| k != graphics::ViewKind::Plan) && p.get(field).is_some() {
+            return Err(bad(c, format!("{field} applies to floor plan templates")));
+        }
+        let from_plan = !absent(p.get("from"))
+            && t.kind == Some(graphics::ViewKind::Plan)
+            && (t.graphics.discipline != graphics::Discipline::default()
+                || t.graphics.show_hidden_lines != graphics::ShowHiddenLines::default());
+        if was.is_none() && absent(p.get("like")) && absent(p.get("controls")) && !from_plan && p.get(field).is_none() {
+            t.controls.remove(&group);
+        }
     }
     edit_graphics(c, m, p, &mut t.graphics, true, None)?;
     if t.kind.is_some_and(|k| k != graphics::ViewKind::Plan) && !t.graphics.tag_new.is_empty() {
@@ -17326,6 +17726,7 @@ fn import_mesh(s: &mut Session, p: &Value) -> R {
             face_paint: Vec::new(),
             fitting: None,
             in_box: None,
+            hangs: None,
         }));
         families.push(name);
         components.push(id);
@@ -17790,11 +18191,14 @@ fn import_cad_into_family(s: &mut Session, p: &Value) -> R {
     // Added to what the family has: through `family`, which gives each its id and GUID and checks the whole.
     let key = if profile { "profile" } else { "symbols" };
     let mut all = if profile { serde_json::to_value(&f.profile) } else { serde_json::to_value(&f.symbols) }.map_err(|e| bad(c, e))?;
+    // A drawing is of many short lines: where they are more symbols than the family holds, those that meet are one.
+    let mut join = false;
     if let Value::Array(a) = &mut all {
         a.extend(lines);
+        join = !profile && a.len() > f.most_symbols();
     }
-    family(s, &json!({"name": name, key: all})).map_err(|e| bad(c, format!("{path} into `{name}`: {e}")))?;
-    Ok(json!({"family": name, "as": key, "lines": brought, "scale": scale, "left_out": left_out, "notes": notes}))
+    let r = family(s, &json!({"name": name, key: all, "join_lines": join})).map_err(|e| bad(c, format!("{path} into `{name}`: {e}")))?;
+    Ok(json!({"family": name, "as": key, "lines": brought, "joined": r["joined"], "scale": scale, "left_out": left_out, "notes": notes}))
 }
 
 fn dxf_layers(s: &mut Session, p: &Value) -> R {
@@ -18565,6 +18969,7 @@ fn toposolid(s: &mut Session, p: &Value) -> R {
         interval,
         pattern_origin: P2(0.0, 0.0),
         pattern_angle: 0.0,
+        pattern_scale: Default::default(),
         pattern_lock: None,
         name: name.clone(),
         params: BTreeMap::new(),
@@ -20668,6 +21073,7 @@ fn floor(s: &mut Session, p: &Value) -> R {
         framing_edits: Vec::new(),
         pattern_origin: P2(0.0, 0.0),
         pattern_angle: 0.0,
+        pattern_scale: Default::default(),
         pattern_lock: None,
         joined_by: Vec::new(),
         void_cuts: Vec::new(),
@@ -20680,6 +21086,19 @@ fn floor(s: &mut Session, p: &Value) -> R {
         reply["outline_offset"] = json!(outline_offset);
     }
     Ok(reply)
+}
+
+/// Applying unchanged layers keeps the inherited composition. Assigning a missing GUID is an
+/// edit in its own right so a part can follow that layer without changing its material or size.
+fn same_composition_layer(given: &Layer, current: &Layer) -> bool {
+    given.function == current.function
+        && given.material == current.material
+        && given.thickness == current.thickness
+        && given.variable == current.variable
+        && given.framed == current.framed
+        && given.demolished == current.demolished
+        && given.new == current.new
+        && (crate::parts::unnamed(given.guid) || !crate::parts::unnamed(current.guid))
 }
 
 /// `wall_composition`: a wall instance's build-up in one phase, as `floor_composition` is a
@@ -20723,17 +21142,11 @@ fn wall_composition(s: &mut Session, p: &Value) -> R {
             }
         }
         // Applying what already stands there writes no snapshot: a wall that inherits its
-        // type keeps inheriting it, and an unchanged snapshot stays the one it was.
-        let same_layer = |a: &Layer, b: &Layer| {
-            a.function == b.function
-                && a.material == b.material
-                && a.thickness == b.thickness
-                && a.variable == b.variable
-                && a.framed == b.framed
-                && a.demolished == b.demolished
-        };
+        // type keeps inheriting it, and an unchanged snapshot stays the one it was. A
+        // `new` mark alone is a change, as a demolished mark is: marking the brick new
+        // and applying writes the snapshot the mark lives in.
         let seeded = current.seeded_layers(&s.model.phases, &phase, &wall_type);
-        let unchanged = layers.len() == seeded.len() && layers.iter().zip(&seeded).all(|(a, b)| same_layer(a, b));
+        let unchanged = layers.len() == seeded.len() && layers.iter().zip(&seeded).all(|(a, b)| same_composition_layer(a, b));
         if unchanged {
             return wall_composition_reply(s, id, &phase);
         }
@@ -20844,14 +21257,6 @@ fn floor_composition(s: &mut Session, p: &Value) -> R {
         };
         // Applying what already stands there writes no snapshot: a floor that inherits its
         // type keeps inheriting it, and an unchanged snapshot stays the one it was.
-        let same_layer = |a: &Layer, b: &Layer| {
-            a.function == b.function
-                && a.material == b.material
-                && a.thickness == b.thickness
-                && a.variable == b.variable
-                && a.framed == b.framed
-                && a.demolished == b.demolished
-        };
         let seeded = {
             let floor_type =
                 s.model.types.floor.get(&type_name).ok_or_else(|| bad(c, format!("floor type `{type_name}` does not exist")))?;
@@ -20859,7 +21264,7 @@ fn floor_composition(s: &mut Session, p: &Value) -> R {
         };
         let standing_top = s.model.floor_top_offset_at(current, Some(&phase));
         let unchanged = layers.len() == seeded.len()
-            && layers.iter().zip(&seeded).all(|(a, b)| same_layer(a, b))
+            && layers.iter().zip(&seeded).all(|(a, b)| same_composition_layer(a, b))
             && top_offset.is_none_or(|top| top == standing_top);
         if unchanged {
             return floor_composition_reply(s, id, &phase);
@@ -20988,7 +21393,11 @@ fn member_composition(s: &mut Session, p: &Value) -> R {
         let same = |a: &[Layer], b: &[Layer]| {
             a.len() == b.len()
                 && a.iter().zip(b).all(|(a, b)| {
-                    a.function == b.function && a.material == b.material && a.thickness == b.thickness && a.demolished == b.demolished
+                    a.function == b.function
+                        && a.material == b.material
+                        && a.thickness == b.thickness
+                        && a.demolished == b.demolished
+                        && a.new == b.new
                 })
         };
         let unchanged = next.iter().zip(&standing).all(|((_, a), (_, b))| same(a, b));
@@ -21123,21 +21532,15 @@ fn ceiling_composition(s: &mut Session, p: &Value) -> R {
             Some(set) => set,
             None => standing.and_then(|x| x.grid),
         };
-        // Applying what already stands there writes no snapshot.
-        let same_layer = |a: &Layer, b: &Layer| {
-            a.function == b.function
-                && a.material == b.material
-                && a.thickness == b.thickness
-                && a.variable == b.variable
-                && a.framed == b.framed
-                && a.demolished == b.demolished
-        };
+        // Applying what already stands there writes no snapshot. A `new` mark alone
+        // is a change, as a demolished mark is: marking the lining new and applying
+        // writes the snapshot the mark lives in.
         let seeded = {
             let ty = s.model.types.ceiling.get(&type_name).ok_or_else(|| bad(c, format!("ceiling type `{type_name}` does not exist")))?;
             current.seeded_layers(&s.model.phases, &phase, ty)
         };
         let unchanged = layers.len() == seeded.len()
-            && layers.iter().zip(&seeded).all(|(a, b)| same_layer(a, b))
+            && layers.iter().zip(&seeded).all(|(a, b)| same_composition_layer(a, b))
             && bottom_offset == standing.and_then(|x| x.bottom_offset)
             && grid == standing.and_then(|x| x.grid);
         // A composition standing in a phase after the one the ceiling itself is marked
@@ -21239,6 +21642,7 @@ fn ceiling(s: &mut Session, p: &Value) -> R {
         sketch: unslope(&sketch),
         pattern_origin: None,
         pattern_angle: 0.0,
+        pattern_scale: Default::default(),
         pattern_lock: None,
         joined_by: Vec::new(),
         void_cuts: Vec::new(),
@@ -23160,7 +23564,7 @@ fn room(s: &mut Session, p: &Value) -> R {
 /// The elements whose reference lines may come within `reach` mm of `p` in a plan of `level`, by id: the walls near it
 /// that span the plan's cut height (a wall's faces and caps stay within twice the thickest wall's thickness of its location
 /// line: a cap runs on no farther than the thickest wall meeting it, [`walls::cap`]), the doors and windows in them, the
-/// grids, and the columns (and structural columns) near it that the plan cuts, from whatever level they stand on.
+/// grids, and the columns (and structural columns) near it that the plan cuts and the footings it shows, from whatever level they stand on.
 fn near_point(m: &Model, level: Guid, p: P2, reach: f64) -> BTreeSet<Id> {
     let look = m.lookup();
     let thickest = m.types.wall.values().map(|t| t.thickness).filter(|t| t.is_finite()).fold(0.0, f64::max);
@@ -23179,12 +23583,38 @@ fn near_point(m: &Model, level: Guid, p: P2, reach: f64) -> BTreeSet<Id> {
     // A column's lines stay within its width or depth, the greater, of its centre.
     out.extend(look.rare("column").chain(look.rare("structuralcolumn")).filter(|&id| match m.elements.get(id) {
         Some(e @ (Element::Column(c) | Element::StructuralColumn(c))) => {
-            let size = m.column_type(e).map_or(0.0, |t| t.width.max(t.depth));
+            let size = m.column_type(e).map_or(0.0, |t| {
+                use crate::segments::MemberType;
+                t.all().map(|t| t.width.max(t.depth)).fold(0.0, f64::max)
+            });
             // (Near first: whether the plan cuts it asks for the plan's range, which sorts the levels.)
             c.at.dist(p) <= reach + size && m.column_cut_by(e, level)
         }
         _ => false,
     }));
+    // A footing's as a column's do; a strip footing's within its width of its line, and its corners as a wall's: no farther past its ends
+    // than the widest of what it meets there.
+    let strips = m.types.runs.get("stripfooting").into_iter().flat_map(|t| t.values()).map(|t| t.width);
+    let widest = strips.filter(|w| w.is_finite()).fold(thickest, f64::max);
+    for (group, _) in look.groups() {
+        let footing = match group {
+            crate::derived::Group::Column { category } => *category == "footing",
+            crate::derived::Group::Run { category, .. } => *category == "stripfooting",
+        };
+        if !footing {
+            continue;
+        }
+        out.extend(look.group_between(group, f64::NAN, f64::NAN).into_iter().filter(|&id| match m.elements.get(id) {
+            Some(e @ Element::Footing(c)) => {
+                let size = m.column_type(e).map_or(0.0, |t| t.width.max(t.depth));
+                c.at.dist(p) <= reach + size && m.footing_seen_by(e, level)
+            }
+            Some(e @ Element::StripFooting(r)) => {
+                geom::dist_to_segment(p, r.start, r.end) <= reach + 2.0 * widest + 1.0 && m.footing_seen_by(e, level)
+            }
+            _ => false,
+        }));
+    }
     // A component's reference planes stay within [`COMPONENT_REACH`] of where it stands, the most a family's planes are
     // drawn out: those on the level.
     // (Those the lookup keeps on the level in the plan tiles near, not every component of the project.)
@@ -23194,12 +23624,23 @@ fn near_point(m: &Model, level: Guid, p: P2, reach: f64) -> BTreeSet<Id> {
     out
 }
 
+/// Whether Mirror turns `e` by its reflection, so that its left and its right trade places ([`Reference::mirrored_column`]).
+fn reflected(e: &Element) -> bool {
+    matches!(e, Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) | Element::StripFooting(_))
+}
+
+/// How far reference `r`, `d` mm from a point, counts as: a footing's a hair farther, so that where its line lies with that of the wall
+/// or the column it carries, the point is on what stands there.
+fn counted(m: &Model, r: &Reference, d: f64) -> f64 {
+    if matches!(m.elements.get(r.id), Some(Element::Footing(_) | Element::StripFooting(_))) { d + 1.0 } else { d }
+}
+
 /// How far a component's reference planes may reach from its insertion point in plan, mm, for finding the one near a point.
 const COMPONENT_REACH: f64 = 5000.0;
 
 /// Of the lines a plan of `level` shows that `keep` takes (walls' faces, centre lines and ends,
-/// doors' and windows' centres and jambs, grids, the centre lines and faces of the columns it cuts), the nearest `p`,
-/// within 100 mm.
+/// doors' and windows' centres and jambs, grids, the centre lines and faces of the columns it cuts and of the footings it
+/// shows), the nearest `p`, within 100 mm.
 pub(crate) fn reference_near(m: &Model, level: impl Key, p: P2, keep: impl Fn(Line) -> bool) -> Option<Reference> {
     let level = m.guid(level);
     nearest_reference(m, level, p, keep, near_point(m, level, p, 100.0).into_iter())
@@ -23218,6 +23659,7 @@ fn nearest_reference(m: &Model, level: Guid, p: P2, keep: impl Fn(Line) -> bool,
         Some(Element::Wall(w)) => cut(Some(w)),
         Some(Element::Door(o) | Element::Window(o)) => cut(m.wall(o.host)),
         Some(e @ (Element::Column(_) | Element::StructuralColumn(_))) => m.column_cut_by(e, level),
+        Some(e @ (Element::Footing(_) | Element::StripFooting(_))) => m.footing_seen_by(e, level),
         Some(Element::Grid(_)) => true,
         Some(Element::Stair(st)) => st.level == level || st.top_level == Some(level),
         Some(Element::Component(c)) => c.level == level,
@@ -23225,13 +23667,13 @@ fn nearest_reference(m: &Model, level: Guid, p: P2, keep: impl Fn(Line) -> bool,
     })
     .filter_map(|id| m.reference_at(id, p, &keep))
     .filter(|(_, d)| *d <= 100.0)
-    .min_by(|a, b| a.1.total_cmp(&b.1))
+    .min_by(|a, b| counted(m, &a.0, a.1).total_cmp(&counted(m, &b.0, b.1)))
     .map(|(r, _)| r)
 }
 
 /// Of the ends of the lines a plan of `level` (`view`, when not the level's own) shows (walls' centre lines and faces,
-/// doors' and windows' jambs, grids, the corners and centre lines of the columns it cuts, its detail lines), the nearest
-/// `p`, within 100 mm.
+/// doors' and windows' jambs, grids, the corners and centre lines of the columns it cuts and of the footings it shows, its detail
+/// lines), the nearest `p`, within 100 mm.
 pub(crate) fn endpoint_near(m: &Model, level: Guid, view: Option<Guid>, p: P2) -> Option<Reference> {
     let plan = view.unwrap_or(level);
     let mut ids = near_point(m, level, p, 100.0);
@@ -23253,13 +23695,14 @@ fn nearest_end(m: &Model, level: Guid, view: Option<Guid>, p: P2, ids: impl Iter
         Some(Element::Wall(w)) => cut(Some(w)),
         Some(Element::Door(o) | Element::Window(o)) => cut(m.wall(o.host)),
         Some(e @ (Element::Column(_) | Element::StructuralColumn(_))) => m.column_cut_by(e, level),
+        Some(e @ (Element::Footing(_) | Element::StripFooting(_))) => m.footing_seen_by(e, level),
         Some(Element::Grid(_)) => true,
         Some(Element::DetailLine(l)) => m.same(l.view, plan),
         _ => false,
     })
     .filter_map(|id| m.endpoint_at(id, p))
     .filter(|(_, d)| *d <= 100.0)
-    .min_by(|a, b| a.1.total_cmp(&b.1))
+    .min_by(|a, b| counted(m, &a.0, a.1).total_cmp(&counted(m, &b.0, b.1)))
     .map(|(r, _)| r)
 }
 
@@ -23527,7 +23970,7 @@ fn dimension_refs(
             let q = point(e).ok_or_else(|| bad(c, format!("`endpoint` is a point [x, y], not {e}")))?;
             refs.push(
                 endpoint_near(&seen, level, view, q)
-                    .ok_or_else(|| near(q, "end of a wall, a wall face, a door, a window, a column, a grid or a detail line"))?,
+                    .ok_or_else(|| near(q, "end of a wall, a wall face, a door, a window, a column, a footing, a grid or a detail line"))?,
             );
             continue;
         }
@@ -23540,8 +23983,9 @@ fn dimension_refs(
                 // After the first: one parallel to it, or for an angle, one across it.
                 let first = refs.first().and_then(|r| seen.reference_line(r).ok());
                 let keep = |l: Line| first.is_none_or(|(a, b)| geom::parallel(a, b, l.0, l.1) == (kind == DimKind::Aligned));
-                reference_near(&seen, level, q, keep)
-                    .ok_or_else(|| near(q, "wall face, wall centre line, wall end, door, window, column, grid line or component's plane"))?
+                reference_near(&seen, level, q, keep).ok_or_else(|| {
+                    near(q, "wall face, wall centre line, wall end, door, window, column, footing, grid line or component's plane")
+                })?
             }
             None => serde_json::from_value::<Reference>(v.clone())
                 .map_err(|e| bad(c, format!("{v} is not a reference {{id, face?}} or a point [x, y]: {e}")))?,
@@ -23768,10 +24212,23 @@ fn tag(s: &mut Session, p: &Value) -> R {
     if !absent(p.get("slope")) {
         return Err(bad(c, "`slope` picks a roof's slope for a framing callout: give it with `span`"));
     }
-    if p.get("category")
-        .and_then(Value::as_str)
-        .is_some_and(|k| category(k) == "structuralframing" || k.trim().eq_ignore_ascii_case("framing"))
-    {
+    let given = if absent(p.get("ids")) && absent(p.get("id")) { None } else { Some(ids_param(c, m, p)?) };
+    // "framing" tags a host's calculated members. Keep its old alias for existing scripts that request
+    // those hosts, their roles or attachments, or use it in a project without individual members.
+    let computed = |kind: &str| {
+        if kind.trim().eq_ignore_ascii_case("framing") {
+            return true;
+        }
+        category(kind) == "structuralframing"
+            && typed.is_none()
+            && (!absent(p.get("roles"))
+                || !absent(p.get("attach"))
+                || given.as_ref().map_or_else(
+                    || m.lookup().rare("structuralframing").next().is_none(),
+                    |ids| ids.iter().all(|id| matches!(m.elements.get(*id), Some(Element::Wall(_) | Element::Floor(_) | Element::Roof(_)))),
+                ))
+    };
+    if p.get("category").and_then(Value::as_str).is_some_and(computed) {
         framing_only(c, p)?;
         let (level, view) = annotation_plan_param(c, m, p, "level")?;
         let ceiling = ceiling_param(c, m, p, view.unwrap_or(level))?;
@@ -23786,7 +24243,6 @@ fn tag(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "`attach` and `roles` are a framing tag's: give `member`, or `category: framing` to tag many"));
     }
     // Clouds are tagged in their own views, whatever those are.
-    let given = if absent(p.get("ids")) && absent(p.get("id")) { None } else { Some(ids_param(c, m, p)?) };
     let clouds = given.as_ref().is_some_and(|ids| !ids.is_empty() && ids.iter().all(|id| m.cloud(*id).is_some()));
     // The kinds asked for: `category`, one or several, else the type's.
     let kinds_asked = || -> Result<Option<Vec<String>>, String> {
@@ -23945,7 +24401,9 @@ fn tag(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("{name} doesn't show area {id}: `level` names an area plan of its level and its area set")));
     }
     let hosts = crate::tag_types::one_a_unit(m, hosts, named);
-    let tags: Vec<Tag> = hosts.iter().map(|&host| new_tag(host, view, ceiling)).collect();
+    let tags = (hosts.iter())
+        .map(|&host| tag_plan(c, m, p, host, (view, plan), ceiling).map(|view| new_tag(host, view, ceiling)))
+        .collect::<Result<Vec<Tag>, String>>()?;
     // A Model tag of what runs no way (a room, a floor) reads level: say so, as Revit leaves such tags to be turned by hand.
     let level_ones: Vec<Id> = if orientation == Some(TagOrientation::Model) {
         hosts.iter().copied().filter(|h| m.tag_direction(*h).is_none()).collect()
@@ -23973,6 +24431,28 @@ fn tag(s: &mut Session, p: &Value) -> R {
         )]);
     }
     Ok(reply)
+}
+
+/// The `view` a tag of element `host` keeps in `plan`, which the command asks for by `level` and is in `view`, if not a level's own. What is of
+/// another level (a column that stands through several storeys) is tagged there while the plan shows it, never in its level's plan instead.
+fn tag_plan(c: &str, m: &Model, p: &Value, host: Id, (view, plan): (Option<Guid>, Guid), ceiling: bool) -> Result<Option<Guid>, String> {
+    let home = m.elements.get(host).and_then(|e| m.level_of(e));
+    // No plan asked for: its level's. A cloud's is where the cloud is.
+    if absent(p.get("level")) || home.is_none() || home == m.plan_level(plan).map(|l| m.guid(l)) || m.cloud(host).is_some() {
+        return Ok(view);
+    }
+    if !render::shown_in_plan(m, plan, ceiling).contains(&host) {
+        return Err(bad(
+            c,
+            format!(
+                "{} doesn't show element {host}, which is of {}: tag it in a plan whose view range, crop and graphics show it, or leave \
+                 `level` out for its own level's",
+                m.view_name(plan).unwrap_or_default(),
+                home.map(|l| level_name(m, l)).unwrap_or_default(),
+            ),
+        ));
+    }
+    Ok(m.tag_view_in(host, plan))
 }
 
 /// What a tag is told to be: its type, its label, whether it has a leader, how it lies and where its words are.
@@ -24103,7 +24583,7 @@ fn note_tag(s: &mut Session, p: &Value, of: &str, (type_name, label, leader, ori
         };
         let tag = Tag {
             host: m.guid(host),
-            view,
+            view: tag_plan(c, m, p, host, (view, shown), ceiling)?,
             part: None,
             note: None,
             ceiling,
@@ -24477,14 +24957,28 @@ fn framing_tag(
         return Err(bad(c, "`member` tags one member and `span` calls out a field: give one"));
     }
     let hosts = ids_param(c, m, p)?;
-    let [host] = hosts.as_slice() else { return Err(bad(c, "a framing tag or callout names one framed wall, floor or roof")) };
+    let [host] = hosts.as_slice() else {
+        return Err(bad(c, "a framing tag or callout names one framed wall, floor or roof, or a run of trusses"));
+    };
     let host = *host;
-    let Some(f) = crate::framing::tags::framing(m, host) else {
-        return Err(bad(c, format!("{} isn't framed: frame it first (`frame`), then tag its members", m.shown(host))));
+    let run = matches!(m.elements.get(host), Some(Element::Truss(_)));
+    if run && !crate::truss::callout::is_run(m, host) {
+        return Err(bad(c, format!("{} is one truss, not a run of them (`run`): tag it by its mark, with no `span`", m.shown(host))));
+    }
+    if run && let Some(k) = ["member", "slope"].into_iter().find(|k| !absent(p.get(*k))) {
+        return Err(bad(c, format!("a run of trusses is called out whole, with `span`: it takes no `{k}`")));
+    }
+    let framed = crate::framing::tags::framing(m, host);
+    let f = match &framed {
+        Some(f) => Some(f),
+        None if run => None,
+        None => return Err(bad(c, format!("{} isn't framed: frame it first (`frame`), then tag its members", m.shown(host)))),
     };
     let slope = match num(c, p, "slope")? {
         None => None,
-        Some(n) if n.fract() == 0.0 && (0.0..=1.0e6).contains(&n) && crate::framing::tags::has_slope(&f, n as usize) => Some(n as usize),
+        Some(n) if n.fract() == 0.0 && (0.0..=1.0e6).contains(&n) && f.is_some_and(|f| crate::framing::tags::has_slope(f, n as usize)) => {
+            Some(n as usize)
+        }
         Some(n) => {
             return Err(bad(
                 c,
@@ -24494,14 +24988,14 @@ fn framing_tag(
     };
     let member = string(c, p, "member")?;
     if let Some(key) = &member
-        && crate::framing::tags::member(&f, key).is_none()
+        && f.is_none_or(|f| crate::framing::tags::member(f, key).is_none())
     {
         return Err(bad(c, format!("{} has no member `{key}`; `framing` lists its members' keys", m.shown(host))));
     }
     let span = match p.get("span") {
         v if absent(v) => None,
         Some(Value::Bool(true)) => Some(
-            crate::framing::tags::default_span(&f, slope)
+            f.map_or_else(|| crate::truss::callout::span(m, host), |f| crate::framing::tags::default_span(f, slope))
                 .ok_or_else(|| bad(c, format!("{} has no field of members to call out", m.shown(host))))?,
         ),
         Some(Value::Array(_)) => match points(c, p, "span")?.as_slice() {
@@ -24689,15 +25183,11 @@ fn text_note(s: &mut Session, p: &Value) -> R {
     if p.get("size").is_some() {
         return Err(bad(c, "a note's size is its text type's: give `type` (`text_type` lists them, and makes one of a size)"));
     }
-    let keys = ["text", "at", "view", "ceiling", "type", "angle", "leader", "leader_kind", "override_format", "runs"];
+    let keys = ["text", "at", "view", "ceiling", "type", "angle", "leader", "leaders", "leader_kind", "override_format", "runs"];
     let block = ["width", "columns", "column_gap", "column_height", "line_spacing", "paragraph_spacing", "paragraphs", "continues", "html"];
     only(c, p, &[&keys[..], &block[..]].concat())?;
     let m = &s.model;
-    let after = match p.get("continues") {
-        v if absent(v) => None,
-        Some(v) => Some(element_id(c, m, v)?),
-        None => None,
-    };
+    let after = p.get("continues").filter(|v| !v.is_null()).map(|v| element_id(c, m, v)).transpose()?;
     if after.is_some()
         && let Some(k) = ["text", "html", "runs", "paragraphs", "type", "override_format", "line_spacing", "paragraph_spacing"]
             .into_iter()
@@ -24734,7 +25224,10 @@ fn text_note(s: &mut Session, p: &Value) -> R {
         Some(n) => n,
         None => crate::text::default_type(&m.text_types).cloned().ok_or_else(|| bad(c, "the project has no text type; make one first"))?,
     };
+    let leaders: Vec<crate::text::leaders::Leader> =
+        shaped(c, p, "leaders", "a list of [x,y] or {end:[x,y], elbow:[x,y]}")?.unwrap_or_default();
     let leader_kind = match name_param(c, p, "leader_kind")? {
+        None if !leaders.is_empty() => LeaderKind::TwoSegment,
         None => LeaderKind::Straight,
         Some(n) => serde_json::from_value(Value::String(n.clone()))
             .map_err(|_| bad(c, format!("`leader_kind` is straight, two_segment or curved, not `{n}`")))?,
@@ -24763,6 +25256,7 @@ fn text_note(s: &mut Session, p: &Value) -> R {
         ceiling: ceiling_param(c, m, p, view)?,
         angle: num(c, p, "angle")?.unwrap_or(0.0),
         leader: point_opt(c, p, "leader")?,
+        leaders,
         leader_kind,
         override_format: flag(c, p, "override_format")? || !runs.is_empty() && html.is_some(),
         runs,
@@ -24938,7 +25432,7 @@ fn place_symbol(s: &mut Session, p: &Value, detail: bool) -> R {
     }
     let values = f.values(&type_name, &placing.given()).map_err(|e| bad(c, e))?;
     crate::family::annotation::marks(f, &values).map_err(|e| bad(c, e))?;
-    let size = crate::family::annotation::bounds(f, &values)
+    let size = crate::family::annotation::bounds(&s.model, f, &values)
         .map_err(|e| bad(c, e))?
         .map_or(json!([0.0, 0.0]), |[lo, hi]| json!([hi.0 - lo.0, hi.1 - lo.1]));
     let scale = f.paper_scale();
@@ -27098,7 +27592,41 @@ pub(crate) fn degrees(a: f64) -> f64 {
     (a * 1e9).round() / 1e9
 }
 
+/// `segment_tops` [null | {level?, offset?, height?}, …]: where a column holds the top of each of its type's segments, from
+/// the lowest up; null, by the type. A level is by its name, id or GUID.
+fn segment_tops(c: &str, m: &Model, p: &Value) -> Result<Vec<Option<crate::segments::SegmentTop>>, String> {
+    let rows = match p.get("segment_tops") {
+        v if absent(v) => return Ok(Vec::new()),
+        Some(Value::Array(rows)) if rows.len() <= crate::segments::MAX_SEGMENTS => rows,
+        _ => {
+            return Err(bad(
+                c,
+                format!("`segment_tops` lists at most {} of null or {{level?, offset?, height?}}", crate::segments::MAX_SEGMENTS),
+            ));
+        }
+    };
+    let mut out = Vec::new();
+    for row in rows {
+        if row.is_null() {
+            out.push(None);
+            continue;
+        }
+        only(c, row, &["level", "offset", "height"])?;
+        let level = if absent(row.get("level")) { None } else { Some(level_param(c, m, row, "level")?) };
+        let (offset, height) = (num(c, row, "offset")?, num(c, row, "height")?);
+        if level.is_some() == height.is_some() || (level.is_none() && offset.is_some()) {
+            return Err(bad(c, "each of `segment_tops` is null, {level, offset?} or {height}"));
+        }
+        out.push(Some(crate::segments::SegmentTop { level, offset: offset.unwrap_or(0.0), height }));
+    }
+    while out.last().is_some_and(Option::is_none) {
+        out.pop();
+    }
+    Ok(out)
+}
+
 fn column(s: &mut Session, p: &Value) -> R {
+    from_catalogue(s, p, "column");
     let e = stood_of(&s.model, p, "column")?;
     Ok(json!({"id": s.model_mut().insert(e)}))
 }
@@ -27152,6 +27680,7 @@ fn column_of_family(m: &Model, p: &Value, family: String, level: Guid, at: P2) -
     }
     let mut made = Component {
         in_box: None,
+        hangs: None,
         tilt: None,
         adaptive: None,
         family,
@@ -27222,6 +27751,9 @@ fn column_refamilied(s: &mut Session, p: &Value) -> Result<Option<Value>, String
                     attach_top: None,
                     attach_base: None,
                     compositions: Vec::new(),
+                    segment_tops: Vec::new(),
+                    segment: None,
+                    slant: Default::default(),
                 })
             }
             _ => continue,
@@ -27297,6 +27829,9 @@ pub fn stood_of(m: &Model, p: &Value, category: &str) -> Result<Element, String>
             attach_base: None,
             room_bounding: true,
             compositions: Vec::new(),
+            segment_tops: Vec::new(),
+            segment: None,
+            slant: Default::default(),
         };
         return Ok(Element::Footing(col));
     }
@@ -27316,8 +27851,14 @@ pub fn stood_of(m: &Model, p: &Value, category: &str) -> Result<Element, String>
         attach_top: id_opt(c, p, "attach_top")?,
         attach_base: id_opt(c, p, "attach_base")?,
         compositions: Vec::new(),
+        segment_tops: segment_tops(c, m, p)?,
+        segment: None,
+        slant: Default::default(),
     };
-    Ok(if category == "column" { Element::Column(col) } else { Element::StructuralColumn(col) })
+    let of = |col: Column| if category == "column" { Element::Column(col) } else { Element::StructuralColumn(col) };
+    // Leaning to a point takes its height, so it is worked out for the column as it stands.
+    let slant = crate::member_shape::slant_param(c, m, p.get("slant"), &of(col.clone()))?;
+    Ok(of(Column { slant, ..col }))
 }
 
 fn beam(s: &mut Session, p: &Value) -> R {
@@ -27404,14 +27945,20 @@ fn framing_system_of(c: &str, m: &Model, p: &Value, key: &str) -> Result<Option<
     }
 }
 
-/// A framing system's members, in id order, as the system's `members` says.
+/// A framing system's members: its framing members, in id order, as their own `system` says, then the beams it laid, in the
+/// order it holds them.
 fn framing_system_members(m: &Model, system: Guid) -> Vec<Id> {
+    let beams = match m.elements.get(system) {
+        Some(Element::FramingSystem(sys)) => crate::framing::beams::beams(m, sys),
+        _ => Vec::new(),
+    };
     m.elements
         .iter()
         .filter_map(|(id, e)| match e {
             Element::FramingMember(mb) if mb.system == Some(system) => Some(*id),
             _ => None,
         })
+        .chain(beams)
         .collect()
 }
 
@@ -27424,6 +27971,32 @@ fn framing_member_spec(c: &str, spec: &Value, host: Option<Guid>, system: Option
         .filter(|k| !k.is_empty() && k.chars().count() <= 128)
         .ok_or_else(|| bad(c, "each member needs a `key` of 1 to 128 characters"))?
         .to_string();
+    let keys = [
+        "key",
+        "role",
+        "start",
+        "end",
+        "width",
+        "depth",
+        "plies",
+        "plies_axis",
+        "width_axis",
+        "depth_axis",
+        "material",
+        "density",
+        "params",
+    ];
+    if let Err(error) = only(&format!("{c}: `{key}`"), spec, &keys) {
+        // Ignoring a beam section would give the volume of its bounding box.
+        let profile = ["shape", "type", "profile", "web", "flange", "thickness", "radius", "turned", "round"];
+        if let Some(k) = profile.into_iter().find(|k| spec.get(*k).is_some()) {
+            return Err(bad(
+                c,
+                format!("`{key}`: `{k}` isn't supported. Each ply is solid rectangular stock given by `width` and `depth`."),
+            ));
+        }
+        return Err(error);
+    }
     let role = spec.get("role").and_then(Value::as_str).and_then(crate::framing::Role::parse).ok_or_else(|| {
         let roles: Vec<&str> = crate::framing::Role::ALL.iter().map(|r| r.name()).collect();
         bad(c, format!("`{key}`: `role` is one of {}", roles.join(", ")))
@@ -27433,16 +28006,11 @@ fn framing_member_spec(c: &str, spec: &Value, host: Option<Guid>, system: Option
     let Some((axis, _length)) = unit3([end[0] - start[0], end[1] - start[1], end[2] - start[2]]) else {
         return Err(bad(c, format!("`{key}`: its start and end are in one place")));
     };
-    let width = spec
-        .get("width")
-        .and_then(Value::as_f64)
-        .filter(|x| x.is_finite() && *x > 0.0)
-        .ok_or_else(|| bad(c, format!("`{key}`: `width` is a length above zero, in mm")))?;
-    let depth = spec
-        .get("depth")
-        .and_then(Value::as_f64)
-        .filter(|x| x.is_finite() && *x > 0.0)
-        .ok_or_else(|| bad(c, format!("`{key}`: `depth` is a length above zero, in mm")))?;
+    let size = |k: &str| {
+        let x = spec.get(k).and_then(Value::as_f64).filter(|x| x.is_finite() && *x > 0.0);
+        x.ok_or_else(|| bad(c, format!("`{key}`: `{k}` is a length above zero, in mm")))
+    };
+    let (width, depth) = (size("width")?, size("depth")?);
     let plies = match spec.get("plies") {
         v if absent(v) => 1,
         Some(v) => v
@@ -27516,6 +28084,9 @@ fn framing_member_spec(c: &str, spec: &Value, host: Option<Guid>, system: Option
 fn framing_system(s: &mut Session, p: &Value) -> R {
     let c = "framing_system";
     let generate = flag(c, p, "generate")?;
+    if let Some(beam) = p.get("rule").and_then(|r| r.get("beam_type")).filter(|v| !v.is_null()) {
+        from_catalogue(s, &json!({"type": beam}), "beam");
+    }
     let m = &s.model;
     let given_name = string(c, p, "name")?;
     let id = match framing_system_of(c, m, p, "id")? {
@@ -27541,22 +28112,26 @@ fn framing_system(s: &mut Session, p: &Value) -> R {
                 envelope: None,
                 outline: None,
                 holes: Vec::new(),
+                level: None,
+                offset: 0.0,
                 kind: SystemKind::Manual,
                 rule: FramingRule::default(),
                 members: Vec::new(),
             },
         ),
     };
+    // What it had laid, which it goes on from.
+    let laid = crate::framing::beams::laid(m, &sys).and_then(Result::ok);
     if let Some(type_name) = string(c, p, "type")? {
         let Some(t) = m.types.framing_system.get(&type_name) else {
             let there: Vec<&str> = m.types.framing_system.keys().map(String::as_str).collect();
             return Err(bad(c, format!("there's no Framing System type `{type_name}` (there are: {})", there.join(", "))));
         };
-        if t.framing_type.as_deref().unwrap_or("").trim().is_empty() {
-            return Err(bad(c, format!("the Framing System type `{type_name}` has no Framing Rule; edit it and choose one first")));
+        if !t.complete() {
+            return Err(bad(c, incomplete(&type_name)));
         }
         sys.type_name = type_name;
-        // Its kind is the instance's own: a type carries no settings beside its Framing Rule.
+        // Its kind is the instance's own: a type carries no settings beside its beam type's or its Framing Rule.
         sys.rule = t.rule(m);
     }
     if let Some(name) = given_name {
@@ -27574,7 +28149,12 @@ fn framing_system(s: &mut Session, p: &Value) -> R {
             bad(c, format!("`kind` is one of {}, got `{kind}`", names.join(", ")))
         })?;
     } else if id.is_none() {
-        return Err(bad(c, "`kind` is required when a system is made: wall, joists, rafters or manual"));
+        // Beams are laid across a contour, or on the floor that hosts them.
+        let lays = m.types.framing_system.get(&sys.type_name).is_some_and(FramingSystemType::lays_beams);
+        if !lays {
+            return Err(bad(c, "`kind` is required when a system is made: wall, joists, rafters or manual"));
+        }
+        sys.kind = if p.get("host").is_some_and(|h| !h.is_null()) { SystemKind::Joists } else { SystemKind::Manual };
     }
     if let Some(v) = p.get("host") {
         if v.is_null() {
@@ -27588,6 +28168,12 @@ fn framing_system(s: &mut Session, p: &Value) -> R {
     }
     if p.get("at").is_some() {
         sys.at = point_opt(c, p, "at")?.map(|q| [q.0, q.1]);
+    }
+    if let Some(v) = p.get("level") {
+        sys.level = if v.is_null() { None } else { Some(level_param(c, m, p, "level")?) };
+    }
+    if let Some(offset) = num(c, p, "offset")? {
+        sys.offset = offset;
     }
     if let Some(v) = p.get("envelope").filter(|v| !v.is_null()) {
         sys.envelope = Some(serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`envelope`: {e}")))?);
@@ -27610,6 +28196,10 @@ fn framing_system(s: &mut Session, p: &Value) -> R {
     }
     if let Some(v) = p.get("rule").filter(|v| !v.is_null()) {
         sys.rule = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`rule`: {e}")))?;
+    }
+    let lays = crate::framing::beams::settings(m, &sys).is_some();
+    if lays && p.get("members").is_some_and(|v| !v.is_null()) {
+        return Err(bad(c, "a system of beams lays its own: it takes no `members`; change its `rule`, its type or its contour"));
     }
     // Listed members are joined to it; those not listed are let go, as the recomputed list below says.
     let listed: Option<Vec<Id>> = match p.get("members").filter(|v| !v.is_null()) {
@@ -27681,7 +28271,15 @@ fn framing_system(s: &mut Session, p: &Value) -> R {
     // Its rule and contour made into real members: the ones it had that the rule no longer makes go. A contour change made
     // by its grips or its sketch moves them too, without a `generate`: they follow the outline that was just drawn.
     let contour = p.get("envelope").is_some_and(|v| !v.is_null()) || p.get("outline").is_some() || p.get("holes").is_some();
-    let generated = regenerate_auto(s, id, generate || contour);
+    // A system of beams always has the beams it says: laid afresh with `generate`, or where it lays others than it did, else those
+    // changed by hand left as they are. One that took a Framing Rule instead has members made to it, in the place of its beams.
+    let generated = if lays || laid.is_some() {
+        let beams = if generate { crate::framing::beams::lay(s, id) } else { crate::framing::beams::follow(s, id, laid.as_ref(), None) };
+        let beams = beams.map_err(|e| bad(c, e))?;
+        if lays { Some(beams) } else { regenerate_auto(s, id, true)? }
+    } else {
+        regenerate_auto(s, id, generate || contour)?
+    };
     let m = &s.model;
     let sys = match m.elements.get(id) {
         Some(Element::FramingSystem(sys)) => sys,
@@ -27689,7 +28287,8 @@ fn framing_system(s: &mut Session, p: &Value) -> R {
     };
     let mut out = json!({
         "id": id, "guid": m.guid(id), "name": sys.name, "type": sys.type_name, "kind": sys.kind.name(), "host": sys.host,
-        "path": sys.path, "at": sys.at, "envelope": sys.envelope, "outline": sys.outline, "holes": sys.holes, "rule": sys.rule, "members": sys.members
+        "path": sys.path, "at": sys.at, "envelope": sys.envelope, "outline": sys.outline, "holes": sys.holes, "level": sys.level,
+        "offset": sys.offset, "rule": sys.rule, "members": sys.members
     });
     if let Some(generated) = generated {
         out["generated"] = generated;
@@ -27697,9 +28296,14 @@ fn framing_system(s: &mut Session, p: &Value) -> R {
     Ok(out)
 }
 
+/// Why a Framing System type that names neither a beam type nor a Framing Rule can't be given to a system.
+fn incomplete(type_name: &str) -> String {
+    format!("the Framing System type `{type_name}` has no beam type and no Framing Rule; edit it and choose one first")
+}
+
 /// A system's own (`auto/…`) members remade from its current contour and rule: `Some` with what was made, kept and removed,
 /// or `None` when it has none and none were forced. Members placed by hand (`manual/…`) are never touched.
-fn regenerate_auto(s: &mut Session, system: Id, force: bool) -> Option<Value> {
+fn regenerate_auto(s: &mut Session, system: Id, force: bool) -> Result<Option<Value>, String> {
     let guid = s.model.guid(system);
     let has_auto = s
         .model
@@ -27707,14 +28311,14 @@ fn regenerate_auto(s: &mut Session, system: Id, force: bool) -> Option<Value> {
         .iter()
         .any(|(_, e)| matches!(e, Element::FramingMember(mb) if mb.system == Some(guid) && mb.key.starts_with("auto/")));
     if !force && !has_auto {
-        return None;
+        return Ok(None);
     }
     let (specs, warnings) = match s.model.elements.get(system) {
         Some(Element::FramingSystem(sys)) => auto_members(&s.model, sys, guid),
         _ => (Vec::new(), vec!["the framing system went missing".to_string()]),
     };
-    let (created, updated, removed) = apply_auto_members(s.model_mut(), system, specs);
-    Some(json!({"created": created, "updated": updated, "removed": removed, "warnings": warnings}))
+    let (created, updated, removed) = apply_auto_members(s.model_mut(), system, specs)?;
+    Ok(Some(json!({"created": created, "updated": updated, "removed": removed, "warnings": warnings})))
 }
 
 /// The members a system's kind, contour and rule lay, and what couldn't be laid: its host's computed framing where it has one
@@ -27748,86 +28352,57 @@ fn auto_members(m: &Model, sys: &FramingSystem, system: Guid) -> (Vec<FramingMem
             Err(e) => warnings.push(e),
         }
     }
-    let Some((poly, holes)) = auto_contour(m, sys) else {
+    let Some((poly, holes)) = crate::framing::beams::contour(m, sys) else {
         warnings.push("it has no contour: drag its grips, edit its boundary, or give it a host".to_string());
         return (out, warnings);
     };
-    if poly.len() < 3 {
-        warnings.push("its contour has fewer than three points".to_string());
-        return (out, warnings);
-    }
     let (width, depth, plies, plies_axis, material, density, spacing) = auto_section(m, sys, role);
-    if !(spacing.is_finite() && spacing > 0.0) {
-        warnings.push("its spacing is not a length above zero".to_string());
-        return (out, warnings);
-    }
-    let z_top = auto_z_top(sys, depth);
-    let along_x = sys.rule.direction.as_deref() != Some("y");
-    let (lo, hi) = poly.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| {
-        let v = if along_x { p.1 } else { p.0 };
-        (lo.min(v), hi.max(v))
-    });
-    if !(lo.is_finite() && hi.is_finite()) {
-        warnings.push("its contour has no finite extent".to_string());
-        return (out, warnings);
-    }
-    // At least the first and last members, wherever the contour is and however its spacing falls: they sit half a member
-    // inside its edges, and the grid between them is every `spacing`. A contour narrower than one member gets one in its middle.
-    let inset = (width / 2.0).min((hi - lo) / 2.0);
+    let z = auto_z_top(m, sys, depth) - depth / 2.0;
+    let direction = crate::framing::beams::bearing(sys.rule.direction.as_deref()).unwrap_or(0.0);
     // The rule's Offset sets the first and last members back from the contour's edges, over the half a section they keep.
-    let set_back = sys.rule.offset.unwrap_or(0.0).max(0.0);
-    let middle = (lo + hi) / 2.0;
-    let (first_station, last_station) = ((lo + inset + set_back).min(middle), (hi - inset - set_back).max(middle));
-    let mut stations = vec![first_station];
-    if last_station - first_station > 0.01 {
-        let between = ((last_station - first_station) / spacing).floor().max(0.0) as usize;
-        for k in 1..=between {
-            let station = first_station + k as f64 * spacing;
-            if station < last_station - 0.01 {
-                stations.push(station);
-            }
+    let inset = Some(width / 2.0 + sys.rule.offset.unwrap_or(0.0).max(0.0));
+    // Its Framing Rule says where the spacing is measured from, as it does in a wall, a floor or a roof.
+    let layout = sys.rule.framing_type.as_deref().and_then(|n| m.types.framing.get(n)).map(|t| t.layout).unwrap_or_default();
+    let grid = crate::framing::beams::Grid {
+        include_edges: true,
+        spacing_rule: Default::default(),
+        width,
+        spacing,
+        layout,
+        direction,
+        start: inset,
+        end: inset,
+    };
+    let lines = match crate::framing::beams::lines(&poly, &holes, &grid) {
+        Ok(lines) => lines,
+        Err(e) => {
+            warnings.push(e);
+            return (out, warnings);
         }
-        stations.push(last_station);
-    }
-    stations.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    let mut count = 0usize;
-    for station in stations {
-        for (seg, (a, b)) in auto_spans(&poly, &holes, along_x, station).into_iter().enumerate() {
-            if b - a < 1.0 {
-                continue;
-            }
-            let key = format!("auto/{}/{station:.1}/{seg}", if along_x { "x" } else { "y" });
-            let (start, end) = if along_x {
-                ([a, station, z_top - depth / 2.0], [b, station, z_top - depth / 2.0])
-            } else {
-                ([station, a, z_top - depth / 2.0], [station, b, z_top - depth / 2.0])
-            };
-            let Some((width_axis, depth_axis)) = framing_axes([end[0] - start[0], end[1] - start[1], end[2] - start[2]]).ok() else {
-                continue;
-            };
-            out.push(FramingMember {
-                key,
-                role,
-                host: sys.host,
-                system: Some(system),
-                start,
-                end,
-                width,
-                depth,
-                plies,
-                plies_axis,
-                width_axis,
-                depth_axis,
-                material: material.clone(),
-                density,
-                params: BTreeMap::new(),
-            });
-            count += 1;
-            if count >= 5000 {
-                warnings.push("its contour needs more than 5000 members: use a wider spacing".to_string());
-                return (out, warnings);
-            }
-        }
+    };
+    let way = crate::framing::beams::direction_name(direction);
+    for line in lines {
+        let (start, end) = ([line.start.0, line.start.1, z], [line.end.0, line.end.1, z]);
+        let Ok((width_axis, depth_axis)) = framing_axes([end[0] - start[0], end[1] - start[1], end[2] - start[2]]) else {
+            continue;
+        };
+        out.push(FramingMember {
+            key: format!("auto/{way}/{:.1}/{}", line.station, line.piece),
+            role,
+            host: sys.host,
+            system: Some(system),
+            start,
+            end,
+            width,
+            depth,
+            plies,
+            plies_axis,
+            width_axis,
+            depth_axis,
+            material: material.clone(),
+            density,
+            params: BTreeMap::new(),
+        });
     }
     if out.is_empty() {
         warnings.push("its contour left no room for a member".to_string());
@@ -27916,27 +28491,6 @@ fn f_section<'a>(m: &'a Model, sys: &FramingSystem, role: crate::framing::Role) 
     m.types.framing.get(sys.rule.framing_type.as_deref()?)?.sections.get(role.name())
 }
 
-/// A system's contour in plan: its `outline`, else its `envelope`, else its host's outline, with the holes no member is laid in.
-fn auto_contour(m: &Model, sys: &FramingSystem) -> Option<(Vec<P2>, Vec<Vec<P2>>)> {
-    // The box its grips gave it wins, as it does in a plan; Edit Boundary clears it, leaving `outline`.
-    if let Some([lo, hi]) = sys.envelope {
-        return Some((vec![P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])], Vec::new()));
-    }
-    if let Some(outline) = &sys.outline
-        && outline.len() >= 3
-    {
-        return Some((outline.clone(), sys.holes.clone()));
-    }
-    let host = sys.host.and_then(|g| m.elements.id(g))?;
-    match m.elements.get(host) {
-        Some(Element::Wall(_)) => Some((walls::outline_in(m, host, None), Vec::new())),
-        Some(Element::Floor(f)) => Some((f.boundary.clone(), f.openings.clone())),
-        Some(Element::Roof(r)) => Some((m.roof_outline(r), r.courtyards.iter().chain(r.holes()).cloned().collect())),
-        Some(Element::Ceiling(c)) => Some((c.boundary.clone(), c.openings.clone())),
-        _ => None,
-    }
-}
-
 /// The width, depth, plies, the way they lie, material, density and spacing a system's rule and type give its members.
 fn auto_section(m: &Model, sys: &FramingSystem, role: crate::framing::Role) -> (f64, f64, u32, PliesAxis, String, Option<f64>, f64) {
     // The Framing Rule is the source of the sizes; a rule's own fields only fill in where a system names no rule.
@@ -27971,62 +28525,37 @@ fn auto_section(m: &Model, sys: &FramingSystem, role: crate::framing::Role) -> (
     (width.unwrap_or(38.0), depth.unwrap_or(89.0), plies, plies_axis, material, density, spacing)
 }
 
-/// The top of a system's plane: its `envelope`'s top, else its members sit on the level (bottom at 0).
-fn auto_z_top(sys: &FramingSystem, depth: f64) -> f64 {
-    match sys.envelope {
-        Some([_, hi]) if hi[2] > 0.0 => hi[2],
+/// The top of a system's plane: over its level where it has one, else its `envelope`'s top, else its members' undersides are
+/// at 0.
+fn auto_z_top(m: &Model, sys: &FramingSystem, depth: f64) -> f64 {
+    match (sys.level, sys.envelope) {
+        (Some(level), _) => m.elevation(level) + sys.offset,
+        (None, Some([_, hi])) if hi[2] > 0.0 => hi[2],
         _ => depth,
     }
 }
 
-/// The stretches of `poly` a line crosses, less those inside any of `holes`: `(from, to)` in the line's own coordinate,
-/// paired across the polygon so a concave contour leaves its gaps, and split where a hole cuts them.
-fn auto_spans(poly: &[P2], holes: &[Vec<P2>], along_x: bool, c: f64) -> Vec<(f64, f64)> {
-    let coord = |p: &P2| if along_x { p.1 } else { p.0 };
-    let run = |p: &P2| if along_x { p.0 } else { p.1 };
-    let crossings = |ring: &[P2]| {
-        let mut hits: Vec<f64> = Vec::new();
-        for i in 0..ring.len() {
-            let (p, q) = (ring[i], ring[(i + 1) % ring.len()]);
-            let (a, b) = (coord(&p), coord(&q));
-            if (a <= c) == (b <= c) || (a - b).abs() < 1e-9 {
-                continue;
-            }
-            let t = (c - a) / (b - a);
-            hits.push(run(&p) + t * (run(&q) - run(&p)));
-        }
-        hits.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        hits.iter().step_by(2).zip(hits.iter().skip(1).step_by(2)).map(|(&a, &b)| (a, b)).filter(|(a, b)| b > a).collect::<Vec<_>>()
-    };
-    let mut spans = crossings(poly);
-    for hole in holes {
-        for (a, b) in crossings(hole) {
-            spans = spans
-                .into_iter()
-                .flat_map(|(s, e)| {
-                    if b <= s || a >= e {
-                        vec![(s, e)]
-                    } else {
-                        let mut left = Vec::with_capacity(2);
-                        if s < a {
-                            left.push((s, a.min(e)));
-                        }
-                        if b < e {
-                            left.push((b.max(s), e));
-                        }
-                        left
-                    }
-                })
-                .filter(|(s, e)| e - s > 1e-9)
-                .collect();
-        }
+/// A removed member takes its tags with it, as in delete. Check the whole batch before removing anything.
+fn remove_framing_members(m: &mut Model, mut ids: Vec<Id>) -> Result<usize, String> {
+    let count = ids.len();
+    if count == 0 {
+        return Ok(0);
     }
-    spans
+    let hosts: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
+    ids.extend(m.elements.iter().filter_map(|(id, e)| match e {
+        Element::Tag(t) if hosts.contains(&t.host) => Some(*id),
+        _ => None,
+    }));
+    refuse_pinned("framing_members", m, &ids, "remove")?;
+    for id in ids {
+        m.elements.remove(id);
+    }
+    Ok(count)
 }
 
 /// Makes `specs` the system's auto members: those by key updated, new ones made, its old auto members the specs no longer
 /// name removed. Manual members are left alone.
-fn apply_auto_members(m: &mut Model, system: Id, specs: Vec<FramingMember>) -> (usize, usize, usize) {
+fn apply_auto_members(m: &mut Model, system: Id, specs: Vec<FramingMember>) -> Result<(usize, usize, usize), String> {
     let guid = m.guid(system);
     let mut existing: BTreeMap<String, Id> = BTreeMap::new();
     for (id, e) in m.elements.iter() {
@@ -28037,35 +28566,29 @@ fn apply_auto_members(m: &mut Model, system: Id, specs: Vec<FramingMember>) -> (
             existing.insert(mb.key.clone(), *id);
         }
     }
-    let keys: BTreeSet<String> = specs.iter().map(|s| s.key.clone()).collect();
+
     let (mut created, mut updated) = (0usize, 0usize);
-    for spec in specs {
-        match existing.get(&spec.key).copied() {
-            Some(id) => {
-                m.elements.insert(id, Element::FramingMember(spec));
-                updated += 1;
-            }
-            None => {
-                m.insert(Element::FramingMember(spec));
-                created += 1;
-            }
+    for mut spec in specs {
+        if let Some(id) = existing.remove(&spec.key)
+            && let Some(Element::FramingMember(old)) = m.elements.get_mut(id)
+        {
+            // The rule owns the geometry. The key identifies the member whose instance values survive regeneration.
+            spec.params = std::mem::take(&mut old.params);
+            *old = spec;
+            updated += 1;
+        } else {
+            m.insert(Element::FramingMember(spec));
+            created += 1;
         }
     }
-    let mut removed = 0usize;
-    for (key, id) in existing {
-        if !keys.contains(&key) {
-            let guid = m.guid(id);
-            m.pinned.remove(&guid);
-            m.elements.remove(id);
-            removed += 1;
-        }
-    }
+    // Only the old keys that no longer occur in the rule are left.
+    let removed = remove_framing_members(m, existing.into_values().collect())?;
     let members = framing_system_members(m, guid);
     let guids: Vec<Guid> = members.iter().map(|id| m.guid(*id)).collect();
     if let Some(Element::FramingSystem(written)) = m.elements.get_mut(system) {
         written.members = guids;
     }
-    (created, updated, removed)
+    Ok((created, updated, removed))
 }
 
 fn framing_members(s: &mut Session, p: &Value) -> R {
@@ -28168,15 +28691,8 @@ fn framing_members(s: &mut Session, p: &Value) -> R {
         };
         result.push(json!({"key": member.key, "id": id, "guid": m.guid(id)}));
     }
-    let mut removed = 0usize;
-    for key in removed_keys {
-        if let Some(id) = existing.get(&key) {
-            let guid = m.guid(*id);
-            m.pinned.remove(&guid);
-            m.elements.remove(id);
-            removed += 1;
-        }
-    }
+    let gone = removed_keys.iter().filter_map(|key| existing.get(key).copied()).collect();
+    let removed = remove_framing_members(m, gone)?;
     if let Some(sys) = system {
         let members = framing_system_members(m, m.guid(sys));
         let guids: Vec<Guid> = members.iter().map(|id| m.guid(*id)).collect();
@@ -28270,16 +28786,49 @@ fn steel_take_off(extra: &mut Map<String, Value>, p: &crate::model::Profile, (wi
     profile_take_off(extra, p, (width, depth), length, steel.then_some(crate::profiles::STEEL_DENSITY));
 }
 
+/// What element `e`'s segments are for its JSON, each with its section and its length, and what those that say their
+/// density weigh together.
+fn segments_take_off(m: &Model, e: &Element, extra: &mut Map<String, Value>) {
+    if let Some(rows) = m.segments_json(e) {
+        extra.insert("segments".into(), rows);
+    }
+    let kg: f64 = m
+        .member_parts(e)
+        .iter()
+        .filter_map(|part| {
+            use crate::segments::MemberType;
+            let length = m.member_length(part);
+            let s = match &**part {
+                Element::Beam(_) => m.run_type(part)?.section(),
+                _ => m.column_type(part)?.section(),
+            };
+            let density = m.materials.get(s.material).map(|x| x.density).filter(|&d| d > 0.0);
+            let area = match s.profile {
+                Some(p) => p.area(s.width, s.depth),
+                None if s.round => std::f64::consts::PI * (s.width / 2.0).powi(2),
+                None => s.width * s.depth,
+            };
+            let density = density.or_else(|| s.profile.map(|_| crate::profiles::STEEL_DENSITY))?;
+            Some(area * 1e-9 * density * length)
+        })
+        .sum();
+    if kg > 0.0 {
+        extra.insert("weight_kg".into(), json!(hundredth(kg)));
+    }
+}
+
 /// A structural column's or a beam's `type` that the project hasn't got and the catalogue has (`IPE 300`): made, under the
 /// name it was given, before the elements of it are (a beam's in the library's steel). The command rolls it back with them.
 fn from_catalogue(s: &mut Session, p: &Value, category: &str) {
     let Some(name) = p.get("type").and_then(Value::as_str) else { return };
     let has = match category {
         "structuralcolumn" => s.model.types.structural_column.contains_key(name),
+        "column" => s.model.types.column.contains_key(name),
         "beam" => s.model.types.runs.get("beam").is_some_and(|t| t.contains_key(name)),
         _ => return,
     };
-    let Some((width, depth, profile)) = crate::profiles::catalogue(name).filter(|_| !has) else { return };
+    let Some((width, depth, profile)) = s.model.steel_section(name).filter(|_| !has) else { return };
+    let round = profile.shape == crate::profiles::Shape::Chs;
     let m = s.model_mut();
     let material = steel_material(&m.language, &m.materials).unwrap_or_default();
     if category == "beam" {
@@ -28287,7 +28836,7 @@ fn from_catalogue(s: &mut Session, p: &Value, category: &str) {
             routing: None,
             width,
             depth,
-            round: false,
+            round,
             material,
             profile: Some(profile),
             clear_section: None,
@@ -28295,10 +28844,12 @@ fn from_catalogue(s: &mut Session, p: &Value, category: &str) {
             insulation: None,
             lift: 0.0,
             drip: None,
+            ..Default::default()
         };
         m.types.runs.entry("beam".into()).or_default().insert(name.to_string(), t);
     } else {
-        m.types.structural_column.insert(name.to_string(), ColumnType { width, depth, round: false, profile: Some(profile), material });
+        let types = if category == "column" { &mut m.types.column } else { &mut m.types.structural_column };
+        types.insert(name.to_string(), ColumnType { width, depth, round, profile: Some(profile), material, ..Default::default() });
     }
 }
 
@@ -28375,6 +28926,15 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
     }
     if (start_ext_opt.is_some() || end_ext_opt.is_some()) && pts.len() != 2 {
         return Err(bad(c, "`start_extension` and `end_extension` apply to one beam's ends: give 2 points"));
+    }
+    let curve = crate::member_shape::curve_param(c, p.get("curve"), Default::default())?;
+    if !curve.is_plain() {
+        if category != "beam" {
+            return Err(bad(c, format!("a {category} takes no `curve`: only a beam bows or has its ends cut")));
+        }
+        if pts.len() != 2 {
+            return Err(bad(c, "`curve` is one beam's: give 2 points"));
+        }
     }
     let start_extension = start_ext_opt.unwrap_or(0.0);
     let end_extension = end_ext_opt.unwrap_or(0.0);
@@ -28486,6 +29046,8 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
                         follow,
                         drip,
                         compositions: Vec::new(),
+                        segment: None,
+                        curve,
                     },
                 )
             }
@@ -28563,6 +29125,7 @@ fn stair(s: &mut Session, p: &Value) -> R {
         landings: if auto { Vec::new() } else { landings_param(c, p)? },
         base_offset: dim("base_offset", 0.0)?,
         top_offset: dim("top_offset", 0.0)?,
+        extend_below: dim("extend_below", 0.0)?,
         lock_going: match p.get("lock_going") {
             v if absent(v) => true,
             _ => flag(c, p, "lock_going")?,
@@ -29337,8 +29900,8 @@ fn dormer(s: &mut Session, p: &Value) -> R {
     let m = &s.model;
     let host = id_opt(c, p, "host")?.ok_or_else(|| bad(c, "`host`, the roof it stands on, is required"))?;
     let hr = match m.elements.get(host) {
-        Some(Element::Roof(r)) if r.join.is_none() => r.clone(),
-        _ => return Err(bad(c, format!("{host} isn't a roof that joins none"))),
+        Some(Element::Roof(r)) => r.clone(),
+        _ => return Err(bad(c, format!("{host} isn't a roof"))),
     };
     let at = point_req(c, p, "at")?;
     let (w, height, slope) =
@@ -29643,6 +30206,7 @@ fn boundary_now(m: &Model, e: &Element) -> Option<Vec<SketchLine>> {
         Element::Soffit(x) => (x.boundary.clone(), x.openings.clone()),
         Element::Roof(r) if r.extrusion.is_none() => (r.boundary.clone(), r.courtyards.clone()),
         Element::Shaft(sh) => (sh.boundary.clone(), sh.openings.clone()),
+        Element::Creeper(x) => (x.boundary.clone(), x.openings.clone()),
         _ => return None,
     };
     let kept = e.sketch().filter(|ls| sketch::draws(ls, &outline, &holes)).cloned();
@@ -29718,15 +30282,13 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
     }
     // A framing system's contour, drawn with the same sketch as a floor's; its simple polygon is its own outline, with holes.
     if let Element::FramingSystem(sys) = &e {
-        // The same contour a plan draws: the box its grips last gave it wins over the outline those grips replaced, so
-        // Edit Boundary opens where the person moved it, not where it was before.
-        let now = sys
-            .envelope
-            .map(|[lo, hi]| {
-                let ring = [P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])];
-                sketch::lines_of(&ring, &[])
-            })
-            .or_else(|| sys.outline.as_ref().map(|o| sketch::lines_of(o, &sys.holes)))
+        // Start with the actual perimeter, including the corners of a non-rectangular host. A beam system edits
+        // only its own holes. Existing openings in the floor stay with the floor.
+        let own = sys.envelope.is_some() || sys.outline.is_some() || crate::framing::beams::settings(m, sys).is_some();
+        let now = own
+            .then(|| crate::framing::beams::across(m, sys))
+            .flatten()
+            .map(|(ring, holes)| sketch::lines_of(&ring, &holes))
             .or_else(|| {
                 m.framing_system_box(sys).map(|(lo, hi)| {
                     let ring = [P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])];
@@ -29742,7 +30304,7 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
         let id = m.elements.id(id).ok_or_else(|| bad(c, "no such element"))?;
         s.model_mut().elements.insert(id, Element::FramingSystem(new));
         // Its own members follow the contour just drawn, as they do when its grips move it.
-        let generated = regenerate_auto(s, id, false);
+        let generated = regenerate_auto(s, id, false)?;
         let mut out = json!({"id": id, "area_m2": m2(r.area())});
         if let Some(generated) = generated {
             out["generated"] = generated;
@@ -29760,7 +30322,7 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
         return crate::site::subdivide::edit_boundary(s, id, r.outer);
     }
     let now = boundary_now(m, &e)
-        .ok_or_else(|| bad(c, format!("{id} isn't a floor, a ceiling, a roof's footprint, a shaft or a filled region")))?;
+        .ok_or_else(|| bad(c, format!("{id} isn't a floor, a ceiling, a roof's footprint, a shaft, a creeper or a filled region")))?;
     if !absent(p.get("sketch"))
         && let Some((room, part)) = m.finish_of(id)
     {
@@ -29805,6 +30367,7 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
             Element::Soffit(crate::soffit::Soffit { boundary: r.outer, openings: r.holes, sketch: lines, locks, ..x })
         }
         Element::Shaft(sh) => Element::Shaft(Shaft { boundary: r.outer, openings: r.holes, sketch: lines, ..sh }),
+        Element::Creeper(x) => Element::Creeper(crate::site::creeper::Creeper { boundary: r.outer, openings: r.holes, ..x }),
         Element::Roof(old) => {
             let mut new = Roof { boundary: r.outer, courtyards: r.holes, gables: Vec::new(), sketch: unslope(&lines), ..old.clone() };
             // A slope stays with its edge too, where the edge stays or is cut in two; the lines may say it instead.
@@ -31014,9 +31577,7 @@ fn view_line(m: &mut Model, view: Id, v: Section, shift: f64) {
         match e {
             Element::Text(n) if n.view == guid => {
                 n.at.0 -= shift;
-                if let Some(l) = &mut n.leader {
-                    l.0 -= shift;
-                }
+                n.map_leaders(|p| P2(p.0 - shift, p.1));
             }
             Element::Spot(sp) if sp.view == guid => sp.at.0 -= shift,
             _ => {}
@@ -31447,6 +32008,13 @@ fn duplicate_3d(s: &mut Session, p: &Value, view: Option<Id>, mode: &str) -> R {
     let m = s.model_mut();
     let id = m.insert(Element::View3D(new));
     let guid = m.guid(id);
+    // What the source's graphics say of its section box, which its own id names there, the copy's say of the copy's.
+    if let Some(from) = view.map(|v| m.guid(v))
+        && let Some(Element::View3D(v)) = m.elements.get_mut(id)
+        && let Some(o) = v.graphics.elements.remove(&from)
+    {
+        v.graphics.elements.insert(guid, o);
+    }
     let copied = notes.len();
     for mut e in notes {
         if let Element::Dimension3D(d) = &mut e {
@@ -31909,30 +32477,44 @@ fn default_sheet_type(m: &mut Model) -> String {
 
 fn title_block(s: &mut Session, p: &Value) -> R {
     let c = "title_block";
-    only(c, p, &["sheet", "type"])?;
-    // On a sheet: the sheet given the sheet type with that title block.
+    only(c, p, &["sheet", "type", "values"])?;
+    let values = match p.get("values") {
+        None | Some(Value::Null) => None,
+        Some(Value::Object(o)) => Some(o),
+        Some(_) => return Err(bad(c, "`values` is {parameter: value | null}, of the parameters its labels read")),
+    };
+    // On a sheet: the sheet given the sheet type with that title block, then what its labels say.
     if let Some(v) = p.get("sheet").filter(|v| !v.is_null()) {
         let m = &s.model;
         let sheet = match v {
             Value::String(n) => m.sheet_numbered(n).ok_or_else(|| bad(c, format!("no sheet numbered `{n}`")))?,
             v => v.as_u64().filter(|id| m.sheet(*id).is_some()).ok_or_else(|| bad(c, format!("`sheet`: {v} is not a sheet")))?,
         };
-        let Some(v) = p.get("type") else {
-            return Err(bad(c, "`type` is the title block to put on the sheet, \"Family: Type\", or \"none\" to take it off"));
-        };
-        let want = title_block_choice(m, v).map_err(|e| bad(c, e))?;
-        let sheet_type = sheet_type_with(s.model_mut(), want);
-        if let Some(Element::Sheet(sh)) = s.model_mut().elements.get_mut(sheet) {
-            sh.type_name = sheet_type.clone();
+        if let Some(v) = p.get("type") {
+            let want = title_block_choice(m, v).map_err(|e| bad(c, e))?;
+            let sheet_type = sheet_type_with(s.model_mut(), want);
+            if let Some(Element::Sheet(sh)) = s.model_mut().elements.get_mut(sheet) {
+                sh.type_name = sheet_type;
+            }
+            crate::sheet::keep_title_block(s.model_mut(), sheet);
         }
-        crate::sheet::keep_title_block(s.model_mut(), sheet);
+        if let Some(values) = values {
+            if s.model.title_block_on(sheet).is_none() {
+                return Err(bad(c, "the sheet has no title block, so no labels to change: give it one with `type`"));
+            }
+            for (name, value) in values {
+                crate::family::title_block::labels::set(s, sheet, name, value).map_err(|e| bad(c, format!("`{name}`: {e}")))?;
+            }
+        }
         let m = &s.model;
-        let tb = m.sheet_type(sheet).and_then(|(_, t)| t.title_block.as_ref()).map(ToString::to_string);
+        let sheet_type = m.sheet_type(sheet);
+        let tb = sheet_type.and_then(|(_, t)| t.title_block.as_ref()).map(ToString::to_string);
         let id = m.title_block_on(sheet).map(|(id, _)| id);
-        return Ok(json!({"sheet": sheet, "type": sheet_type, "title_block": tb, "id": id}));
+        let labels = crate::family::title_block::labels::said(m, sheet).map_err(|e| bad(c, e))?;
+        return Ok(json!({"sheet": sheet, "type": sheet_type.map(|(n, _)| n), "title_block": tb, "id": id, "labels": labels}));
     }
-    if p.get("type").is_some_and(|v| !v.is_null()) {
-        return Err(bad(c, "`type` is put on a `sheet`: give the sheet too"));
+    if p.get("type").is_some_and(|v| !v.is_null()) || values.is_some() {
+        return Err(bad(c, "`type` and `values` are a sheet's title block's: give the `sheet` too"));
     }
     let m = &s.model;
     let families: Map<String, Value> = m
@@ -32458,7 +33040,8 @@ fn replace_view(s: &mut Session, p: &Value) -> R {
     let scale = if follow { graphics::scale_of(m, with) } else { old_scale };
     let number = match m.elements.get(with) {
         Some(Element::Section(_)) => number.or_else(|| Some(next_detail_number(m, sheet_guid))),
-        _ => number,
+        // A schedule has no title to number.
+        _ => number.filter(|_| sheet::has_view_title(m, with)),
     };
     let warning = {
         let old = sheet::size(m, from, old_scale);
@@ -32987,6 +33570,7 @@ fn paint_faces(s: &mut Session, p: &Value) -> R {
 }
 
 pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
+    use crate::parameters::{BEAM_NOTE, binding_categories, binding_category, described};
     let c = "parameter";
     only(
         c,
@@ -33125,13 +33709,22 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
     if let Some(t) = string(c, p, "table")? {
         param.table = Some(t.trim().to_string());
     }
+    let mut beam_note = false;
+    let mut binding = |word: &str| {
+        let target = binding_category(word);
+        beam_note |= target == "beam" && category(word) != "beam";
+        target
+    };
     if let Some(v) = p.get("categories").filter(|v| !v.is_null()) {
-        let list: Vec<String> =
+        let mut list: Vec<String> =
             serde_json::from_value(v.clone()).map_err(|_| bad(c, format!("`categories` is a list of categories, not {v}")))?;
-        if let Some(k) = list.iter().find(|k| !PARAMETER_CATEGORIES.contains(&category(k).as_str())) {
-            return Err(bad(c, format!("`{k}` isn't a category it can be for; there are {}", PARAMETER_CATEGORIES.join(", "))));
+        for k in &mut list {
+            let target = binding(k);
+            if !PARAMETER_CATEGORIES.contains(&target.as_str()) {
+                return Err(bad(c, format!("`{k}` isn't a category it can be for; there are {}", binding_categories().join(", "))));
+            }
+            *k = target;
         }
-        let mut list: Vec<String> = list.iter().map(|k| category(k)).collect();
         list.sort();
         list.dedup();
         let gone: Vec<String> = param.categories.iter().filter(|k| !list.contains(k)).cloned().collect();
@@ -33171,12 +33764,13 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
             .filter(|o| o.len() <= PARAMETER_CATEGORIES.len())
             .ok_or_else(|| bad(c, format!("`sets` maps a category to the property set its values go in, not {v}")))?;
         for (k, set) in map {
+            let target = binding(k);
             match set {
                 Value::Null => {
-                    param.sets.remove(&category(k));
+                    param.sets.remove(&target);
                 }
                 Value::String(n) => {
-                    param.sets.insert(category(k), n.clone());
+                    param.sets.insert(target, n.clone());
                 }
                 _ => return Err(bad(c, format!("`sets`: {k}'s set is a name, or null, not {set}"))),
             }
@@ -33280,7 +33874,10 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
     }
     m.parameters.insert(name.clone(), param.clone());
     reply["name"] = json!(name);
-    reply["parameter"] = json!(param);
+    reply["parameter"] = described(&param);
+    if beam_note {
+        reply["notes"] = json!([BEAM_NOTE]);
+    }
     Ok(reply)
 }
 
@@ -33293,6 +33890,8 @@ struct Patches {
     symbols_replaced: usize,
     symbols_patched: Vec<Id>,
     symbols_deleted: Vec<Id>,
+    /// Symbols gone into others that `join_lines` made polylines.
+    symbols_joined: usize,
     planes_replaced: usize,
     planes_patched: Vec<Id>,
     planes_deleted: Vec<String>,
@@ -33964,6 +34563,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
             "types",
             "forms",
             "profile",
+            "webs",
             "symbols",
             "subcategories",
             "operation",
@@ -34033,6 +34633,10 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         // How a dimension that measures to nothing is dealt with is the caller's, not the file's.
         if let Some(v) = p.get("invalid_dimensions") {
             family.insert("invalid_dimensions".into(), v.clone());
+        }
+        // So is joining the lines of a file that holds too many.
+        if let Some(join) = p.get("join_lines") {
+            family.insert("join_lines".into(), join.clone());
         }
         // `dry_run` is the caller's, not the file's: a dry run of a file loads nothing.
         if let Some(dry) = p.get("dry_run") {
@@ -34130,6 +34734,8 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         "images",
         "forms",
         "profile",
+        "webs",
+        "web",
         "symbols",
         "subcategories",
         "operation",
@@ -34163,6 +34769,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         "nested_instance",
         "delete_nested",
         "delete_nested_instance",
+        "join_lines",
         "paint",
         "text_types",
         "line_styles",
@@ -34268,6 +34875,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         return Ok(reply);
     }
     let was = s.model.families.get(&name).cloned();
+    let new = was.is_none();
     let mut f = if overwrite.is_some() { Default::default() } else { was.clone().unwrap_or_default() };
     let field = |key: &str, e: serde_json::Error| bad(c, format!("`{key}`: {e}"));
     let mut patches = Patches::default();
@@ -34279,6 +34887,38 @@ fn family_body(s: &mut Session, p: &Value) -> R {
     }
     if let Some(v) = p.get("parameters").filter(|v| !v.is_null()) {
         f.parameters = serde_json::from_value(v.clone()).map_err(|e| field("parameters", e))?;
+        // The editor and a file reload replace the whole list, bypassing delete_parameter. A sheet's
+        // title block can also carry project values, and a renamed shared parameter follows its GUID.
+        if f.is_title_block()
+            && let Some(old) = was.as_ref().filter(|old| old.is_title_block())
+        {
+            let removed: Vec<_> = old
+                .parameters
+                .iter()
+                .filter(|p| {
+                    p.instance
+                        && !f.parameters.iter().any(|q| q.name == p.name || (p.shared.is_some() && q.shared == p.shared))
+                        && !s.model.parameters.get(&p.name).is_some_and(|q| q.categories.iter().any(|cat| cat == "titleblock"))
+                })
+                .collect();
+            if !removed.is_empty() {
+                for (id, _, own) in family_users(&s.model, &name) {
+                    for p in &removed {
+                        if own.is_some_and(|values| values.contains_key(&p.name)) {
+                            patches.component_ops.push(ComponentOp::Remove(id, p.name.clone()));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // A new truss family has the lengths a truss sets, whichever it is given, and a type.
+    if new && f.is_truss() {
+        if absent(p.get("types")) {
+            f.types.insert(crate::truss::starters::TYPE.into(), Default::default());
+        }
+        let given = crate::family::truss::template().parameters;
+        f.parameters.extend(given.into_iter().filter(|q| !f.parameters.iter().any(|x| x.name == q.name)).collect::<Vec<_>>());
     }
     // One parameter edited, renamed or switched between type and instance, and parameters taken away.
     if let Some(v) = p.get("parameter").filter(|v| !v.is_null()) {
@@ -34386,6 +35026,20 @@ fn family_body(s: &mut Session, p: &Value) -> R {
             }
         }
         f.profile = lines;
+    }
+    // A truss family's webs, the whole list replaced, or one patched by its id or GUID.
+    if let Some(v) = p.get("webs").filter(|v| !v.is_null()) {
+        let mut webs: Vec<crate::family::truss::Web> = serde_json::from_value(v.clone()).map_err(|e| field("webs", e))?;
+        // By what each says, so one taken out hands its GUID to no other.
+        let says =
+            |a: &crate::family::truss::Web, b: &crate::family::truss::Web| (&a.bottom, &a.top, a.repeat) == (&b.bottom, &b.top, b.repeat);
+        let like =
+            |a: &crate::family::truss::Web, b: &crate::family::truss::Web| a.repeat == b.repeat && (a.bottom == b.bottom || a.top == b.top);
+        crate::library::keep_known_parts(&f.webs, &mut webs, says, like);
+        f.webs = webs;
+    }
+    if let Some(v) = p.get("web").filter(|v| !v.is_null()) {
+        patch_part(c, &name, &mut f.webs, v, "web")?;
     }
     // Its own text types, the whole map replaced: what its texts and labels are lettered in.
     if let Some(v) = p.get("text_types").filter(|v| !v.is_null()) {
@@ -34652,6 +35306,10 @@ fn family_body(s: &mut Session, p: &Value) -> R {
     // The instances inside what it nests, each by a GUID of its own, which the elements of shared ones are named by (T6b).
     f.give_inner_guids();
     f.normalize_parameters().map_err(|e| bad(c, e))?;
+    // Before it is checked for how many symbols it has.
+    if flag(c, &p, "join_lines")? {
+        patches.symbols_joined = f.join_lines(None, &s.model).gone.len();
+    }
     let mut imported = BTreeMap::new();
     f.take_pictures(&mut imported).map_err(|e| bad(c, e))?;
     // Every error of what it comes to, each addressed to what has it, and every warning of it.
@@ -34719,6 +35377,9 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         if overwrite.is_some() || shared_replacement {
             let mut preview = (*s.model).clone();
             preview.images.extend(imported.clone());
+            for op in &patches.component_ops {
+                op.apply(&mut preview);
+            }
             install(&mut preview, &mut Vec::new()).map_err(|e| bad(c, e))?;
             preview.sync_library();
             preview.check().map_err(|e| bad(c, e))?;
@@ -34766,7 +35427,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
     install(m, &mut style_warnings).map_err(|e| bad(c, e))?;
     warnings.extend(style_warnings);
     Ok(json!({"name": to, "family": f, "options": f.options_json(), "warnings": warnings, "deleted_dimensions": patches.dimensions_dropped,
-        "shared_conflicts": patches.shared_asked, "shared_loaded": shared_takes.iter().map(|(n, _)| n).collect::<Vec<_>>()}))
+        "joined": patches.symbols_joined, "shared_conflicts": patches.shared_asked, "shared_loaded": shared_takes.iter().map(|(n, _)| n).collect::<Vec<_>>()}))
 }
 
 /// A family as `family` reads it: what it is, each of its types' parameters worked out (formulas and
@@ -34839,7 +35500,8 @@ fn family_changes(was: Option<&crate::family::Family>, now: &crate::family::Fami
         "parameters": parameters,
         "types": types,
         "forms": {"replaced": patches.forms_replaced, "patched": patches.forms_patched, "deleted": patches.forms_deleted},
-        "symbols": {"replaced": patches.symbols_replaced, "patched": patches.symbols_patched, "deleted": patches.symbols_deleted},
+        "symbols": {"replaced": patches.symbols_replaced, "patched": patches.symbols_patched, "deleted": patches.symbols_deleted,
+            "joined": patches.symbols_joined},
         "ref_planes": {"replaced": patches.planes_replaced, "patched": patches.planes_patched, "deleted": patches.planes_deleted},
         "ref_lines": {"replaced": patches.lines_replaced, "patched": patches.lines_patched, "deleted": patches.lines_deleted},
         "model_lines": {"replaced": patches.model_lines_replaced, "patched": patches.model_lines_patched, "deleted": patches.model_lines_deleted},
@@ -35692,23 +36354,40 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
     if p.get("category").and_then(Value::as_str).is_some_and(|c| category(c) == "planting") {
         return crate::plants::commands::plant_type(s, p);
     }
+    if p.get("category").and_then(Value::as_str).is_some_and(|c| category(c) == "creeper") {
+        return crate::site::creeper::edit_type(s, p);
+    }
     let cat = category(&string(c, p, "category")?.ok_or_else(|| bad(c, "`category` is required: wall, floor, ceiling, door or window"))?);
     let name = string(c, p, "name")?.filter(|n| !n.trim().is_empty()).ok_or_else(|| bad(c, "`name` is required"))?;
     if p.get("clear_section").is_some() && !matches!(cat.as_str(), "conduit" | "cabletray") {
         return Err(bad(c, "`clear_section` is for a conduit or cable tray type"));
     }
+    let own = crate::segments::first_of(c, p, &cat)?;
+    let p = own.as_ref().unwrap_or(p);
+    let made_of = crate::segments::made_of(c, &s.model, p, &cat, &name)?;
+    let named = p.get("profile").and_then(Value::as_str).and_then(|n| s.model.steel_section(n));
     let (thickness, width, height, sill) = (num(c, p, "thickness")?, num(c, p, "width")?, num(c, p, "height")?, num(c, p, "sill")?);
     // A stair type's `profile` is its risers' (straight or slanted), and a mullion's a profile family's, not a steel section.
-    // And a curb type's `shape` is a curb's, with its `web`, `flange` or `radius`.
+    // And a curb type's `shape` is a curb's, with its `web`, `flange` or `radius`; a truss type's `web` is what its webs are.
     let own_profile = matches!(cat.as_str(), "stair" | "mullion" | "cornermullion" | "fascia" | "gutter");
-    if !matches!(cat.as_str(), "structuralcolumn" | "beam")
-        && ["profile", "shape", "web", "flange", "radius"]
-            .iter()
-            .any(|key| !absent(p.get(key)) && !(own_profile && *key == "profile") && !(cat == "curb" && *key != "profile"))
+    if !matches!(cat.as_str(), "column" | "structuralcolumn" | "beam")
+        && ["profile", "shape", "web", "flange", "radius"].iter().any(|key| {
+            !absent(p.get(key))
+                && !(own_profile && *key == "profile")
+                && !(cat == "curb" && *key != "profile")
+                && !(cat == "truss" && *key == "web")
+        })
     {
-        return Err(bad(c, "a steel section is for a structural column's or a beam's type"));
+        return Err(bad(c, "a steel section is for a column's or a beam's type"));
     }
     let need = |what: &str| bad(c, format!("a new {cat} type needs `{what}`"));
+    if cat == "framingsystem"
+        && let Some(beam) = p.get("beam_type").filter(|v| !v.is_null())
+    {
+        from_catalogue(s, &json!({"type": beam}), "beam");
+    }
+    // The framing systems that took a Framing Rule in place of their beams: their members are made to it below.
+    let mut ruled: Vec<Id> = Vec::new();
     let m = s.model_mut();
     let t = match cat.as_str() {
         "wall" => {
@@ -35755,6 +36434,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
         }
         "framingsystem" => {
             let old = m.types.framing_system.get(&name).cloned();
+            let laid = old.as_ref().is_some_and(FramingSystemType::lays_beams);
             let mut t = old.unwrap_or_default();
             if let Some(kind) = string(c, p, "kind")? {
                 t.kind = SystemKind::parse(&kind).ok_or_else(|| {
@@ -35775,22 +36455,74 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
             if let Some(v) = num(c, p, "density")? {
                 t.density = Some(v);
             }
-            for (key, slot) in [("material", &mut t.material), ("direction", &mut t.direction), ("framing_type", &mut t.framing_type)] {
+            // It lays beams of a type, or follows a Framing Rule: given one, it has the other no more.
+            match (string(c, p, "beam_type")?, string(c, p, "framing_type")?) {
+                (Some(_), Some(_)) => {
+                    return Err(bad(c, "give `beam_type` (it lays beams) or `framing_type` (it follows a Framing Rule), not both"));
+                }
+                (Some(beam), None) => {
+                    t = FramingSystemType {
+                        kind: t.kind,
+                        beam_type: Some(beam),
+                        spacing: t.spacing,
+                        direction: t.direction,
+                        layout: t.layout,
+                        spacing_rule: t.spacing_rule,
+                        start: t.start,
+                        end: t.end,
+                        ..Default::default()
+                    };
+                }
+                (None, Some(rule)) => (t.framing_type, t.beam_type, t.start, t.end, t.spacing_rule) = (Some(rule), None, None, None, None),
+                (None, None) => {}
+            }
+            if let Some(v) = p.get("spacing_rule") {
+                t.spacing_rule = serde_json::from_value(v.clone()).map_err(|_| bad(c, "`spacing_rule` is fixed or maximum"))?;
+            }
+            // Null returns the layout limits to the contour.
+            for (key, slot) in [("start", &mut t.start), ("end", &mut t.end)] {
+                if p.get(key).is_some() {
+                    *slot = num(c, p, key)?;
+                }
+            }
+            for (key, slot) in [("material", &mut t.material), ("direction", &mut t.direction)] {
                 if let Some(v) = string(c, p, key)? {
                     *slot = Some(v);
                 }
             }
+            if let Some(v) = p.get("layout").filter(|v| !v.is_null()) {
+                t.layout = Some(serde_json::from_value(v.clone()).map_err(|_| bad(c, "`layout` is start, end or centre"))?);
+            }
             if let Some(v) = p.get("sections").filter(|v| !v.is_null()) {
                 t.sections = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`sections`: {e}")))?;
             }
-            if t.framing_type.as_deref().unwrap_or("").trim().is_empty() {
+            if !t.complete() {
                 return Err(bad(
                     c,
-                    "a Framing System type needs a Framing Rule (`framing_type`); make one with \
-                     `type {category: \"framing\", name: ...}` or in Project Browser > Families > Framing Rules",
+                    "a Framing System type needs a beam type (`beam_type`, one of the project's), or a Framing Rule (`framing_type`) for \
+                     studs, plates and headers; make a rule with `type {category: \"framing\", name: ...}` or in Project Browser > \
+                     Families > Framing Rules",
                 ));
             }
             m.types.framing_system.insert(name.clone(), t.clone());
+            // Its systems go over with it. Beams are laid as every command's are (`framing::beams::keep`).
+            if laid != t.lays_beams() {
+                let rule = t.rule(m);
+                let of: Vec<Id> = m
+                    .elements
+                    .iter()
+                    .filter(|(_, e)| matches!(e, Element::FramingSystem(sys) if sys.type_name == name))
+                    .map(|(id, _)| *id)
+                    .collect();
+                for id in of {
+                    if let Some(Element::FramingSystem(sys)) = m.elements.get_mut(id) {
+                        sys.rule = rule.clone();
+                    }
+                    if laid {
+                        ruled.push(id);
+                    }
+                }
+            }
             json!(t)
         }
         // A floor's, and a hardscape's, kept with the floors': no two of them share a name.
@@ -35887,8 +36619,9 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 _ => &mut m.types.column,
             };
             let old = types.get(&name).cloned();
-            let section = steel(c, p, &cat, old.as_ref().and_then(|t| t.profile.as_ref()))?;
-            let (width, depth) = section.size(width, num(c, p, "depth")?);
+            let was_above_cut = old.as_ref().and_then(|t| t.above_cut.clone());
+            let section = steel(c, named.clone(), p, &cat, old.as_ref().and_then(|t| t.profile.as_ref()).filter(|_| own.is_none()))?;
+            let (width, depth) = section.size(width.or(made_of.size.map(|z| z.0)), num(c, p, "depth")?.or(made_of.size.map(|z| z.1)));
             let width = width.or(old.as_ref().map(|t| t.width)).ok_or_else(|| need("width"))?;
             let round = match section.round() {
                 Some(r) => r,
@@ -35906,7 +36639,24 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 Some(Value::Null) => String::new(),
                 _ => string(c, p, "material")?.or(old.map(|t| t.material)).or(steel_by_default.flatten()).unwrap_or_default(),
             };
-            let t = ColumnType { width, depth, round, profile, material };
+            let above_cut = match p.get("above_cut") {
+                None => was_above_cut,
+                Some(Value::Null) => None,
+                Some(_) => string(c, p, "above_cut")?,
+            };
+            let t = ColumnType {
+                width,
+                depth,
+                round,
+                profile,
+                material,
+                finish: made_of.finish,
+                family: made_of.family,
+                length: made_of.length,
+                segment_name: made_of.name,
+                segments: made_of.columns,
+                above_cut,
+            };
             types.insert(name.clone(), t.clone());
             json!(t)
         }
@@ -35964,7 +36714,16 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                         crate::profiles::Shape::Bullnose => (0.0, 0.0, radius.unwrap_or(r0)),
                         _ => (web.unwrap_or(w0), flange.unwrap_or(f0), 0.0),
                     };
-                    let made = crate::model::Profile { shape, name: String::new(), web, flange, thickness: 0.0, radius, turned: false };
+                    let made = crate::model::Profile {
+                        shape,
+                        name: String::new(),
+                        web,
+                        flange,
+                        thickness: 0.0,
+                        radius,
+                        slope: 0.0,
+                        turned: false,
+                    };
                     made.check(&format!("curb type `{name}`"), width, depth, false).map_err(|e| bad(c, e))?;
                     Some(made)
                 }
@@ -35982,6 +36741,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 system: String::new(),
                 insulation: None,
                 drip: None,
+                ..Default::default()
             };
             // Its curbs stand as much higher or lower as its Vertical Offset changed.
             let rise = lift - old.as_ref().map_or(lift, |t| t.lift);
@@ -36013,8 +36773,8 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                     None => Some((*s.widths.first()?, *s.depths.first()?, false)),
                 }
             });
-            let section = steel(c, p, &cat, old.as_ref().and_then(|t| t.profile.as_ref()))?;
-            let (width, depth) = section.size(width, num(c, p, "depth")?);
+            let section = steel(c, named.clone(), p, &cat, old.as_ref().and_then(|t| t.profile.as_ref()).filter(|_| own.is_none()))?;
+            let (width, depth) = section.size(width.or(made_of.size.map(|z| z.0)), num(c, p, "depth")?.or(made_of.size.map(|z| z.1)));
             let width = width.or(old.as_ref().map(|t| t.width)).or(first.map(|f| f.0)).ok_or_else(|| need("width"))?;
             let round = match section.round() {
                 Some(r) => r,
@@ -36052,7 +36812,9 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                         .map_err(|e| bad(c, format!("`drip` is {{flow_l_h_per_m, spacing_mm?, pressure_kpa?}}: {e}")))?,
                 ),
             };
-            let material = string(c, p, "material")?.or(old.map(|t| t.material)).or(steel_by_default.flatten()).unwrap_or_default();
+            // (Segments given are all the type is: what the first doesn't say, it hasn't got.)
+            let kept = old.map(|t| t.material).filter(|_| own.is_none());
+            let material = string(c, p, "material")?.or(kept).or(steel_by_default.flatten()).unwrap_or_default();
             // The system its runs are of, one the codes define; set, its runs take it, whatever they were of.
             let system = match p.get("system") {
                 None => old_system,
@@ -36103,6 +36865,11 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 system,
                 insulation,
                 drip,
+                finish: made_of.finish,
+                family: made_of.family,
+                length: made_of.length,
+                segment_name: made_of.name,
+                segments: made_of.runs,
             };
             m.types.runs.entry(cat.clone()).or_default().insert(name.clone(), t.clone());
             // Its runs' sizes are still ones it comes in.
@@ -36541,22 +37308,51 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
             m.types.downspout.insert(name.clone(), t.clone());
             json!(t)
         }
+        // A truss type: how its webs go, and what its chords and its webs are cut from.
+        "truss" => {
+            if !absent(p.get("layout")) {
+                return Err(bad(c, "`layout` is a truss family now: name it with `family`, such as `Howe Truss`"));
+            }
+            let old = m.types.truss.get(&name).cloned().unwrap_or_else(|| crate::truss::default_type(m));
+            let family = string(c, p, "family")?.unwrap_or_else(|| old.family.clone());
+            // Another family's types are its own: the one it had where the new one has it too, else its first.
+            let family_type = match (string(c, p, "family_type")?, m.families.get(&family)) {
+                (Some(t), _) => t,
+                (None, Some(f)) if !f.types.contains_key(&old.family_type) => f.types.keys().next().cloned().unwrap_or_default(),
+                (None, _) => old.family_type.clone(),
+            };
+            let t = crate::truss::TrussType {
+                construction: old.construction,
+                family,
+                family_type,
+                layout: None,
+                panel: num(c, p, "panel")?.unwrap_or(old.panel),
+                top_chord: truss_section(c, p, "top_chord", old.top_chord)?,
+                bottom_chord: truss_section(c, p, "bottom_chord", old.bottom_chord)?,
+                web: truss_section(c, p, "web", old.web)?,
+            };
+            m.types.truss.insert(name.clone(), t.clone());
+            json!(t)
+        }
         other => {
             return Err(bad(
                 c,
                 format!(
                     "`{other}` has no types; use wall, floor, ceiling, door, window, column, structural column, footing, beam, \
                      strip footing, pipe, conduit, cable tray, wire, down conductor, earthing conductor, cable, roof, railing, room, \
-                     curtain panel, mullion, corner mullion, fascia, gutter, downspout or framing"
+                     curtain panel, mullion, corner mullion, fascia, gutter, downspout, truss, creeper, framing or framingsystem"
                 ),
             ));
         }
     };
+    for id in ruled {
+        regenerate_auto(s, id, true)?;
+    }
     Ok(json!({"category": cat, "name": name, "type": t}))
 }
 
 /// What `type`'s params say of a structural type's steel section (`profiles.rs`).
-enum Steel {
+pub(crate) enum Steel {
     /// Nothing but, perhaps, plates: it keeps the section it has, those plates changed.
     Unsaid(Option<crate::model::Profile>),
     /// `shape: rectangle`: none, a plain rectangle (or round).
@@ -36569,7 +37365,7 @@ enum Steel {
 
 impl Steel {
     /// The width and depth the type takes: the catalogue's, else those given.
-    fn size(&self, width: Option<f64>, depth: Option<f64>) -> (Option<f64>, Option<f64>) {
+    pub(crate) fn size(&self, width: Option<f64>, depth: Option<f64>) -> (Option<f64>, Option<f64>) {
         match self {
             Steel::Catalogue(w, d, _) => (Some(*w), Some(*d)),
             _ => (width, depth),
@@ -36577,17 +37373,16 @@ impl Steel {
     }
 
     /// Whether the section makes the type round (a pipe) or not; none when it says nothing.
-    fn round(&self) -> Option<bool> {
+    pub(crate) fn round(&self) -> Option<bool> {
         match self {
             Steel::Unsaid(_) => None,
             Steel::Plain(round) => Some(*round),
-            Steel::Catalogue(..) => Some(false),
-            Steel::Shape(p) => Some(p.shape == crate::profiles::Shape::Chs),
+            Steel::Catalogue(_, _, p) | Steel::Shape(p) => Some(p.shape == crate::profiles::Shape::Chs),
         }
     }
 
     /// The type's section once its size is `now` (it was `was`): a catalogue's name stays only while its size does.
-    fn profile(self, was: Option<(f64, f64)>, now: (f64, f64)) -> Option<crate::model::Profile> {
+    pub(crate) fn profile(self, was: Option<(f64, f64)>, now: (f64, f64)) -> Option<crate::model::Profile> {
         match self {
             Steel::Unsaid(Some(mut p)) => {
                 if was != Some(now) {
@@ -36602,22 +37397,29 @@ impl Steel {
 }
 
 /// The library's steel, `Metal` in the project's language, if it has it: what a section of the catalogue is made of.
-fn steel_material(language: &Language, materials: &BTreeMap<String, crate::model::Material>) -> Option<String> {
+pub(crate) fn steel_material(language: &Language, materials: &BTreeMap<String, crate::model::Material>) -> Option<String> {
     Some(language.word("Metal").to_string()).filter(|x| materials.contains_key(x))
 }
 
 /// A structural column's or a beam's steel section from `type`'s params, over the one it has (`old`): `profile` names one of
 /// the catalogue's, `shape` makes one with its plates (`web`, `flange`, `thickness`, `radius`) and whether it is `turned`,
-/// `shape: rectangle` takes it away; plates and `turned` alone change the one it has.
-fn steel(c: &str, p: &Value, cat: &str, old: Option<&crate::model::Profile>) -> Result<Steel, String> {
-    use crate::profiles::{Shape, catalogue};
+/// `shape: rectangle` takes it away; plates and `turned` alone change the one it has. `named` is what the project finds by the
+/// name `profile` gives ([`Model::steel_section`]).
+pub(crate) fn steel(
+    c: &str,
+    named: Option<(f64, f64, crate::model::Profile)>,
+    p: &Value,
+    cat: &str,
+    old: Option<&crate::model::Profile>,
+) -> Result<Steel, String> {
+    use crate::profiles::Shape;
     let plates = ["web", "flange", "thickness", "radius"];
     let said = |k: &str| !absent(p.get(k));
-    if !matches!(cat, "structuralcolumn" | "beam") {
+    if !matches!(cat, "column" | "structuralcolumn" | "beam") {
         if said("profile") || said("shape") || said("turned") {
             return Err(bad(
                 c,
-                format!("a steel section (`profile`, `shape`, `turned`) is for a structural column's or a beam's type, not a {cat}'s"),
+                format!("a steel section (`profile`, `shape`, `turned`) is for a column's or a beam's type, not a {cat}'s"),
             ));
         }
         return Ok(Steel::Unsaid(None));
@@ -36628,15 +37430,20 @@ fn steel(c: &str, p: &Value, cat: &str, old: Option<&crate::model::Profile>) -> 
             x => Ok(x),
         }
     };
+    // A section whole, as a type's own `profile` reads: its size is the type's `width` and `depth`.
+    if let Some(whole) = p.get("profile").filter(|v| v.is_object()) {
+        if said("shape") || said("turned") || plates.iter().any(|k| said(k)) {
+            return Err(bad(c, "`profile` holds the whole section: give its plates in it"));
+        }
+        let whole = serde_json::from_value(whole.clone()).map_err(|e| bad(c, format!("`profile`: {e}")))?;
+        return Ok(Steel::Shape(whole));
+    }
     if let Some(name) = string(c, p, "profile")? {
         if said("shape") || said("turned") || plates.iter().any(|k| said(k)) {
             return Err(bad(c, "`profile` names a section of the catalogue: give it alone, or `shape` and its plates"));
         }
-        let (w, d, profile) = catalogue(&name).ok_or_else(|| {
-            bad(
-                c,
-                format!("`{name}` isn't in the catalogue (IPE 80 to 600, HEA and HEB 100 to 600); give `shape` and its plates to make it"),
-            )
+        let (w, d, profile) = named.ok_or_else(|| {
+            bad(c, format!("`{name}` isn't in the library of steel sections (see `steel_library`); give `shape` and its plates to make it"))
         })?;
         return Ok(Steel::Catalogue(w, d, profile));
     }
@@ -36651,9 +37458,16 @@ fn steel(c: &str, p: &Value, cat: &str, old: Option<&crate::model::Profile>) -> 
         Some(w) => Some(Shape::parse(&w).ok_or_else(|| bad(c, format!("`shape` is I, U, L, T, RHS, CHS or rectangle, not `{w}`")))?),
     };
     let base = match (shape, old) {
-        (Some(shape), _) => {
-            crate::model::Profile { shape, name: String::new(), web: 0.0, flange: 0.0, thickness: 0.0, radius: 0.0, turned: false }
-        }
+        (Some(shape), _) => crate::model::Profile {
+            shape,
+            name: String::new(),
+            web: 0.0,
+            flange: 0.0,
+            thickness: 0.0,
+            radius: 0.0,
+            slope: 0.0,
+            turned: false,
+        },
         (None, Some(o)) => o.clone(),
         (None, None) => {
             if let Some(k) = plates.iter().chain(&["turned"]).find(|k| said(k)) {
@@ -36786,6 +37600,7 @@ const PLACED_BY: &[&str] = &[
     "section_box",
     "pattern_origin",
     "pattern_angle",
+    "pattern_scale",
     "pattern_lock",
     "surface_patterns",
     "join",
@@ -36804,6 +37619,7 @@ const PLACED_BY: &[&str] = &[
     "slant",
     "level",
     "top_level",
+    "segment_tops",
     "view_range",
     "graphics",
     "scale",
@@ -37352,8 +38168,41 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
         {
             return Err(bad(c, format!("toposurface {id}: its `{k}` stay as they came. {}", crate::site::toposurface::KEPT)));
         }
-        let mut v = serde_json::to_value(e).map_err(|e| bad(c, e))?;
+        if let Element::RevisionCloud(cloud) = e {
+            only(c, p, &["id", "ids", "mark", "comments"])?;
+            if m.revision(cloud.revision).is_some_and(|(_, r)| r.issued) {
+                return Err(bad(c, format!("cloud {id} belongs to an issued revision")));
+            }
+        }
+        // A truss taken off its roof stands as it stood under it, unless it is told how.
+        let off_roof = match e {
+            Element::Truss(t) if t.attach_top.is_some() && fields.get("attach_top").is_some_and(Value::is_null) => {
+                Some(Element::Truss(crate::truss::detached(m, t)))
+            }
+            _ => None,
+        };
+        if matches!(e, Element::Truss(_)) && fields.get("run").is_some_and(Value::is_string) {
+            return Err(bad(c, "a truss's `run` is changed to a length, or null for one truss: \"walls\" is for `truss`, as it is placed"));
+        }
+        let mut v = serde_json::to_value(off_roof.as_ref().unwrap_or(e)).map_err(|e| bad(c, e))?;
         let obj = v.as_object_mut().ok_or_else(|| bad(c, format!("element {id} can't be edited")))?;
+        // Either spelling replaces the note's entire set of leaders. A list can be cleared with [].
+        if let Element::Text(n) = e {
+            if fields.contains_key("leaders") {
+                obj.remove("leader");
+            } else if fields.contains_key("leader") {
+                obj.remove("leaders");
+            } else if !n.leaders.is_empty() && fields.get("leader_kind").and_then(Value::as_str) == Some(LeaderKind::Straight.name()) {
+                // Made straight, they lose the elbows they had.
+                let mut n = n.clone();
+                n.set_leader_kind(LeaderKind::Straight);
+                obj.insert("leaders".into(), serde_json::to_value(n.leaders).map_err(|e| bad(c, e))?);
+            }
+        }
+        // One truss has no spacing.
+        if matches!(e, Element::Truss(_)) && fields.get("run").is_some_and(Value::is_null) {
+            obj.remove("spacing");
+        }
         // A property line given another number of corners has other edges: what was said of each goes, unless it is said anew.
         if let Element::PropertyLine(pl) = e
             && fields.get("points").and_then(Value::as_array).is_some_and(|a| a.len() != pl.points.len())
@@ -37484,6 +38333,17 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
                 "category" if obj.get("category") == Some(val) => continue,
                 "category" => return Err(bad(c, "`category` can't change; delete the element and create another")),
                 "level" | "top_level" if val.is_string() => json!(level_param(c, m, p, k)?),
+                "segment_tops" if matches!(e, Element::Column(_) | Element::StructuralColumn(_)) => json!(segment_tops(c, m, p)?),
+                // Part of how it leans, bows or is cut given: the rest as it is.
+                "slant" if e.column().is_some() => {
+                    obj.insert(k.clone(), json!(crate::member_shape::slant_param(c, m, Some(val), e)?));
+                    continue;
+                }
+                "curve" if matches!(e, Element::Beam(_)) => {
+                    let old = e.run().map(|r| r.curve).unwrap_or_default();
+                    obj.insert(k.clone(), json!(crate::member_shape::curve_param(c, Some(val), old)?));
+                    continue;
+                }
                 // The section a reference section opens; null, a view of its own again.
                 "target" if matches!(e, Element::Section(_)) && !val.is_null() => json!(m.guid(section_by(c, m, val)?)),
                 // A sheet's title block is its sheet type's, and its paper the title block's.
@@ -37616,11 +38476,8 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
             && !new.type_name.is_empty()
             && let Some(t) = m.types.framing_system.get(&new.type_name)
         {
-            if t.framing_type.as_deref().unwrap_or("").trim().is_empty() {
-                return Err(bad(
-                    c,
-                    format!("the Framing System type `{}` has no Framing Rule; edit it and choose one first", new.type_name),
-                ));
+            if !t.complete() {
+                return Err(bad(c, incomplete(&new.type_name)));
             }
             new.rule = t.rule(m);
             let system = m.guid(id);
@@ -37639,6 +38496,13 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
                 mb.density = section.density;
                 section_updates.push((*mid, Element::FramingMember(mb)));
             }
+            regenerate.push(id);
+        }
+        // Its members lie at the level it was put on.
+        if let (Element::FramingSystem(old), Element::FramingSystem(new)) = (e, &e2)
+            && (old.level, old.offset) != (new.level, new.offset)
+            && !regenerate.contains(&id)
+        {
             regenerate.push(id);
         }
         if let (Element::Roof(old), Element::Roof(next)) = (e, &mut e2)
@@ -38015,21 +38879,16 @@ pub(crate) fn modify(s: &mut Session, p: &Value) -> R {
         }
     }
     for id in regenerate {
-        // A system that already had generated members follows its new type; one that had none waits for `generate`.
+        // A system that already had generated members, or beams, follows its new type; one that had none waits for `generate`.
+        // One that lays beams now has them laid as every command's are (`framing::beams::keep`).
         let m = &*s.model;
-        let generated = m
-            .elements
-            .iter()
-            .any(|(_, e)| matches!(e, Element::FramingMember(mb) if mb.system == Some(m.guid(id)) && mb.key.starts_with("auto/")));
-        if !generated {
-            continue;
-        }
-        let guid = m.guid(id);
-        let specs = match m.elements.get(id) {
-            Some(Element::FramingSystem(sys)) => auto_members(m, sys, guid).0,
+        let had = match m.elements.get(id) {
+            Some(Element::FramingSystem(sys)) if crate::framing::beams::settings(m, sys).is_none() => {
+                !crate::framing::beams::beams(m, sys).is_empty()
+            }
             _ => continue,
         };
-        apply_auto_members(s.model_mut(), id, specs);
+        regenerate_auto(s, id, had)?;
     }
     match (p.get("ids"), ids.as_slice()) {
         (None, [one]) => Ok(with_level(element_json(&s.model, *one))),
@@ -38229,7 +39088,11 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             let (at, angle) = turned(f, n.at, n.angle);
             // A mirrored note still reads the right way round.
             (n.at, n.angle) = (at, if mo.mirror { n.angle } else { angle });
-            n.leader = n.leader.map(f);
+            // Moving a note on its own leaves its leaders' targets and explicit elbows in place. A copy, a turn, a mirror
+            // or a move with other elements takes the whole annotation.
+            if c != "move" || with.len() != 1 || !with.contains(&id) || mo.slide.is_none() {
+                n.map_leaders(f);
+            }
         }
         Element::Annotation(a) => {
             let (at, angle) = turned(f, a.at, a.angle);
@@ -38303,12 +39166,18 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             // Its right still faces along its angle, the image of what it faced; its front and back trade places in the mirror.
             if mo.mirror {
                 crate::paint::swap_faces(&mut col.params, &[("front", "back")]);
+                col.slant = col.slant.mirrored();
             }
         }
         // A run keeps its heights at its ends; its section is the same either way round.
         // A curb's sides differ, so its mirror image runs the other way.
         crate::model::run_arm!(r) if curb => crate::site::curb::moved(r, f, mo.mirror),
-        crate::model::run_arm!(r) => (r.start, r.end) = (f(r.start), f(r.end)),
+        crate::model::run_arm!(r) => {
+            (r.start, r.end) = (f(r.start), f(r.end));
+            if mo.mirror {
+                r.curve = r.curve.mirrored();
+            }
+        }
         // A shared nested instance goes with its host, worked out again from it; never on its own.
         Element::Nested(n) => {
             if !within(n.host) {
@@ -38432,11 +39301,23 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         Element::PropertyLine(pl) => pl.points.iter_mut().for_each(|q| *q = f(*q)),
         Element::PlantingArea(a) => a.boundary.iter_mut().for_each(|q| *q = f(*q)),
         Element::Hedge(h) => h.line.iter_mut().for_each(|q| *q = f(*q)),
+        Element::Creeper(x) => x.moved(f),
         // Its corners go in plan, at the heights they have; its triangles are read either way round.
         Element::Toposurface(t) => t.points.iter_mut().for_each(|p| {
             let q = f(P2(p[0], p[1]));
             (p[0], p[1]) = (q.0, q.1);
         }),
+        Element::RevisionCloud(cloud) => {
+            if let Some([lo, hi]) = cloud.region.as_mut() {
+                let (Some(_), false) = (mo.slide, mo.mirror) else {
+                    return Err(bad(c, "a revision region stays aligned to the model axes"));
+                };
+                let (a, b) = (f(P2(lo[0], lo[1])), f(P2(hi[0], hi[1])));
+                (lo[0], lo[1], hi[0], hi[1]) = (a.0, a.1, b.0, b.1);
+            } else if !cloud.hosts.iter().all(|g| m.elements.id(*g).is_some_and(|id| with.contains(&id))) {
+                return Err(bad(c, "move the cloud's hosts or detach the cloud first"));
+            }
+        }
         // Its outline goes; what is on it keeps its own place and follows its new boundary (`scope_box::keep`).
         Element::ScopeBox(b) => {
             b.outline.iter_mut().for_each(|q| *q = micron(f(*q)));
@@ -38552,6 +39433,13 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         Element::Door(_) | Element::Window(_) => {}
         // It slides along its gutter (`downspout::keep`).
         Element::Downspout(d) => d.at = f(d.at),
+        // Its run goes to the left of its line: a mirror image's to the right of it.
+        Element::Truss(t) => {
+            (t.start, t.end) = (f(t.start), f(t.end));
+            if mo.mirror {
+                t.run = t.run.map(|x| -x);
+            }
+        }
         Element::Dimension(d) => d.at = f(d.at),
         // In plan, its points and edges; their heights stay.
         Element::Dimension3D(d) => {
@@ -38583,6 +39471,11 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         Element::Circuit(_) => {}
         // Nor a dormer cut: it follows its roofs and its walls.
         Element::DormerCut(_) => {}
+        // A part has no place of its own: it is where its host is.
+        Element::Part(p) if within(p.host) => {}
+        Element::Part(p) => {
+            return Err(bad(c, format!("part {id} is where element {} is, which it is a part of: take that", m.shown(p.host))));
+        }
         Element::Section(v) | Element::Elevation(v) => {
             (v.start, v.end, v.mark) = (f(v.start), f(v.end), v.mark.map(|q| micron(f(q))));
             // A mirror image of it looks the mirrored way round: to the left of its line again.
@@ -38635,13 +39528,27 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
                 *at = [q.0, q.1];
             }
             if let Some([lo, hi]) = &mut sys.envelope {
-                let a = f(P2(lo[0], lo[1]));
-                let b = f(P2(hi[0], hi[1]));
-                *lo = [a.0.min(b.0), a.1.min(b.1), lo[2]];
-                *hi = [a.0.max(b.0), a.1.max(b.1), hi[2]];
+                let mut ring = [P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])].map(f);
+                let square = |a: P2, b: P2| (a.0 - b.0).abs() < 1e-3 || (a.1 - b.1).abs() < 1e-3;
+                if ring.iter().zip(ring.iter().cycle().skip(1)).all(|(a, b)| square(*a, *b)) {
+                    let (a, b) = (ring[0], ring[2]);
+                    *lo = [a.0.min(b.0), a.1.min(b.1), lo[2]];
+                    *hi = [a.0.max(b.0), a.1.max(b.1), hi[2]];
+                } else {
+                    // Turned askew, its box is an outline like any other.
+                    if mo.mirror {
+                        ring.reverse();
+                    }
+                    (sys.outline, sys.holes, sys.envelope) = (Some(ring.map(micron).to_vec()), Vec::new(), None);
+                }
             }
+            // Its members go on running the way it takes them.
+            const FAR: f64 = 1e6;
+            let o = f(P2(0.0, 0.0));
+            crate::framing::beams::turned(m, sys, |v| (f(v * FAR) - o) * (1.0 / FAR));
         }
     }
+    crate::view3d::face_align::moved(m, &mut e, f);
     Ok(e)
 }
 
@@ -38853,6 +39760,11 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
                 {
                     ids.push(*member);
                 }
+            }
+            for system in &systems {
+                let Some(Element::FramingSystem(sys)) = m.elements.get(*system) else { continue };
+                let beams = crate::framing::beams::beams(m, sys);
+                ids.extend(beams.into_iter().filter(|beam| !ids.contains(beam)).collect::<Vec<Id>>());
             }
         }
         // A toposolid carries its sub-divisions, which lie on it.
@@ -39319,7 +40231,7 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
                         return None;
                     }
                     let mirrored = match m.elements.get(r.id) {
-                        Some(Element::Column(_) | Element::StructuralColumn(_)) => r.mirrored_column(),
+                        Some(e) if reflected(e) => r.mirrored_column(),
                         Some(Element::Door(_) | Element::Window(_)) => r.mirrored(true),
                         _ => r.mirrored(false),
                     };
@@ -39372,8 +40284,8 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
     }
     // A shared nested instance (T6b) is worked out again for a copy of its host, its tags staying with the original: alone, it
     // isn't copied.
-    // A valve box brings the valves standing in it.
-    let ids = crate::irrigation::boxes::with_valves(m, &with_hosts_carried(m, ids));
+    // A valve box brings the valves standing in it, and a framing system its members.
+    let ids = crate::framing::beams::with_members(m, &crate::irrigation::boxes::with_valves(m, &with_hosts_carried(m, ids)));
     nested_apart(c, m, &ids, "copy")?;
     let tags_nested =
         |id: &Id| matches!(m.elements.get(id), Some(Element::Tag(t)) if matches!(m.elements.get(t.host), Some(Element::Nested(_))));
@@ -39409,10 +40321,19 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
         // A copy comes in on top of its view's draw order, as a new detail element does.
         let mut made = transformed(c, m, id, mo, &copying)?;
         crate::draw_order::placed(&mut made);
+        // A framing system copied without what it is hosted on stands by itself, across the contour it had there.
+        if let Element::FramingSystem(sys) = &mut made
+            && let Some(host) = sys.host.filter(|h| !copying_guids.contains(h))
+        {
+            crate::framing::beams::freed(m, id, sys, mo).map_err(|e| {
+                bad(c, format!("framing system {id} {e}: copy {} with it", m.elements.id(host).map_or(String::new(), |h| h.to_string())))
+            })?;
+        }
         match made {
-            // A copied wall brings its doors and windows, a stair or a ramp its railings; see below.
+            // A copied wall brings its doors and windows, a stair or a ramp its railings, an element its parts; see below.
             Element::Door(o) | Element::Window(o) if copying_guids.contains(&o.host) => {}
             Element::Railing(Railing { host: Some(h), .. }) if copying_guids.contains(&h) => {}
+            Element::Part(_) => {}
             Element::Component(cp)
                 if cp.host.is_some_and(|h| matches!(h.host, HostRef::Face { .. }) && copying_guids.contains(&h.host.guid())) => {}
             ref e if panel(e) => {}
@@ -39472,6 +40393,13 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
         match &mut e {
             Element::Grid(g) => g.name = next_grid_name(m),
             Element::ScopeBox(b) => b.name = crate::scope_box::free_name(m, &b.name),
+            Element::FramingSystem(sys) => {
+                let taken = m.elements.values().filter_map(|e| match e {
+                    Element::FramingSystem(other) => Some(other.name.clone()),
+                    _ => None,
+                });
+                sys.name = crate::names::next_name(&sys.name, &taken.collect());
+            }
             // A reference section's copy opens the same section, whose name it goes by.
             Element::Section(v) if v.target.is_none() => v.name = m.free_view_name(m.language.word("Section"), true),
             Element::Elevation(v) => v.name = m.free_view_name(m.language.word("Elevation"), true),
@@ -39570,6 +40498,8 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
         // A valve copied with its box is in the copy; copied alone, in none till it stands in one.
         if let Some(Element::Component(cp)) = m.elements.get_mut(id) {
             cp.in_box = cp.in_box.and_then(|b| hosts.get(&b.of).map(|of| crate::irrigation::boxes::InBox { of: *of, ..b }));
+            // A hanger copied with what it holds holds the copy; copied alone, the same, at its new point.
+            crate::hangers::onto(cp, &hosts);
         }
         let ties = match m.elements.get_mut(id) {
             // A dormer's roof copied with the roof it runs into runs into that one's copy.
@@ -39578,8 +40508,25 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
                 x.point_at(|g| hosts.get(&g).copied().unwrap_or(g));
                 Vec::new()
             }
+            // A framing system copied has the copies of its members, on the copy of its host; a member copied alone, no system.
+            Some(Element::FramingSystem(sys)) => {
+                sys.members = sys.members.iter().filter_map(|g| hosts.get(g).copied()).collect();
+                vec![&mut sys.host]
+            }
+            Some(Element::FramingMember(mb)) => {
+                mb.system = mb.system.and_then(|g| hosts.get(&g).copied());
+                vec![&mut mb.host]
+            }
             Some(Element::Wall(w)) => vec![&mut w.attach_top, &mut w.attach_base],
             Some(Element::Column(col) | Element::StructuralColumn(col)) => vec![&mut col.attach_top, &mut col.attach_base],
+            Some(Element::Truss(t)) => vec![&mut t.attach_top],
+            // A linked revision cloud follows the copies of its hosts.
+            Some(Element::RevisionCloud(cloud)) => {
+                for host in &mut cloud.hosts {
+                    *host = hosts.get(host).copied().unwrap_or(*host);
+                }
+                Vec::new()
+            }
             _ => Vec::new(),
         };
         for at in ties {
@@ -39595,6 +40542,15 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
             d.wall = d.wall.map(|w| hosts.get(&w).copied().unwrap_or(w));
         }
     }
+    // Each copy's parts, layers of the type both are of.
+    let mut parts: Vec<Id> = hosts.keys().flat_map(|g| m.parts_of(*g)).collect();
+    parts.sort_unstable();
+    made.extend(parts.into_iter().filter_map(|id| {
+        let Some(Element::Part(p)) = m.elements.get(id) else { return None };
+        let host = *hosts.get(&p.host)?;
+        let copy = crate::parts::BuildingPart { host, ..p.clone() };
+        Some(m.insert(Element::Part(copy)))
+    }));
     // A tag copied without what it names goes to the one of its kind it comes to, as pasted; to none, it is another of the same.
     let alone = notes.iter().filter(|(_, e)| matches!(e, Element::Tag(t) if !hosts.contains_key(&t.host))).map(|(id, _)| *id);
     let mut landed = crate::tag_hosts::landed(m, alone, mo.map);
@@ -39613,7 +40569,7 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
                 d.map_refs(|r| {
                     if let Some(&to) = hosts.get(&r.id) {
                         let opening = matches!(m.elements.get(r.id), Some(Element::Door(_) | Element::Window(_)));
-                        let column = matches!(m.elements.get(r.id), Some(Element::Column(_) | Element::StructuralColumn(_)));
+                        let column = m.elements.get(r.id).is_some_and(reflected);
                         r.id = to;
                         if mo.mirror {
                             *r = if column { r.mirrored_column() } else { r.mirrored(opening) };
@@ -41249,6 +42205,283 @@ fn downspout(s: &mut Session, p: &Value) -> R {
     Ok(reply)
 }
 
+/// Truss: a wood truss from bearing to bearing, under the roof over it.
+fn truss(s: &mut Session, p: &Value) -> R {
+    use crate::truss::{self, Truss, place};
+    let c = "truss";
+    only(
+        c,
+        p,
+        &[
+            "start",
+            "end",
+            "type",
+            "level",
+            "offset",
+            "attach_top",
+            "height",
+            "overhang_start",
+            "overhang_end",
+            "plies",
+            "run",
+            "spacing",
+            "mark",
+            "on_walls",
+        ],
+    )?;
+    // A project from before trusses has no type of them: it gets the one a new project has.
+    if s.model.types.truss.is_empty() {
+        let mut t = truss::default_type(&s.model);
+        t.family = truss::starters::give(s.model_mut(), "fink");
+        s.model_mut().types.truss.insert(truss::DEFAULT_TYPE.into(), t);
+    }
+    let m = &s.model;
+    let ends = |key: &str| -> Result<P2, String> {
+        let said = || bad(c, format!("`{key}` is a point [x, y] at a bearing, each within {MAX_COORD} mm of the origin"));
+        p.get(key).and_then(point).ok_or_else(said)
+    };
+    let (start, end) = (ends("start")?, ends("end")?);
+    if start.dist(end) < truss::SHORTEST {
+        return Err(bad(c, format!("it is {:.0} mm from `start` to `end`; a truss is {} mm or longer", start.dist(end), truss::SHORTEST)));
+    }
+    let asked = id_opt(c, p, "attach_top")?;
+    let level = match (absent(p.get("level")), asked.or_else(|| place::over(m, start, end)).and_then(|g| m.elements.get(g))) {
+        (true, Some(Element::Roof(r))) => r.level,
+        _ => level_param(c, m, p, "level")?,
+    };
+    let found = place::between(m, level, start, end);
+    let mut t = Truss::plain(level, start, end);
+    // Along its walls, so on them.
+    let along = p.get("run").and_then(Value::as_str) == Some("walls");
+    if flag(c, p, "on_walls")? || along {
+        (t.start, t.end) = (found.start, found.end);
+        [t.overhang_start, t.overhang_end] = found.overhangs;
+    }
+    t.type_name = type_param(c, p, m, "truss")?;
+    t.attach_top = if p.get("attach_top").is_some() { asked } else { found.roof };
+    t.offset = num(c, p, "offset")?.unwrap_or(found.offset);
+    t.height = num(c, p, "height")?.unwrap_or(t.span() / 4.0);
+    for (key, tail) in [("overhang_start", &mut t.overhang_start), ("overhang_end", &mut t.overhang_end)] {
+        if p.get(key).is_some() {
+            *tail = num(c, p, key)?;
+        }
+    }
+    if let Some(n) = num(c, p, "plies")? {
+        if n.fract() != 0.0 || !(1.0..=f64::from(truss::MAX_PLIES)).contains(&n) {
+            return Err(bad(c, format!("`plies` is 1 to {}, not {n}", truss::MAX_PLIES)));
+        }
+        t.plies = n as u32;
+    }
+    if !absent(p.get("run")) || !absent(p.get("spacing")) {
+        if absent(p.get("run")) {
+            return Err(bad(
+                c,
+                "`spacing` is how far apart the trusses of a `run` stand: give the run too, mm, or \"walls\" for all along its walls",
+            ));
+        }
+        t.spacing = Some(num(c, p, "spacing")?.unwrap_or_else(|| truss::usual_spacing(m.units)));
+        if along {
+            let wide = m.types.truss.get(&t.type_name).map_or(0.0, truss::ply_width) * f64::from(t.plies);
+            let here = place::Place { start: t.start, end: t.end, ..found.clone() };
+            let (first, run) = place::along(m, &here, wide).ok_or_else(|| {
+                bad(c, "no wall under its ends, square to it, and no roof over it, to lay trusses along: give `run` in mm")
+            })?;
+            (t.start, t.end, t.run) = (first.start, first.end, Some(run));
+        } else {
+            t.run = num(c, p, "run").map_err(|_| bad(c, "`run` is how far its last truss is from its first, mm, or \"walls\""))?;
+        }
+    }
+    t.mark = string(c, p, "mark")?.unwrap_or_default();
+    truss::check(m, &t, "it").map_err(|e| bad(c, e.trim_start_matches("it: ")))?;
+    let m = s.model_mut();
+    let id = m.insert(Element::Truss(t.clone()));
+    let worked = truss::worked(m, id);
+    let laid = worked.as_deref().and_then(|w| w.as_ref().ok());
+    let height = laid.and_then(truss::Laid::usual).map(|x| hundredth(x.outline.height()));
+    let mut out = json!({
+        "id": id, "start": [t.start.0, t.start.1], "end": [t.end.0, t.end.1], "level": m.elements.id(t.level), "offset": t.offset,
+        "attach_top": t.attach_top.and_then(|g| m.elements.id(g)), "span": hundredth(t.span()), "height": height,
+        "notes": truss::notes(m, id),
+    });
+    if t.run.is_some()
+        && let Some(o) = out.as_object_mut()
+    {
+        o.insert("run".into(), json!(t.run));
+        o.insert("spacing".into(), json!(t.spacing));
+        o.insert("trusses".into(), json!(laid.map_or(0, |l| l.places.len())));
+    }
+    Ok(out)
+}
+
+/// What is told of one truss's shape: its height, its heels, its tails and its slopes.
+fn truss_shape(out: &mut Map<String, Value>, shape: &crate::truss::Shape) {
+    let o = &shape.outline;
+    let ([h0, h1], [o0, o1]) = (o.heels(), o.overhangs());
+    for (key, x) in [("overall_height", o.height()), ("heel_start", h0), ("heel_end", h1), ("tail_start", o0), ("tail_end", o1)] {
+        out.insert(key.into(), json!(hundredth(x)));
+    }
+    out.insert("slopes".into(), json!(o.slopes().into_iter().map(hundredth).collect::<Vec<_>>()));
+}
+
+/// What is told of those of truss `t`'s run that are alike: their shape, and what all of them take.
+pub(crate) fn truss_kind(
+    out: &mut Map<String, Value>,
+    m: &Model,
+    ty: &crate::truss::TrussType,
+    t: &crate::truss::Truss,
+    x: &crate::truss::Alike,
+) {
+    truss_shape(out, x.shape);
+    truss_wood(out, m, ty, t, std::slice::from_ref(x));
+}
+
+/// The wood of those of truss `t`'s run of `shapes`, all together: how much, how heavy, and what it is cut into.
+fn truss_wood(
+    out: &mut Map<String, Value>,
+    m: &Model,
+    ty: &crate::truss::TrussType,
+    t: &crate::truss::Truss,
+    shapes: &[crate::truss::Alike],
+) {
+    put_measure(out, "volume_m3", crate::truss::volume(ty, t, shapes), M3);
+    if let Some(kg) = crate::truss::mass(m, ty, t, shapes) {
+        out.insert("weight_kg".into(), json!(hundredth(kg)));
+    }
+    out.insert("cut_list".into(), json!(crate::truss::cut_list(ty, t, shapes)));
+}
+
+/// Truss Split: a run parted, one of it by itself with a run either side, or wherever its trusses' shape changes.
+fn truss_split(s: &mut Session, p: &Value) -> R {
+    use crate::truss::{self, Truss};
+    let c = "truss_split";
+    only(c, p, &["id", "at"])?;
+    let id = element_id(c, &s.model, p.get("id").unwrap_or(&Value::Null))?;
+    let Some(Element::Truss(t)) = s.model.elements.get(id).cloned() else { return Err(bad(c, format!("{id} isn't a truss"))) };
+    let m = &s.model;
+    if t.run.is_none() {
+        return Err(bad(c, format!("truss {id} is one by itself: only a run of them (`run`) is parted")));
+    }
+    let worked = truss::worked(m, id);
+    let laid = match worked.as_deref() {
+        Some(Ok(laid)) => laid,
+        Some(Err(why)) => return Err(bad(c, why)),
+        None => return Err(bad(c, format!("truss {id} has no type"))),
+    };
+    let wide = m.types.truss.get(&t.type_name).map_or(0.0, truss::ply_width) * f64::from(t.plies);
+    let stations = t.stations(wide);
+    // The first and the last of each part, counted from 0.
+    let parts: Vec<(usize, usize)> = match p.get("at") {
+        Some(Value::String(x)) if x == "changes" => {
+            // One left out has no shape, so it parts those either side of it and is in neither.
+            let of = |i: usize| laid.places.iter().find(|p| p.number as usize == i + 1).map(|p| std::sync::Arc::as_ptr(&p.shape));
+            let mut parts: Vec<(usize, usize)> = Vec::new();
+            for i in (0..stations.len()).filter(|i| of(*i).is_some()) {
+                match parts.last_mut() {
+                    Some((_, b)) if *b + 1 == i && of(*b) == of(i) => *b = i,
+                    _ => parts.push((i, i)),
+                }
+            }
+            if parts.len() < 2 && parts.first().is_none_or(|(a, b)| b - a + 1 == stations.len()) {
+                return Err(bad(
+                    c,
+                    format!("the {} trusses of {id} are all alike: give the number of the one to part (`at`)", stations.len()),
+                ));
+            }
+            parts
+        }
+        Some(v) => {
+            let n = v.as_f64().filter(|n| n.fract() == 0.0 && *n >= 1.0 && *n <= stations.len() as f64);
+            let i = n.ok_or_else(|| {
+                bad(c, format!("`at` is the number of one of its trusses, 1 to {}, or \"changes\", not {v}", stations.len()))
+            })? as usize
+                - 1;
+            [(0, i.checked_sub(1)), (i, Some(i)), (i + 1, Some(stations.len() - 1))]
+                .into_iter()
+                .filter_map(|(a, b)| b.filter(|b| *b >= a).map(|b| (a, b)))
+                .collect()
+        }
+        None => {
+            return Err(bad(
+                c,
+                "`at` is the number of the truss to part, from 1 at its line, or \"changes\" for wherever their shape does",
+            ));
+        }
+    };
+    // Two closer than a run may be, as the last two of one often are, are each by themselves.
+    let far = |a: usize, b: usize| stations.get(b).zip(stations.get(a)).map_or(0.0, |(b, a)| (b - a).abs());
+    let parts: Vec<(usize, usize)> = parts
+        .into_iter()
+        .flat_map(|(a, b)| if far(a, b) < truss::CLOSEST { (a..=b).map(|i| (i, i)).collect() } else { vec![(a, b)] })
+        .collect();
+    let made: Vec<Truss> = parts
+        .iter()
+        .filter_map(|&(a, b)| {
+            let (first, last) = (*stations.get(a)?, *stations.get(b)?);
+            let mut part = Truss { params: t.params.clone(), ..t.one(first) };
+            if b > a {
+                (part.run, part.spacing) = (Some(last - first), t.spacing);
+            }
+            Some(part)
+        })
+        .collect();
+    let guid = m.guid(id);
+    // Each callout of the run goes with the part it is drawn across the most of.
+    let callouts: Vec<(Id, P2, P2)> = m
+        .elements
+        .iter()
+        .filter_map(|(k, e)| match e {
+            Element::Tag(Tag { host, span: Some([a, b]), .. }) if *host == guid => Some((*k, *a, *b)),
+            _ => None,
+        })
+        .collect();
+    let crossed = |x: &Truss, a: P2, b: P2| {
+        x.stations(wide).into_iter().filter(|q| crate::geom::crossing(x.at(0.0, *q), x.at(x.span(), *q), a, b).is_some()).count()
+    };
+    let m = s.model_mut();
+    let mut ids = Vec::with_capacity(made.len());
+    for (i, part) in made.iter().enumerate() {
+        if i == 0 {
+            m.elements.insert(id, Element::Truss(part.clone()));
+            ids.push(id);
+        } else {
+            ids.push(m.insert(Element::Truss(part.clone())));
+        }
+    }
+    for (tag, a, b) in callouts {
+        let most = made.iter().zip(&ids).rev().max_by_key(|(x, _)| crossed(x, a, b)).map(|(_, id)| *id);
+        let Some(to) = most.map(|id| m.guid(id)) else { continue };
+        if let Some(Element::Tag(t)) = m.elements.get_mut(tag) {
+            t.host = to;
+        }
+    }
+    let numbers: Vec<Value> = parts.iter().map(|(a, b)| json!([a + 1, b + 1])).collect();
+    Ok(json!({"id": id, "ids": ids, "numbers": numbers}))
+}
+
+/// A truss type's section `key` from `type`'s params, over the one it has.
+fn truss_section(c: &str, p: &Value, key: &str, old: crate::truss::Section) -> Result<crate::truss::Section, String> {
+    let Some(given) = p.get(key).filter(|v| !v.is_null()) else { return Ok(old) };
+    let given = given.as_object().ok_or_else(|| {
+        bad(c, format!("`{key}` is a section {{width, depth, size?, material?, species?, grade?, density?}}, not {given}"))
+    })?;
+    // Another size as sawn isn't called by the old one's name.
+    let resized = ["width", "depth"].iter().any(|k| given.contains_key(*k));
+    let mut v = serde_json::to_value(&old).map_err(|e| bad(c, e))?;
+    if let Some(o) = v.as_object_mut() {
+        if resized {
+            o.remove("size");
+        }
+        for (k, x) in given {
+            if x.is_null() {
+                o.remove(k);
+            } else {
+                o.insert(k.clone(), x.clone());
+            }
+        }
+    }
+    serde_json::from_value(v).map_err(|e| bad(c, format!("`{key}`: {e}")))
+}
+
 /// Add Starter Gutters: the gutter types a new project has, for one without them.
 fn gutter_starters(s: &mut Session, p: &Value) -> R {
     use crate::gutter::starters;
@@ -41537,6 +42770,22 @@ pub(crate) fn lift(c: &str, s: &mut Session, ids: &[Id], dz: f64) -> Result<(), 
         if let Element::Door(o) | Element::Window(o) = e
             && raised.contains(&o.host)
         {
+            continue;
+        }
+        if let Element::Part(p) = e
+            && !raised.contains(&p.host)
+        {
+            return Err(bad(c, format!("part {id} is where element {} is, which it is a part of: take that", m.shown(p.host))));
+        }
+        if let Element::RevisionCloud(cloud) = e {
+            if let Some(mut region) = cloud.region {
+                for point in &mut region {
+                    point[2] = micron_z(point[2] + dz);
+                }
+                changed.push((id, Element::RevisionCloud(crate::revisions::ElementCloud { region: Some(region), ..cloud.clone() })));
+            } else if !cloud.hosts.iter().all(|host| raised.contains(host)) {
+                return Err(bad(c, "move the cloud's hosts or detach the cloud first"));
+            }
             continue;
         }
         if let Some(up) = crate::relevel::lifted(m, e, dz) {
@@ -42220,6 +43469,13 @@ fn split(s: &mut Session, p: &Value) -> R {
         if let Some(Element::Door(o) | Element::Window(o)) = m.elements.get_mut(oid) {
             o.host = host;
             o.offset -= along;
+        }
+    }
+    // Both walls have the parts the one had, with what was said of them.
+    for part in m.parts_of(id) {
+        if let Some(Element::Part(p)) = m.elements.get(part) {
+            let copy = crate::parts::BuildingPart { host, ..p.clone() };
+            m.insert(Element::Part(copy));
         }
     }
     Ok(json!({"ids": [id, new]}))
@@ -43168,7 +44424,17 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
     // Only referrers can be hosted by a deleted element. Keep the original cascade rules.
     while !frontier.is_empty() {
         let candidates: BTreeSet<Id> = frontier.iter().flat_map(|g| lookup.referrers(g)).collect();
-        let mut next = BTreeSet::new();
+        // A framing system takes the beams it laid: it holds them, and they don't point at it.
+        let mut next: BTreeSet<Guid> = frontier
+            .iter()
+            .filter_map(|g| match m.elements.get(*g) {
+                Some(Element::FramingSystem(sys)) => Some(crate::framing::beams::beams(m, sys)),
+                _ => None,
+            })
+            .flatten()
+            .map(|id| m.guid(id))
+            .filter(|g| !gone.contains(g))
+            .collect();
         for id in candidates {
             let guid = m.guid(id);
             if gone.contains(&guid) {
@@ -43185,7 +44451,10 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 Some(Element::Rebar(rb)) => rb.host.is_some_and(|h| gone.contains(&h)),
                 // A sub-division goes with its toposolid.
                 Some(Element::Toposolid(t)) => t.host.is_some_and(|h| gone.contains(&h)),
-                Some(Element::Component(cp)) => cp.host.is_some_and(|h| gone.contains(&h.host.guid())),
+                // A hanger goes with what it holds.
+                Some(Element::Component(cp)) => {
+                    cp.host.is_some_and(|h| gone.contains(&h.host.guid())) || cp.hangs.is_some_and(|h| gone.contains(&h.host))
+                }
                 // A shared nested instance's element goes with its host.
                 Some(Element::Nested(n)) => gone.contains(&n.host),
                 Some(Element::PlanView(v)) => gone.contains(&v.level) || v.parent.is_some_and(|p| gone.contains(&p)),
@@ -43220,6 +44489,7 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                     mb.host.is_some_and(|h| gone.contains(&h)) || mb.system.is_some_and(|s| gone.contains(&s))
                 }
                 Some(Element::FramingSystem(sys)) => sys.host.is_some_and(|h| gone.contains(&h)),
+                Some(Element::Part(p)) => gone.contains(&p.host),
                 _ => false,
             };
             if hosted {
@@ -43328,6 +44598,8 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
         .collect();
     // A plan whose view range is measured from a level that goes is measured from its own level, at the height it was.
     let rebased = crate::view_range::rebased(&s.model, &gone);
+    // A truss whose roof goes stands as it stood, on none.
+    let unroofed = crate::truss::unroofed(&s.model, &gone);
     let panel_cells: Vec<(Guid, crate::curtain::PanelCell)> = deleted
         .iter()
         .filter_map(|id| match m.elements.get(*id) {
@@ -43365,6 +44637,9 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
         if let Some(slot) = m.elements.get_mut(id).and_then(crate::view_range::of_mut) {
             *slot = r;
         }
+    }
+    for (id, t) in unroofed {
+        m.elements.insert(id, Element::Truss(t));
     }
     for (id, d) in kept {
         m.elements.insert(id, Element::Dimension(d));
@@ -43473,7 +44748,9 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                         Element::Downspout(d) => gone.contains(&d.roof),
                         Element::Rebar(rb) => rb.host.is_some_and(|h| gone.contains(&h)),
                         Element::Toposolid(t) => t.host.is_some_and(|h| gone.contains(&h)),
-                        Element::Component(cp) => cp.host.is_some_and(|h| gone.contains(&h.host.guid())),
+                        Element::Component(cp) => {
+                            cp.host.is_some_and(|h| gone.contains(&h.host.guid())) || cp.hangs.is_some_and(|h| gone.contains(&h.host))
+                        }
                         Element::Nested(n) => gone.contains(&n.host),
                         // A circuit hangs on its board.
                         Element::Circuit(x) => gone.contains(&x.panel),
@@ -43486,6 +44763,11 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                             mb.host.is_some_and(|h| gone.contains(&h)) || mb.system.is_some_and(|s| gone.contains(&s))
                         }
                         Element::FramingSystem(sys) => sys.host.is_some_and(|h| gone.contains(&h)),
+                        Element::Part(p) => gone.contains(&p.host),
+                        // A beam goes with the system that laid it.
+                        Element::Beam(_) => m.elements.with_guids().any(|(_, system, other)| {
+                            gone.contains(&system) && matches!(other, Element::FramingSystem(sys) if sys.members.contains(id))
+                        }),
                         // A plan view goes with its level and its parent; what is annotated in a view goes with it.
                         Element::PlanView(v) => gone.contains(&v.level) || v.parent.is_some_and(|p| gone.contains(&p)),
                         // A detail goes with its parent; a reference callout with the view it opens.
@@ -43586,6 +44868,8 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
         deleted.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::FramingMember(_)))).collect();
     // A plan whose view range is measured from a level that goes is measured from its own level, at the height it was.
     let rebased = crate::view_range::rebased(&s.model, &gone);
+    // A truss whose roof goes stands as it stood, on none.
+    let unroofed = crate::truss::unroofed(&s.model, &gone);
     let panel_cells: Vec<(Guid, crate::curtain::PanelCell)> = deleted
         .iter()
         .filter_map(|id| match m.elements.get(*id) {
@@ -43649,6 +44933,9 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
         if let Some(slot) = m.elements.get_mut(id).and_then(crate::view_range::of_mut) {
             *slot = r;
         }
+    }
+    for (id, t) in unroofed {
+        m.elements.insert(id, Element::Truss(t));
     }
     for (id, d) in kept {
         m.elements.insert(id, Element::Dimension(d));
@@ -44284,7 +45571,7 @@ fn custom_standard_import(s: &mut Session, p: &Value) -> R {
 }
 
 fn building_code(s: &mut Session, p: &Value) -> R {
-    crate::codes::command::building_code(s, p)
+    following_steel(s, |s| crate::codes::command::building_code(s, p))
 }
 
 fn building_code_export(s: &mut Session, p: &Value) -> R {
@@ -44292,7 +45579,21 @@ fn building_code_export(s: &mut Session, p: &Value) -> R {
 }
 
 fn building_code_import(s: &mut Session, p: &Value) -> R {
-    crate::codes::command::building_code_import(s, p)
+    following_steel(s, |s| crate::codes::command::building_code_import(s, p))
+}
+
+/// `run`, which may change the structural code: the types made of the project's own steel sections follow them.
+fn following_steel(s: &mut Session, run: impl FnOnce(&mut Session) -> R) -> R {
+    let before = s.model.own_steel();
+    let done = run(s)?;
+    if !before.is_empty() && s.model.own_steel() != before {
+        s.model_mut().follow_steel(&before);
+    }
+    Ok(done)
+}
+
+fn steel_library(s: &mut Session, p: &Value) -> R {
+    crate::steel_library::command(s, p)
 }
 
 fn code_rules(s: &mut Session, p: &Value) -> R {
@@ -45080,6 +46381,10 @@ fn line_pattern(s: &mut Session, p: &Value) -> R {
         if let Some((user, _)) = m.grid_types.iter().find(|(_, t)| t.line_pattern.as_deref() == Some(&*name)) {
             return Err(bad(c, format!("`{name}` is grid type `{user}`'s pattern; give it another first")));
         }
+        let mut columns = m.types.column.iter().chain(m.types.structural_column.iter());
+        if let Some((user, _)) = columns.find(|(_, t)| t.above_cut.as_deref() == Some(&*name)) {
+            return Err(bad(c, format!("`{name}` is column type `{user}`'s `above_cut`; give it another first")));
+        }
         if let Some((user, _)) = m.object_styles.iter().find(|(_, st)| st.pattern.as_deref() == Some(&*name)) {
             return Err(bad(c, format!("`{name}` is object style `{user}`'s pattern; give it another first")));
         }
@@ -45292,14 +46597,19 @@ fn detail_line(s: &mut Session, p: &Value) -> R {
     }
     let l = DetailLine { order: 0, view, ceiling, curve, style, insulation, centre_mark, cloud, revision, mark, comments };
     let tagged = l.cloud.is_some() && (absent(p.get("tag")) || flag(c, p, "tag")?);
+    let revision = l.revision.as_ref().and_then(crate::revisions::RevisionRef::guid);
     let m = s.model_mut();
     let id = m.insert(Element::DetailLine(l));
+    let mut reply = json!({"id": id});
     if let Some(type_name) = tagged.then(|| m.cloud_tag_type()).flatten() {
         let t = cloud_tag(m, id, type_name);
-        let tag = m.insert(Element::Tag(t));
-        return Ok(json!({"id": id, "tag": tag}));
+        reply["tag"] = json!(m.insert(Element::Tag(t)));
     }
-    Ok(json!({"id": id}))
+    // A first sketch can also start a revision. Later lines need its replayed GUID.
+    if let Some(g) = revision {
+        reply["revision_guid"] = json!(g);
+    }
+    Ok(reply)
 }
 
 /// A new tag of cloud `cloud`, of type `type_name`, in the cloud's view.
@@ -45766,6 +47076,61 @@ fn move_pattern(s: &mut Session, p: &Value) -> R {
         lock::put(s.model_mut(), id, at, (micron(origin + by), angle, now));
     }
     Ok(pattern_reply(&s.model, id, at))
+}
+
+fn align_material(s: &mut Session, p: &Value) -> R {
+    use crate::view3d::face_align::{self, Faces};
+    let c = "align_material";
+    only(c, p, &["id", "at", "normal", "origin", "angle", "scale", "reset"])?;
+    let m = &s.model;
+    let id = p.get("id").filter(|v| !v.is_null()).ok_or_else(|| bad(c, "`id`, whose face it is, is required"))?;
+    let id = element_id(c, m, id)?;
+    let point = |key: &str| -> Result<Option<[f64; 3]>, String> {
+        let Some(q) = shaped::<[f64; 3]>(c, p, key, "[x, y, z], mm")? else { return Ok(None) };
+        if q.iter().all(|v| v.is_finite() && v.abs() <= MAX_COORD) {
+            return Ok(Some(q));
+        }
+        Err(bad(c, format!("`{key}` is a point within {MAX_COORD} mm")))
+    };
+    let at = point("at")?.ok_or_else(|| bad(c, "`at` is required: a point of the face, [x, y, z] in mm"))?;
+    let way = point("normal")?;
+    if way.is_some_and(|n| n.iter().all(|v| v.abs() < 1e-9)) {
+        return Err(bad(c, "`normal` is the way the face looks, not nothing"));
+    }
+    let origin = point("origin")?;
+    let angle = num(c, p, "angle")?;
+    if angle.is_some_and(|a| a.abs() > 360.0) {
+        return Err(bad(c, "`angle` is degrees between -360 and 360"));
+    }
+    let scale = num(c, p, "scale")?;
+    if let Some(k) = scale {
+        crate::fills::Scale(k).check(c, "scale")?;
+    }
+    let reset = flag(c, p, "reset")?;
+    if reset && (origin.is_some() || angle.is_some() || scale.is_some()) {
+        return Err(bad(c, "`reset` puts the face back as it was made: give it no `origin`, `angle` or `scale`"));
+    }
+    if !reset && origin.is_none() && angle.is_none() && scale.is_none() {
+        return Err(bad(c, "give the face an `origin`, an `angle` or a `scale`, or `reset` it"));
+    }
+    let none = || bad(c, format!("{} has no face there whose material can be aligned", m.shown(id)));
+    let face = Faces::of(m, id).ok_or_else(none)?.at(m, at, way).ok_or_else(none)?;
+    if !reset && !face.shows {
+        return Err(bad(
+            c,
+            format!("the {} there shows no picture and no pattern: give its material a texture or a surface pattern", face.name),
+        ));
+    }
+    let start = origin.unwrap_or_else(|| face.point(face.start));
+    let now = face.aligned(face.start, angle.unwrap_or(face.angle), scale.unwrap_or(face.scale));
+    let name = face.name;
+    face_align::put(s.model_mut(), &now, start, reset).map_err(|e| bad(c, e))?;
+    let m = &s.model;
+    let after = Faces::of(m, id).and_then(|f| f.at(m, at, Some(face.normal)));
+    let after = after.ok_or_else(|| bad(c, format!("{} lost the face", m.shown(id))))?;
+    Ok(
+        json!({"ids": [id], "face": name, "origin": after.point(after.start), "angle": after.angle, "scale": after.scale, "aligned": after.told}),
+    )
 }
 
 fn make_line_pattern(s: &mut Session, p: &Value) -> R {

@@ -1,9 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>UncutGeometry</title>
-<g transform="translate(-2.00 -1.25) scale(1.5000)">
-<g fill="none" stroke="#353535" stroke-width="1.00" stroke-linecap="round" stroke-linejoin="round">
-<path d="M3.00 11.00L21.00 11.00L21.00 21.00L3.00 21.00Z" fill="none"/>
-<path d="M9.00 2.00L15.00 2.00L15.00 7.00L9.00 7.00Z" fill="none"/>
-</g>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M4.00 29.45 L60.00 29.45 L60.00 60.00 L4.00 60.00Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M23.09 4.00 L40.91 4.00 L40.91 21.82 L23.09 21.82Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
 </g>
 </svg>
