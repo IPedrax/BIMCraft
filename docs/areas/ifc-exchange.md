@@ -30,6 +30,71 @@ Every routed run's ends and every component's connector of a carrier are `IfcDis
 two that meet are joined by an `IfcRelConnectsPorts`; a fitting read back knows the runs it joins by them:
 [routing](routing.md#exchange-ports).
 
+## Family forms from their recipe
+
+IFC4 and IFC4.3 write a component's forms from their recipe where its pieces have exact solids (`family::exact`,
+`ifc/exact.rs`), and as closed face sets otherwise, as before. `ExactKernel` builds the triangles exactly as `MeshKernel`
+does (bit for bit) and carries beside each piece:
+
+- an Extrusion as an `IfcExtrudedAreaSolid` for each outline of its sketch, a Revolve as an `IfcRevolvedAreaSolid` (its axis an `IfcAxis1Placement` in
+  the profile's plane, its angle in radians, its placement the sketch plane turned to its `from`);
+- a profile of lines, arcs and circles as an `IfcArbitraryClosedProfileDef` (an `IfcArbitraryProfileDefWithVoids` with
+  holes): a loop of lines an `IfcPolyline`, one with arcs an `IfcCompositeCurve` of polylines and `IfcTrimmedCurve`s on an
+  `IfcCircle`, trimmed by parameter, a clockwise arc with `SenseAgreement` false, a whole circle two halves. The arcs are
+  found again from the loops the sketch solver returns: each chord is matched to the sketch line it was cut from, and the
+  chords of one arc are joined back into it;
+- a void through an extrusion along it (both ends at or past its caps, its loop inside the outline and clear of it and of
+  the other holes by more than `TOL`) as a hole of the profile; any other cut by an exact form (a void part way or at an
+  angle, a revolved void, Cut Geometry, Join) as an `IfcBooleanResult` `.DIFFERENCE.`, in the order the build cuts. A cut
+  that takes nothing away from the triangles is left out.
+
+A nested family's pieces carry their exact solids into their host: each instance's solids are placed by its origin and
+axes in the host, as its triangles are (`Family::solids_metered`, `nested::nested_solids`), through every level of
+nesting, its type's values and a family type parameter's choice included, whether the nested family is shared or not.
+One instance builds both ways in one pass of the same code, so the pieces, their order and the build errors are those of
+`pieces_at`. An instance whose axes aren't square (a reference line's face that leans off the plane the line is drawn on)
+keeps its triangles only. An array's items of a nested family each have their solids.
+
+The body's representation type is `SweptSolid` when nothing is cut, `CSG` when every solid is, else `SolidModel`, each
+difference then held by an `IfcCsgSolid`. A piece has no exact solid when it is a Blend, a Sweep, a Swept Blend, Model by
+Code, a mesh, an array's item of a form or an adaptive family's, is cut by one of those or by a nested family's void, or has a profile the solver's loops don't map back onto its
+lines. Where some pieces have one and each other is one closed shell, the body is a `SolidModel`: the exact solids (each
+difference in an `IfcCsgSolid`) beside an `IfcFacetedBrep` of one `IfcClosedShell` for each other piece, its triangles
+facing out (`Step::solid_bodies`), as IFC4 takes no tessellated item in a body of solids. Where one of them isn't one
+closed shell (open, in several parts, or with corners part way along another triangle's edge: each edge must be two
+triangles'), the whole body is face sets. So it is where those pieces have many triangles (`worth_breps`): a B-rep takes
+about five times a face set's bytes for the same triangle (some 140 for 28), so past 128 triangles in a body, four times the
+rest may be no more than the triangles its exact solids stand in for. A plain box with a dense mesh or a long sweep on it
+stays face sets, of the size it was. A mirrored copy is written on a reflected place, a revolve
+turning the other way round its axis, so the solid is the mirror image. A shared nested part, written as an element of
+its own that its host aggregates, takes its solids the same way.
+
+Doors and windows of a family follow the same rule, in a wall and in a curtain wall's cell, their nested parts (hardware,
+frames) included: exact pieces, flipped as the opening is (a flip of the hand or the facing alone is a mirror image),
+beside closed B-reps of the others where they are few, or every piece as face sets. A slanted door or window in a slanted wall stays face
+sets (it leans at each height, which no placement carries); a vertical one in a slanted wall is exact, moved across to
+where the wall has leant halfway up it. An industrial project door stays face sets. A family's voids that cut the wall
+are the opening's body as swept solids where each is one in an upright wall; face sets where the wall leans or any void
+isn't. Only the family's own voids cut the wall, not its nested families'. A curtain wall's mitred mullion (its
+plan swept up) and a panel or mullion a shaped wall's region cuts (its face and holes swept across the wall) are
+`IfcExtrudedAreaSolid`s. Face-hosted voids and Cut Geometry openings, shafts and slab openings are written as before.
+IFC2x3 is written as before. `ifc::exact::faceted` runs an export with face sets only, which the tests compare against.
+
+The import reads these solids back (an extrusion's arcs as arcs) and cuts a difference's second operand from its first
+(`import/shapes.rs`, `cut`) where both are closed solids within what `csg` cuts; else it keeps the first, as it does for a
+clipping. It knows a copy of a type (or its mirror image) by its triangles to the bit, as before, and failing that, among
+the types of the same name only, by two checks together (`import.rs`, `like_type`):
+
+- their moments: the same materials and, form by form, volume, surface area, centre, second moments and box within
+  0.01 mm. These can't tell every two shapes apart (a solid with four-fold symmetry from its mirror image, holes on a
+  square's corners from as many on its axes), so
+- every corner, edge middle and triangle centre of each form lies within 0.01 mm of the other's surface, both ways.
+
+A copy whose faces it cut into other triangles, or in another order (a mirrored copy's), is so one type. Where both the
+copy and its mirror image fit (a type that is its own mirror image), the way whose triangles are the type's to 0.01 mm is
+kept, else the copy as it is: a mirrored copy cut into the mirror image of the type's triangles comes back mirrored. A copy
+cut into triangles too far off the type's surface (a curved face cut otherwise) stays a type of its own, as before.
+
 ## Terrain
 
 A toposolid and a toposurface are written as `IfcGeographicElement` with `PredefinedType` `.TERRAIN.` and the object

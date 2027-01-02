@@ -14,6 +14,7 @@ use std::borrow::Cow;
 
 pub mod classes;
 mod coverings;
+pub(crate) mod exact;
 mod family_metadata;
 pub(crate) use family_metadata::FAMILY_PARAMETERS;
 mod v2x3;
@@ -507,6 +508,25 @@ fn curtain_wall(w: &mut Step, m: &Model, id: Id, wl: &crate::model::Wall, storey
                 let style = (!material.is_empty()).then(|| w.material_style(m, &material).1).flatten();
                 let body = if let Some(pr) = &shape.profile {
                     profiled_mullion(w, pr, shape.size, style)
+                } else if let (true, Some(q)) = (w.exact, shape.plan) {
+                    // Exactly, as its face set is: a mitred mullion's plan swept up its height.
+                    let profile = w.profile(&q.map(|c| P2(c[0], c[1])), &[]);
+                    w.bodies(&[(profile, -dz, shape.size[1])], &[], style)
+                } else if let (true, Some(face)) = (w.exact, &shape.face) {
+                    // A cut panel's or mullion's face, holes and all, swept across the wall from its back face to its
+                    // front: its z is the wall's -y, so its profile's y is up.
+                    let ring = |r: &[[f64; 2]]| r.iter().map(|c| P2(c[0], c[1])).collect::<Vec<P2>>();
+                    let holes: Vec<Vec<P2>> = shape.holes.iter().map(|h| ring(h)).collect();
+                    let profile = w.profile(&ring(face), &holes);
+                    let o = w.add(format!("IFCCARTESIANPOINT((0.,{},0.))", real(dc)));
+                    let (z, x) = (w.add("IFCDIRECTION((0.,-1.,0.))"), w.add("IFCDIRECTION((1.,0.,0.))"));
+                    let at = w.add(format!("IFCAXIS2PLACEMENT3D(#{o},#{z},#{x})"));
+                    let solid = w.add(format!("IFCEXTRUDEDAREASOLID(#{profile},#{at},#{},{})", w.z, real(shape.size[2])));
+                    if let Some(style) = style {
+                        w.add(format!("IFCSTYLEDITEM(#{solid},(#{style}),$)"));
+                    }
+                    let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','SweptSolid',(#{solid}))", w.body));
+                    w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))"))
                 } else if shape.is_cut() {
                     let set = w.faceset(&shape.tris());
                     if let Some(style) = style {
@@ -566,13 +586,29 @@ fn curtain_wall(w: &mut Step, m: &Model, id: Id, wl: &crate::model::Wall, storey
             let (Element::Door(o) | Element::Window(o)) = e else { return None };
             o.cell?;
             let t = m.opening_dims(e).ok()?;
-            let tris: Vec<[P3; 3]> = m.opening_pieces(e).into_iter().flat_map(|p| p.tris).collect();
-            if tris.is_empty() {
-                return None;
-            }
-            let set = w.faceset(&tris);
-            let body = w.tessellated(&[set]);
-            let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
+            // Exact where its family's pieces are ([`exact`]), standing where its cell puts it, upright; else its triangles
+            // where they stand.
+            let solids = if w.exact { m.opening_solids_local(e).zip(m.opening_placement(o)) } else { None };
+            let body = solids.and_then(|(solids, placed)| {
+                let pieces: Vec<&Piece> = solids.iter().map(|(p, _)| p).collect();
+                let exact: Vec<Option<&[crate::family::exact::Exact]>> = solids.iter().map(|(_, e)| e.as_deref()).collect();
+                w.solid_bodies(m, &pieces, &exact).map(|body| (body, placed))
+            });
+            let mut made_of = Vec::new();
+            let (body, at) = if let Some(((items, materials, kind), placed)) = body {
+                made_of = materials;
+                let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','{kind}',({}))", w.body, refs(&items)));
+                let body = w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))"));
+                let (o, x) = (placed.origin, placed.axes[0]);
+                (body, w.place(Some(storey), (o[0], o[1], o[2]), Some(P2(x[0], x[1]))))
+            } else {
+                let tris: Vec<[P3; 3]> = m.opening_pieces(e).into_iter().flat_map(|p| p.tris).collect();
+                if tris.is_empty() {
+                    return None;
+                }
+                let set = w.faceset(&tris);
+                (w.tessellated(&[set]), w.place(Some(storey), (0.0, 0.0, 0.0), None))
+            };
             let name = s(&o.type_name);
             let made = if matches!(e, Element::Door(_)) {
                 let ent = w.add(format!(
@@ -595,6 +631,15 @@ fn curtain_wall(w: &mut Step, m: &Model, id: Id, wl: &crate::model::Wall, storey
                 w.typed("IFCWINDOWTYPE", ".WINDOW.", &o.type_name, ent);
                 ent
             };
+            // What it is made of, as one in a wall's opening is ([`exact`]; its face sets, as before, don't say).
+            let relating = match made_of.as_slice() {
+                [] => None,
+                [one] => Some(*one),
+                many => Some(w.made_of(&name, many)),
+            };
+            if let Some(r) = relating {
+                w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,(#{made}),#{r})", w.guid(COMPONENT_MATERIALS, oid)));
+            }
             Some(made)
         })
         .collect();
@@ -726,6 +771,33 @@ pub(crate) fn utc(secs: u64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}", t / 3600, t % 3600 / 60, t % 60)
 }
 
+/// The corners of `tris`, each once (to a thousandth of a millimetre, the first met), and each triangle by them, counted
+/// from one: those of three corners, the others dropped.
+fn corners(tris: &[[P3; 3]]) -> (Vec<P3>, Vec<[usize; 3]>) {
+    let mut index: BTreeMap<[i64; 3], usize> = BTreeMap::new();
+    let mut pts: Vec<P3> = Vec::new();
+    let mut faces = Vec::new();
+    for t in tris {
+        let corners: Vec<usize> = t
+            .iter()
+            .map(|p| {
+                *index.entry(p.map(|x| (x * 1e3).round() as i64)).or_insert_with(|| {
+                    pts.push(*p);
+                    pts.len()
+                })
+            })
+            .collect();
+        if let [a, b, c] = corners[..]
+            && a != b
+            && b != c
+            && a != c
+        {
+            faces.push([a, b, c]);
+        }
+    }
+    (pts, faces)
+}
+
 fn refs(ids: &[u64]) -> String {
     ids.iter().map(|i| format!("#{i}")).collect::<Vec<_>>().join(",")
 }
@@ -764,6 +836,9 @@ struct Step {
     /// IFC2x3's map conversion and its CRS, said before there's a project to hold them: each set's name, GlobalId roles and
     /// properties.
     mapped: Vec<(&'static str, (u64, u64), Vec<u64>)>,
+    /// Whether components are written as exact solids where their forms have them ([`exact`]): IFC4 and IFC4.3, unless
+    /// [`exact::faceted`] says not.
+    exact: bool,
 }
 
 /// A plant of a planting area's mix as written once: its shape's representation map, and what it is made of.
@@ -1053,33 +1128,52 @@ impl Step {
     }
 
     /// Shared nested instance `n` (element `id`, T6b) of a component, at its parent-relative placement: an element of its own of its
-    /// family's class, named by its family and type, placed with its host, its body `pieces` (in the host's axes) styled in
-    /// their materials. Its whole aggregates it.
+    /// family's class, named by its family and type, placed with its host, its body `pieces` (in the host's axes, each with
+    /// its exact solids where it has them) styled in their materials: exact as a component's ([`Step::solid_bodies`]), else
+    /// triangles. Its whole aggregates it.
     fn nested_part(
         &mut self,
         m: &Model,
         id: Id,
         n: &crate::nested_elements::NestedElement,
-        pieces: &[&Piece],
+        pieces: &[&crate::family::exact::Solid],
         at: u64,
         family: Option<&crate::family::Family>,
     ) -> u64 {
         let mut items = Vec::new();
         let mut made_of: Vec<u64> = Vec::new();
-        for piece in pieces {
-            let set = self.faceset(&piece.tris);
-            if !piece.material.trim().is_empty() {
-                let (material, style) = self.material_style(m, piece.material.trim());
-                if let Some(style) = style {
-                    self.add(format!("IFCSTYLEDITEM(#{set},(#{style}),$)"));
-                }
-                if !made_of.contains(&material) {
-                    made_of.push(material);
-                }
+        let shapes: Vec<&Piece> = pieces.iter().map(|(p, _)| p).collect();
+        let solids: Vec<Option<&[crate::family::exact::Exact]>> = pieces.iter().map(|(_, e)| e.as_deref()).collect();
+        let kind = match self.solid_bodies(m, &shapes, &solids) {
+            Some((sets, materials, kind)) => {
+                (items, made_of) = (sets, materials);
+                Some(kind)
             }
-            items.push(set);
-        }
-        let shape = if items.is_empty() { "$".to_string() } else { format!("#{}", self.tessellated(&items)) };
+            None => {
+                for piece in shapes {
+                    let set = self.faceset(&piece.tris);
+                    if !piece.material.trim().is_empty() {
+                        let (material, style) = self.material_style(m, piece.material.trim());
+                        if let Some(style) = style {
+                            self.add(format!("IFCSTYLEDITEM(#{set},(#{style}),$)"));
+                        }
+                        if !made_of.contains(&material) {
+                            made_of.push(material);
+                        }
+                    }
+                    items.push(set);
+                }
+                None
+            }
+        };
+        let shape = match (items.is_empty(), kind) {
+            (true, _) => "$".to_string(),
+            (false, None) => format!("#{}", self.tessellated(&items)),
+            (false, Some(kind)) => {
+                let rep = self.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','{kind}',({}))", self.body, refs(&items)));
+                format!("#{}", self.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))")))
+            }
+        };
         let (entity, kind, object_type) = match family {
             Some(f) => f.ifc(),
             None => ("IFCBUILDINGELEMENTPROXY".into(), ".NOTDEFINED.".into(), None),
@@ -1357,42 +1451,10 @@ impl Step {
 
     /// A closed surface of triangles, each corner written once.
     fn faceset(&mut self, tris: &[[P3; 3]]) -> u64 {
-        let mut index: BTreeMap<[i64; 3], usize> = BTreeMap::new();
-        let mut pts: Vec<P3> = Vec::new();
-        let mut faces = Vec::new();
-        for t in tris {
-            let corners: Vec<usize> = t
-                .iter()
-                .map(|p| {
-                    *index.entry(p.map(|x| (x * 1e3).round() as i64)).or_insert_with(|| {
-                        pts.push(*p);
-                        pts.len()
-                    })
-                })
-                .collect();
-            if let [a, b, c] = corners[..]
-                && a != b
-                && b != c
-                && a != c
-            {
-                faces.push([a, b, c]);
-            }
-        }
+        let (pts, faces) = corners(tris);
         // IFC2x3 has no face sets: the triangles are the faces of a closed shell, each corner a point written once.
         if self.schema == Schema::Ifc2x3 {
-            let points: Vec<u64> =
-                pts.iter().map(|p| self.add(format!("IFCCARTESIANPOINT(({},{},{}))", real(p[0]), real(p[1]), real(p[2])))).collect();
-            let faces: Vec<u64> = faces
-                .iter()
-                .map(|face| {
-                    let corners: Vec<u64> = face.iter().filter_map(|i| points.get(i - 1).copied()).collect();
-                    let lp = self.add(format!("IFCPOLYLOOP(({}))", refs(&corners)));
-                    let bound = self.add(format!("IFCFACEOUTERBOUND(#{lp},.T.)"));
-                    self.add(format!("IFCFACE((#{bound}))"))
-                })
-                .collect();
-            let shell = self.add(format!("IFCCLOSEDSHELL(({}))", refs(&faces)));
-            return self.add(format!("IFCFACETEDBREP(#{shell})"));
+            return self.triangle_shell(&pts, &faces);
         }
         let faces: Vec<String> = faces.iter().map(|[a, b, c]| format!("({a},{b},{c})")).collect();
         let coords: Vec<String> = pts.iter().map(|p| format!("({},{},{})", real(p[0]), real(p[1]), real(p[2]))).collect();
@@ -1400,6 +1462,25 @@ impl Step {
         let tags = if self.schema == Schema::Ifc4x3 { ",$" } else { "" };
         let list = self.add(format!("IFCCARTESIANPOINTLIST3D(({}){tags})", coords.join(",")));
         self.add(format!("IFCTRIANGULATEDFACESET(#{list},$,.T.,({}),$)", faces.join(",")))
+    }
+
+    /// A faceted B-rep of one closed shell: each of `faces` (corners counted from one in `pts`) a face of one loop, each
+    /// corner a point written once. IFC2x3's closed surfaces, and in IFC4 a piece that has no exact solid beside those that
+    /// have ([`exact`]).
+    fn triangle_shell(&mut self, pts: &[P3], faces: &[[usize; 3]]) -> u64 {
+        let points: Vec<u64> =
+            pts.iter().map(|p| self.add(format!("IFCCARTESIANPOINT(({},{},{}))", real(p[0]), real(p[1]), real(p[2])))).collect();
+        let faces: Vec<u64> = faces
+            .iter()
+            .map(|face| {
+                let corners: Vec<u64> = face.iter().filter_map(|i| points.get(i - 1).copied()).collect();
+                let lp = self.add(format!("IFCPOLYLOOP(({}))", refs(&corners)));
+                let bound = self.add(format!("IFCFACEOUTERBOUND(#{lp},.T.)"));
+                self.add(format!("IFCFACE((#{bound}))"))
+            })
+            .collect();
+        let shell = self.add(format!("IFCCLOSEDSHELL(({}))", refs(&faces)));
+        self.add(format!("IFCFACETEDBREP(#{shell})"))
     }
 
     /// An open surface of `tris`, each corner written once: a face set that is not closed, or in IFC2x3, which has none,
@@ -2239,6 +2320,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         schema,
         owner: 0,
         mapped: Vec::new(),
+        exact: schema != Schema::Ifc2x3 && exact::wanted(),
     };
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
     // IFC2x3 requires an owner history of every rooted entity: one for the file, by the project's author with BIMCraft.
@@ -3126,13 +3208,18 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 w.define(ent, RUN, &props, (RUN_PROPERTIES, RUN_DEFINES), id);
             }
             // A component: its category's element, named by its family and type as Revit names them,
-            // each form a closed face set styled in its material's colour.
+            // each form an exact solid, a closed B-rep beside one, or a closed face set, styled in its material's colour.
             Element::Component(cp) => {
                 let (Some(&(_, storey)), Some(f)) = (storeys.get(&cp.level), m.families.get(&cp.family)) else { continue };
-                let mut pieces = m.component_family_pieces(cp);
+                // Each piece with its exact solids, where its forms have them and the schema takes them.
+                let (mut pieces, mut exact): (Vec<Piece>, Vec<Option<Vec<crate::family::exact::Exact>>>) =
+                    if w.exact { m.component_family_solids(cp).into_iter().unzip() } else { (m.component_family_pieces(cp), Vec::new()) };
                 // A fitting drawn one way at each detail level is written as its finest.
                 if f.routing.is_some() {
-                    pieces.retain(|p| p.vis.is_none_or(|v| v.fine));
+                    let fine = |p: &Piece| p.vis.is_none_or(|v| v.fine);
+                    let mut keep = pieces.iter().map(fine).collect::<Vec<_>>().into_iter();
+                    exact.retain(|_| keep.next().unwrap_or(true));
+                    pieces.retain(fine);
                 }
                 if pieces.is_empty() {
                     continue;
@@ -3140,11 +3227,13 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 // Its shared nested instances' solids are theirs, written below as elements of their own (T6b).
                 let host_guid = m.guid(id);
                 let shared = m.nested_in(host_guid);
-                let theirs: Vec<Piece> = if shared.is_empty() {
+                let theirs: Vec<crate::family::exact::Solid> = if shared.is_empty() {
                     Vec::new()
                 } else {
-                    let (theirs, own): (Vec<Piece>, Vec<Piece>) = pieces.into_iter().partition(|p| !p.nested.is_empty());
-                    pieces = own;
+                    let mut kept = exact.into_iter().chain(std::iter::repeat(None));
+                    let paired: Vec<_> = pieces.into_iter().map(|p| (p, kept.next().flatten())).collect();
+                    let (theirs, own): (Vec<_>, Vec<_>) = paired.into_iter().partition(|(p, _)| !p.nested.is_empty());
+                    (pieces, exact) = own.into_iter().unzip();
                     theirs
                 };
                 // Upright, turned about z; tilted with its work plane, its own axes. Its pieces are in its family's axes, so it
@@ -3159,21 +3248,41 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 };
                 let mut items = Vec::new();
                 let mut made_of: Vec<u64> = Vec::new();
-                for piece in &pieces {
-                    let set = w.faceset(&piece.tris);
-                    if !piece.material.trim().is_empty() {
-                        let (material, style) = w.material_style(m, piece.material.trim());
-                        if let Some(style) = style {
-                            w.add(format!("IFCSTYLEDITEM(#{set},(#{style}),$)"));
-                        }
-                        if !made_of.contains(&material) {
-                            made_of.push(material);
-                        }
+                // Exact where its pieces are, its nested families' too (a body's representation is of one type), else every
+                // piece's triangles.
+                let solids: Vec<Option<&[crate::family::exact::Exact]>> = exact.iter().map(|e| e.as_deref()).collect();
+                let body = if exact.len() == pieces.len() { w.solid_bodies(m, &pieces.iter().collect::<Vec<_>>(), &solids) } else { None };
+                let kind = match body {
+                    Some((sets, materials, kind)) => {
+                        (items, made_of) = (sets, materials);
+                        Some(kind)
                     }
-                    items.push(set);
-                }
+                    None => {
+                        for piece in &pieces {
+                            let set = w.faceset(&piece.tris);
+                            if !piece.material.trim().is_empty() {
+                                let (material, style) = w.material_style(m, piece.material.trim());
+                                if let Some(style) = style {
+                                    w.add(format!("IFCSTYLEDITEM(#{set},(#{style}),$)"));
+                                }
+                                if !made_of.contains(&material) {
+                                    made_of.push(material);
+                                }
+                            }
+                            items.push(set);
+                        }
+                        None
+                    }
+                };
                 // An assembly can have all its geometry on its shared products. Its own representation is optional.
-                let shape = if items.is_empty() { "$".to_string() } else { format!("#{}", w.tessellated(&items)) };
+                let shape = match (items.is_empty(), kind) {
+                    (true, _) => "$".to_string(),
+                    (false, None) => format!("#{}", w.tessellated(&items)),
+                    (false, Some(kind)) => {
+                        let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','{kind}',({}))", w.body, refs(&items)));
+                        format!("#{}", w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))")))
+                    }
+                };
                 // A door's or a window's family is placed in a wall, never as a component.
                 let (entity, kind, object_type) = f.ifc();
                 let label = format!("{}:{}", cp.family, cp.type_name);
@@ -3207,11 +3316,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let mut written: BTreeMap<&[Guid], Id> = BTreeMap::new();
                 let host_values = (!shared.is_empty()).then(|| f.values(&cp.type_name, &cp.params).ok()).flatten();
                 for (nid, path) in &shared {
-                    let own: Vec<&Piece> = theirs.iter().filter(|p| p.nested == *path).collect();
+                    let own: Vec<&crate::family::exact::Solid> = theirs.iter().filter(|(p, _)| p.nested == *path).collect();
                     let Some(Element::Nested(n)) = m.elements.get(*nid) else { continue };
                     // A shared assembly can have all its geometry on deeper shared instances. Keep the assembly
                     // in the aggregation chain, with its own type and bound values, just as for the root component.
-                    if own.is_empty() && !theirs.iter().any(|p| p.nested.starts_with(path)) {
+                    if own.is_empty() && !theirs.iter().any(|(p, _)| p.nested.starts_with(path)) {
                         continue;
                     }
                     let position = w.place(Some(at), (0.0, 0.0, 0.0), None);
@@ -3223,7 +3332,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         w.family_type(family, &n.family, &n.type_name, part, true, variant);
                     }
                     w.nested_properties(part, *nid, n, selected.as_ref().map(|(family, values)| (*family, values)));
-                    w.aggregate_openings((*nid, part, position), own.into_iter(), &tools, &mut meter);
+                    w.aggregate_openings((*nid, part, position), own.into_iter().map(|(p, _)| p), &tools, &mut meter);
                     products.insert(*nid, part);
                     written.insert(path, *nid);
                 }
@@ -3891,9 +4000,23 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         let lean = rate.abs() * (2.0 * (o.sill.abs() + t.height));
         let (thick, _) = walls::faces_at(m, wl, Some(m.own_base(wl)));
         let thick = (thick - walls::faces_at(m, wl, Some(m.own_base(wl))).1).max(m.thickness(wl));
+        // Exact, each void its swept solids, where all are ([`exact`]): in an upright wall, where no lean shears them.
+        let exact_voids: Option<Vec<crate::family::exact::Swept>> = if w.exact && rate == 0.0 && !voids.is_empty() {
+            let solids = m.opening_void_solids_local(e);
+            (solids.len() == voids.len())
+                .then(|| solids.into_iter().map(|(_, s)| s).collect::<Option<Vec<_>>>())
+                .flatten()
+                .map(|s| s.concat())
+        } else {
+            None
+        };
         let (opening_at, shape) = if voids.is_empty() {
             let profile = w.rectangle(P2(t.width / 2.0, 0.0), P2(t.width, thick + 20.0 + 2.0 * bow + 2.0 * lean));
             (at, w.body(profile, 0.0, t.height, &[]))
+        } else if let Some(solids) = &exact_voids {
+            let items = w.exact_solids(solids);
+            let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','SweptSolid',({}))", w.body, refs(&items)));
+            (w.place(Some(at), (t.width / 2.0, across, 0.0), None), w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))")))
         } else {
             let items: Vec<u64> = voids.iter().map(|v| w.faceset(v)).collect();
             let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','Tessellation',({}))", w.body, refs(&items)));
@@ -3901,8 +4024,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         };
         let opening = w.add(format!("IFCOPENINGELEMENT({},$,'Opening',$,$,#{opening_at},#{shape},$,.OPENING.)", w.guid(OPENING, id)));
         w.add(format!("IFCRELVOIDSELEMENT({},$,$,$,#{wall},#{opening})", w.guid(VOIDS, id)));
-        // The door or window itself: a 50 mm panel centred in the wall; of a family, its forms as a component's are,
-        // closed face sets in their materials' colours, standing at the middle of the opening.
+        // The door or window itself: a 50 mm panel centred in the wall; of a family, its forms as a component's are (exact
+        // solids, else closed face sets) in their materials' colours, standing at the middle of the opening.
         // In a slanted wall, across it where the wall has leant to: a slanted one at each height, a vertical one halfway up.
         let leaning = |p: P3| {
             let up = if o.slanted { p[2] } else { t.height / 2.0 };
@@ -3910,8 +4033,27 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         };
         let leant = |tris: &[[P3; 3]]| -> Vec<[P3; 3]> { tris.iter().map(|t| t.map(leaning)).collect() };
         let mut made_of: Vec<u64> = Vec::new();
-        let (fill_at, shape) = match m.opening_local(e) {
-            Some((pieces, _)) => {
+        // Exact where its family's pieces are ([`exact`]), its nested families' too: a slanted one leans with its wall at each
+        // height, which no placement carries, so it stays triangles; a vertical one in a slanted wall only stands across
+        // where the wall has leant to halfway up it.
+        let body = if w.exact && !o.slanted {
+            m.opening_solids_local(e).and_then(|solids| {
+                let pieces: Vec<&Piece> = solids.iter().map(|(p, _)| p).collect();
+                let exact: Vec<Option<&[crate::family::exact::Exact]>> = solids.iter().map(|(_, e)| e.as_deref()).collect();
+                w.solid_bodies(m, &pieces, &exact)
+            })
+        } else {
+            None
+        };
+        let local = if body.is_none() { m.opening_local(e) } else { None };
+        let (fill_at, shape) = match (body, local) {
+            (Some((items, materials, kind)), _) => {
+                made_of = materials;
+                let shift = if rate != 0.0 { rate * (sill + t.height / 2.0) } else { 0.0 };
+                let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','{kind}',({}))", w.body, refs(&items)));
+                (w.place(Some(at), (t.width / 2.0, across + shift, 0.0), None), w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))")))
+            }
+            (None, Some((pieces, _))) => {
                 let mut items = Vec::new();
                 for piece in &pieces {
                     let set = w.faceset(&leant(&piece.tris));
@@ -3929,14 +4071,14 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body',{},({}))", w.body, w.meshed(), refs(&items)));
                 (w.place(Some(at), (t.width / 2.0, across, 0.0), None), w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))")))
             }
-            None if rate != 0.0 => {
+            (None, None) if rate != 0.0 => {
                 let ring =
                     |z: f64| [[0.0, -25.0], [t.width, -25.0], [t.width, 25.0], [0.0, 25.0]].map(|[x, y]| leaning([x, y, z])).to_vec();
                 let set = w.faceset(&walls::slant::closed(ring(0.0), ring(t.height)));
                 let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','Tessellation',(#{set}))", w.body));
                 (w.place(Some(at), (0.0, 0.0, 0.0), None), w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))")))
             }
-            None => {
+            (None, None) => {
                 let profile = w.rectangle(P2(t.width / 2.0, 0.0), P2(t.width, 50.0));
                 (w.place(Some(at), (0.0, 0.0, 0.0), None), w.body(profile, 0.0, t.height, &[]))
             }
@@ -4493,8 +4635,13 @@ mod tests {
         let n = |e: &str| f.matches(&format!("={e}(")).count();
         assert_eq!([n("IFCFURNITURE"), n("IFCSANITARYTERMINAL")], [1, 1]);
         assert!(f.contains("'Table:1600 x 900'"), "named by family and type, as Revit names them");
-        // Each form a closed face set: the table's top and four legs, the WC's three parts.
-        assert_eq!(n("IFCTRIANGULATEDFACESET"), 8);
+        // Each form a solid: the table's top and four legs swept from their profiles; the mirrored WC's three parts too, on
+        // reflected places.
+        assert_eq!([n("IFCEXTRUDEDAREASOLID"), n("IFCTRIANGULATEDFACESET")], [8, 0]);
+        // Under the switch, every form a closed face set: the table's five and the mirrored WC's three.
+        let flat = super::exact::faceted(|| export(&s.model));
+        let m = |e: &str| flat.matches(&format!("={e}(")).count();
+        assert_eq!([m("IFCEXTRUDEDAREASOLID"), m("IFCTRIANGULATEDFACESET")], [0, 8]);
         // Each material once, its colour styling the forms made of it.
         assert_eq!(n("IFCMATERIAL"), 2);
         assert!(f.contains("IFCMATERIAL('Timber'") && f.contains("IFCMATERIAL('Porcelain'"));
@@ -4508,7 +4655,7 @@ mod tests {
     }
 
     #[test]
-    fn family_doors_and_windows_export_their_forms_as_face_sets_in_their_materials() {
+    fn family_doors_and_windows_export_their_forms_as_solids_or_face_sets_in_their_materials() {
         let mut s = Session::new();
         s.script(
             r#"wall {"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}
@@ -4524,8 +4671,13 @@ mod tests {
         assert!(f.contains("'Single Door:800 x 2100'") && f.contains("'Casement Window:1200 x 1500'"), "named by family and type");
         assert!(f.contains("'Single 900 x 2100'"), "a project's own type, by its name");
         // The door's forms: its jambs, head, leaf and two handles; the window's: its frame's four, and two sashes (cut
-        // round their panes) with a pane each.
-        assert_eq!(n("IFCTRIANGULATEDFACESET"), 6 + 4 + 4);
+        // round their panes) with a pane each. Exact, each a swept solid, the sashes less their panes' voids; as face sets
+        // under the switch.
+        assert_eq!(n("IFCTRIANGULATEDFACESET"), 0);
+        let flat = super::exact::faceted(|| export(&s.model));
+        assert_eq!(flat.matches("=IFCTRIANGULATEDFACESET(").count(), 6 + 4 + 4);
+        let extruded = flat.matches("=IFCEXTRUDEDAREASOLID(").count();
+        assert_eq!(n("IFCEXTRUDEDAREASOLID") - extruded, 6 + 4 + 4 + 2, "and each pane's void");
         // Each material they're made of written once, with the families' door and window sharing Timber; each of the two made of its set.
         for material in ["Timber", "Metal", "Glass"] {
             assert!(f.contains(&format!("IFCMATERIAL('{material}'")), "{material}");
