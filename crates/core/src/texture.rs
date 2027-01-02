@@ -1279,6 +1279,12 @@ mod tests {
     }
 
     #[test]
+    fn the_material_command_says_how_many_pictures_a_project_holds() {
+        let params = crate::engine::find("material").unwrap().params;
+        assert!(params.contains(&format!("up to 1024 px a side, {MAX_IMAGES} pictures")), "the limit in `material`'s text is MAX_IMAGES");
+    }
+
+    #[test]
     fn base64_reads_what_the_replies_write() {
         for bytes in [vec![], vec![0], vec![0, 1], vec![0, 1, 2], (0..=255).collect::<Vec<u8>>()] {
             assert_eq!(unbase64(&crate::commands::base64(&bytes)), Some(bytes));
