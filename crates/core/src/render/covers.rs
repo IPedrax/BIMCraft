@@ -29,6 +29,8 @@ const LIFT: f64 = 0.5;
 const SHARE: usize = 1024;
 /// How far off two heights worked out apart may be, mm.
 const SLACK: f64 = 0.01;
+/// The most things near an element that each of its primitives is asked of one by one.
+const FEW_NEAR: usize = 32;
 /// The least of its outline a solid's faces fill for the outline to say what it covers: an imported mesh's is the hull round it.
 const FILLED: f64 = 0.98;
 /// The most triangles of a solid whose own outline doesn't say what it covers that are traced for it; past them it hides nothing.
@@ -95,34 +97,77 @@ impl By {
     }
 }
 
-/// What of a drawing may lie under something: its box in plan, mm, and how high it is, where that is known.
-#[derive(Clone, Copy)]
+/// What one element drew in a row that may lie under something: the box of it all in plan, mm, the lowest any of it is, where that
+/// is known, and what hides it.
 struct Low {
     id: Id,
+    prims: std::ops::Range<usize>,
     bounds: (P2, P2),
     z: f64,
     by: By,
 }
 
-/// What of `d` may lie under something, by primitive: by what its pass says.
-fn lows(d: &mut Drawing) -> Vec<Option<Low>> {
-    d.mark();
-    let (view, heights) = (d.view, &d.drawn_tops);
-    let each = d.prims.par_iter().zip(&d.stages).zip(&d.owners).enumerate().with_min_len(SHARE);
-    each.map(|(i, ((prim, stage), owner))| {
-        let tall = heights.get(i).copied().flatten();
-        let by = By { floors: true, others: true }.of(*stage, tall.is_some());
-        let id = owner.filter(|_| by.any())?;
-        let [x0, y0, x1, y1] = pick::bounds(prim);
+/// What of `d` may lie under something, in one piece for each run of primitives of one element.
+struct Lows<'d> {
+    d: &'d Drawing,
+    runs: Vec<Low>,
+}
+
+impl<'d> Lows<'d> {
+    /// `hides` says what hides an element.
+    fn of(d: &'d mut Drawing, hides: impl Fn(Id) -> By + Sync) -> Lows<'d> {
+        d.mark();
+        let d = &*d;
+        let mut runs: Vec<(Id, std::ops::Range<usize>)> = Vec::new();
+        for (i, owner) in d.owners.iter().enumerate() {
+            let Some(id) = *owner else { continue };
+            match runs.last_mut() {
+                Some((of, run)) if *of == id && run.end == i => run.end += 1,
+                _ => runs.push((id, i..i + 1)),
+            }
+        }
+        let whole = |(id, prims): (Id, std::ops::Range<usize>)| {
+            let by = hides(id);
+            let mut low: Option<Low> = None;
+            for i in if by.any() { prims.clone() } else { 0..0 } {
+                let Some((b, z, pass)) = Self::prim(d, i, by) else { continue };
+                match &mut low {
+                    Some(low) => {
+                        low.bounds = wider(low.bounds, b);
+                        low.z = low.z.min(z);
+                        low.by = By { floors: low.by.floors || pass.floors, others: low.by.others || pass.others };
+                    }
+                    None => low = Some(Low { id, prims: prims.clone(), bounds: b, z, by: pass }),
+                }
+            }
+            low
+        };
+        let runs = runs.into_par_iter().with_min_len(SHARE / 8).filter_map(whole).collect();
+        Lows { d, runs }
+    }
+
+    /// The box of primitive `i`, of an element `by` hides, how high it is, where that is known, and what of `by` hides it; none of
+    /// what nothing does.
+    fn prim(d: &Drawing, i: usize, by: By) -> Option<((P2, P2), f64, By)> {
+        let tall = d.drawn_tops.get(i).copied().flatten();
+        let by = by.of(*d.stages.get(i)?, tall.is_some());
+        if !by.any() {
+            return None;
+        }
+        let [x0, y0, x1, y1] = pick::bounds(d.prims.get(i)?);
         if x0 > x1 {
             return None;
         }
         let corners = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)];
         let finite = corners.iter().all(|q| q.0.is_finite() && q.1.is_finite());
-        let bounds = if finite { bounds(&corners.map(|q| view.mm(q)))? } else { EVERYWHERE };
-        Some(Low { id, bounds, z: tall.unwrap_or(f64::NEG_INFINITY), by })
-    })
-    .collect()
+        let bounds = if finite { bounds(&corners.map(|q| d.view.mm(q)))? } else { EVERYWHERE };
+        Some((bounds, tall.unwrap_or(f64::NEG_INFINITY), by))
+    }
+}
+
+/// The box round two.
+fn wider(a: (P2, P2), b: (P2, P2)) -> (P2, P2) {
+    (P2(a.0.0.min(b.0.0), a.0.1.min(b.0.1)), P2(a.1.0.max(b.1.0), a.1.1.max(b.1.1)))
 }
 
 /// A box all others meet.
@@ -157,57 +202,69 @@ impl<'a> Covers<'a> {
         use std::sync::atomic::{AtomicBool, Ordering};
         let mut covers =
             Covers { m: see.m, underlay: see.underlay, tops: Vec::new(), grid: BoxGrid::owning(Vec::new()), under: Vec::new() };
-        let mut lows = lows(d);
-        // What nothing hides, by whose it is: asked once of each.
-        let mut hides: std::collections::HashMap<Id, By> = std::collections::HashMap::new();
-        let mut last = None;
-        let mut reach: Option<(P2, P2)> = None;
-        for low in &mut lows {
-            let Some(Low { id, bounds: b, by: pass, .. }) = low else { continue };
-            let (id, b) = (*id, *b);
-            let by = match last {
-                Some((of, by)) if of == id => by,
-                _ => *hides.entry(id).or_insert_with(|| covers.hides(id)),
-            };
-            last = Some((id, by));
-            *pass = By { floors: pass.floors && by.floors, others: pass.others && by.others };
-            if pass.any() {
-                let wider = |a: (P2, P2)| (P2(a.0.0.min(b.0.0), a.0.1.min(b.0.1)), P2(a.1.0.max(b.1.0), a.1.1.max(b.1.1)));
-                reach = Some(reach.map_or(b, wider));
-            } else {
-                *low = None;
-            }
-        }
-        let Some(reach) = reach else { return covers };
+        let lows = Lows::of(d, |id| covers.hides(id));
+        let Some(reach) = lows.runs.iter().map(|low| low.bounds).reduce(wider) else { return covers };
         let may = see.may(elements, components, reach);
         let reaches: Vec<(Id, (P2, P2), f64, bool)> = may.iter().map(May::reach).collect();
         let grid = BoxGrid::owning(reaches.iter().map(|r| r.1).collect());
         let over: Vec<AtomicBool> = may.iter().map(|_| AtomicBool::new(false)).collect();
-        covers.under = lows
+        let hit = |j: usize, id: Id, z: f64, by: By| {
+            reaches
+                .get(j)
+                .is_some_and(|(of, _, high, floor)| *of != id && *high >= z + LIFT - SLACK && if *floor { by.floors } else { by.others })
+        };
+        // Each element's whole first: most have nothing over them, and their primitives are not asked one by one.
+        let under: Vec<Vec<usize>> = lows
+            .runs
             .par_iter()
-            .with_min_len(SHARE)
-            .map(|low| {
-                let Some(low) = low else { return false };
-                let mut any = false;
+            .with_min_len(SHARE / 8)
+            .filter_map(|low| {
+                let mut near: Vec<usize> = Vec::new();
                 grid.each_near(&low.bounds, |j| {
-                    if let (Some((id, _, high, floor)), Some(over)) = (reaches.get(j), over.get(j))
-                        && *id != low.id
-                        && if *floor { low.by.floors } else { low.by.others }
-                        && *high >= low.z + LIFT - SLACK
-                    {
-                        over.store(true, Ordering::Relaxed);
-                        any = true;
+                    if hit(j, low.id, low.z, low.by) {
+                        near.push(j);
                     }
                 });
-                any
+                if near.is_empty() {
+                    return None;
+                }
+                near.sort_unstable();
+                near.dedup();
+                let mut under = Vec::new();
+                for i in low.prims.clone() {
+                    let Some((b, z, by)) = Lows::prim(lows.d, i, low.by) else { continue };
+                    let mut any = false;
+                    let mut ask = |j: usize| {
+                        if let Some(over) = over.get(j).filter(|_| hit(j, low.id, z, by)) {
+                            over.store(true, Ordering::Relaxed);
+                            any = true;
+                        }
+                    };
+                    // By all near its element, where those are few.
+                    if near.len() <= FEW_NEAR {
+                        near.iter().copied().filter(|j| reaches.get(*j).is_some_and(|r| meets(r.1, b))).for_each(&mut ask);
+                    } else {
+                        grid.each_near(&b, &mut ask);
+                    }
+                    if any {
+                        under.push(i);
+                    }
+                }
+                Some(under)
             })
             .collect();
+        if under.iter().any(|u| !u.is_empty()) {
+            covers.under = vec![false; lows.d.prims.len()];
+            under.iter().flatten().for_each(|&i| covers.under.get_mut(i).into_iter().for_each(|u| *u = true));
+        }
+        let phase = crate::graphics::phase_at(see.m, see.graphics);
         let asked: Vec<Option<Made>> = may
             .into_iter()
             .zip(over)
             .map(|(may, over)| {
                 over.into_inner().then(|| match may {
                     May::Top(t) => Made::Top(t),
+                    May::Component { id, e, .. } if !see.there(id, e, phase) => Made::Pieces(id, Vec::new()),
                     May::Component { id, e, c, candidate, .. } => see.component(id, e, c, candidate, shapes),
                 })
             })
@@ -399,10 +456,6 @@ impl Seen<'_> {
     ) -> Vec<May<'e>> {
         let (m, range) = (self.m, self.range);
         let phase = crate::graphics::phase_at(m, self.graphics);
-        let stands = |e: &Element| {
-            use crate::phasing::Status;
-            !matches!(crate::phasing::status(m, e, phase), Some(Status::Demolished | Status::Temporary))
-        };
         // A component's box, and the highest it reaches, where its solids stand in the view's range.
         let box_of = |c: &Candidate| match c.bounds {
             _ if !c.forms => None,
@@ -424,7 +477,8 @@ impl Seen<'_> {
             .par_iter()
             .with_min_len(SHARE)
             .copied()
-            .filter(|(id, e)| near(*id, e) && self.look.shows(*id) && self.opaque_in_view(*id) && stands(e))
+            // A component is asked the rest once something lies under it.
+            .filter(|(id, e)| near(*id, e) && (matches!(e, Element::Component(_)) || self.there(*id, e, phase)))
             .collect();
         let put = |id: Id, pieces: Vec<RoofPrism>| Top::new(id, Arc::new(pieces)).filter(|t| meets(t.bounds, reach)).map(May::Top);
         let mut out: Vec<May<'e>> = shown
@@ -470,6 +524,13 @@ impl Seen<'_> {
                 None => e.column().is_some() || e.run().is_some() && crate::runs::one_line(self.m, e, self.detail).is_none(),
             },
         }
+    }
+
+    /// Whether the view shows element `id`, opaque, and its phase, `phase` of the project's, doesn't take it down.
+    fn there(&self, id: Id, e: &Element, phase: usize) -> bool {
+        use crate::phasing::Status;
+        let gone = || matches!(crate::phasing::status(self.m, e, phase), Some(Status::Demolished | Status::Temporary));
+        self.look.shows(id) && self.opaque_in_view(id) && !gone()
     }
 
     /// Whether the view neither sees through element `id` nor draws it as its outline alone.

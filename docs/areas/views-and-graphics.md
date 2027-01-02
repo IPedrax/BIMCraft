@@ -1437,7 +1437,7 @@ the edges of lower components, walls and floors, and model lines stop at whateve
 Hidden edges are dashed where the view shows hidden lines (above); a surface's pattern is no edge. Where something cuts a floor's
 solid fill out, a fill of the paper's colour and of no element stays under it, so a CAD drawing under the floor doesn't show there.
 A thing that is wholly covered can't be picked in that plan. `Covers` asks first, of boxes alone (`BoxGrid`), what has something
-lower under it, and works out what covers only of that: a plan with nothing under anything costs the asking. What a family's
+lower under it, each element's whole before its lines one by one, and works out what covers only of that: a plan with nothing under anything costs the asking. What a family's
 shape covers is kept with the shape (`shape::Built::covers`), from draw to draw; an outline of many sides is asked by bands
 (`under_roofs::Bands`), and the lines are looked at on every core. `cargo run --release -p bimcraft-core --example plan_covers`
 times it ([performance](../performance.md)). A kept drawing's `Raw::hidden` holds the boxes of what was hidden whole, so an edit

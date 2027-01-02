@@ -549,12 +549,12 @@ slowest of all.
 
 | Plan | Whole, before | Whole, now | A chair moved | A table moved | A wall moved |
 |---|---:|---:|---:|---:|---:|
-| 4,320 pieces of furniture on boards, chairs under tables | 540 (861) | 138 (187) | 28.4 to 24.6 | 28.5 to 23.8 | 29.6 to 27.3 |
-| As much furniture, nothing under anything | 73.0 (86) | 89.5 (105) | 16.9 to 20.0 | 17.5 to 22.3 | 23.3 to 25.6 |
-| 360 pieces and 240 imported meshes of 20,000 triangles | 130 (164) | 50.2 (56) | 6.8 to 7.6 | 6.7 to 7.9 | 10.2 to 16.4 |
-| One room | 0.93 (1.6) | 1.39 (1.8) | 1.1 to 1.6 | 1.1 to 1.8 | 1.0 to 1.6 |
+| 4,320 pieces of furniture on boards, chairs under tables | 468 (694) | 114 (193) | 21.1 to 19.4 | 21.8 to 19.5 | 24.2 to 20.3 |
+| As much furniture, nothing under anything | 59.1 (76) | 60.9 (66) | 15.4 to 15.9 | 15.0 to 15.4 | 18.2 to 18.4 |
+| 360 pieces and 240 imported meshes of 20,000 triangles | 116 (134) | 40.7 (46) | 5.6 to 6.1 | 5.6 to 6.5 | 8.4 to 14.4 |
+| One room | 0.86 (1.6) | 1.13 (1.7) | 0.8 to 1.3 | 0.8 to 1.5 | 0.8 to 1.4 |
 
-What is left is finding where each line goes under an outline, which a mesh has many sides of.
+Moving a wall among meshes takes the longest: finding where each line goes under an outline, which a mesh has many sides of.
 `cargo run --release -p bimcraft-core --example plan_covers` measures it.
 
 ## 3D on the graphics card
