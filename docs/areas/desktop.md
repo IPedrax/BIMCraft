@@ -2098,6 +2098,18 @@ and Save As write the project as `save {compress: true}` does, its JSON in a zip
 and slower to save and open, as the box says; off, plain JSON. Exports take no such choice, and Open reads either.
 
 
+## Favorite parameters
+
+The star beside the dock icon on Properties puts a box before each parameter of what is selected (`BimApp::row_label`). Those
+ticked are that category's favorites, and once the star is off Properties lists them first, under **Favorites**, in place of their own
+groups; a group left with no rows isn't headed. A category with none has no such group. They are the user's, not the project's: the
+settings keep their names by category (`favorite_parameters`), and a project, a family or an element without a parameter of that
+name leaves it out. An element's own rows, its family's instance parameters, the project's parameters and its phasing can be
+favorites; the groups drawn on their own (a stair's flights, a view's Graphics, and the like) and type parameters can't.
+
+Properties draws a category's rows in two passes, the favorites and then the others (`favorite_parameters.rs`, `Rows`): a group asks
+the pass's `Filter` which rows it lists before it draws its heading, so a parameter is there once and edits as it always does.
+
 ## Pick New Host
 
 With one ordinary door/window selected, the contextual Modify tools and its right-click menu offer **Pick New Host**.

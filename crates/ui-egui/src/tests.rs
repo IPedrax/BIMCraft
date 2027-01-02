@@ -9298,6 +9298,7 @@ mod export;
 mod family_browser;
 mod family_formulas;
 mod fascia;
+mod favorite_parameters;
 mod file_extensions;
 mod fills;
 mod filter;

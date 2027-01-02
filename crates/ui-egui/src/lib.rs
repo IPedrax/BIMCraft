@@ -57,6 +57,7 @@ mod duplicate;
 mod editor;
 mod electrical;
 mod export;
+mod favorite_parameters;
 mod favorites;
 mod fillpatterns;
 mod filter;
@@ -1126,6 +1127,13 @@ pub struct BimApp {
     guide_style: style::GuideStyle,
     /// Whether Save and Save As write the project zipped (File > Settings > Files, the File menu): off, plain JSON.
     pub(crate) compressed_save: bool,
+    /// The parameters Properties lists first for each category, the user's; whether they are being ticked; and the pass over
+    /// Properties being drawn: which rows, of which category, and whether the favorites have their heading yet.
+    pub(crate) favorite_parameters: favorite_parameters::Favorites,
+    pub(crate) picking_favorites: bool,
+    pub(crate) rows_drawn: favorite_parameters::Rows,
+    pub(crate) rows_category: String,
+    pub(crate) favorites_headed: bool,
     /// Whether the 3D view's section box shows what it cuts filled (Settings > Performance): off, its faces are left hollow,
     /// which spares cutting the model each time the box moves.
     pub(crate) cut_fills_3d: bool,
@@ -3073,6 +3081,11 @@ impl BimApp {
             grid_snapping: false,
             guide_style: style::GuideStyle::default(),
             compressed_save: false,
+            favorite_parameters: Default::default(),
+            picking_favorites: false,
+            rows_drawn: Default::default(),
+            rows_category: String::new(),
+            favorites_headed: false,
             cut_fills_3d: true,
             house_colours: Default::default(),
             house_colours_open: false,
@@ -7464,6 +7477,7 @@ impl BimApp {
         fresh.grid_snapping = self.grid_snapping;
         fresh.guide_style = self.guide_style;
         fresh.compressed_save = self.compressed_save;
+        fresh.favorite_parameters = self.favorite_parameters.clone();
         fresh.cut_fills_3d = self.cut_fills_3d;
         (fresh.tab_colors, fresh.tab_colors_open) = (std::mem::take(&mut self.tab_colors), self.tab_colors_open);
         (fresh.select_by_face, fresh.drag_on_selection) = (self.select_by_face, self.drag_on_selection);

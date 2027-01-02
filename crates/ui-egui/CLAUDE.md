@@ -118,6 +118,7 @@ One line per module: what it owns. Read the module's file and, for the areas it 
 - `dormercut.rs`: Architecture > Dormer Cut: the picks in a plan and the 3D view, its Options Bar, a cut's Properties and Edit Dormer Cut ([dormer cuts](../../docs/areas/levels-walls-roofs.md#dormer-cuts)).
 - `duplicate.rs`: Advanced Duplicate's box, what a view's copy takes along ([views and graphics](../../docs/areas/views-and-graphics.md#duplicating-a-view)).
 - `dimension_merge.rs`: Merge Dimension Strings on the Modify tab and the right-click menu ([the desktop](../../docs/areas/desktop.md)).
+- `favorite_parameters.rs`: the star on Properties and the parameters it lists first ([the desktop](../../docs/areas/desktop.md#favorite-parameters)).
 - `overrides.rs`: graphic overrides copied and pasted from the right-click menu ([views and graphics](../../docs/areas/views-and-graphics.md#copying-graphic-overrides)).
 - `double_click.rs`: what a double click on an element edits ([the desktop](../../docs/areas/desktop.md#the-selection-and-the-right-click-menu)).
 - `keys.rs`: how a shortcut is written for the system: `Ctrl+S` shown as `Cmd+S` on a Mac, as written elsewhere ([shortcuts](../../docs/areas/shortcuts.md)).

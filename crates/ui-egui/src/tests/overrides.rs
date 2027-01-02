@@ -148,5 +148,12 @@ fn view_tools_pictures() {
         h.state_mut().raise_context();
         h.run();
         shot(&mut h, "merge");
+        h.state_mut().selection = vec![walls[0]];
+        h.state_mut().favorite_parameters = [("wall".to_string(), ["Base Offset", "Comments"].map(String::from).into())].into();
+        h.set_size(vec2(1280.0, 1400.0));
+        h.run();
+        shot(&mut h, "favorites");
+        press(&mut h, "Favorite Parameters");
+        shot(&mut h, "favorites-picking");
     }
 }

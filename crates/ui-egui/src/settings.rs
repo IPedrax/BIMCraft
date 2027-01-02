@@ -174,6 +174,8 @@ pub struct Settings {
     pub tab_groups: bool,
     /// Save and Save As write the project zipped (`bimcraft_core::bimc`): a much smaller file, slower to save and open.
     pub compressed_save: bool,
+    /// The parameters Properties lists first, by category (`favorite_parameters.rs`).
+    pub favorite_parameters: crate::favorite_parameters::Favorites,
     /// The projects and templates the Asset Manager lists as libraries, and the one it showed last (none for BIMCraft's own).
     pub library_files: Vec<PathBuf>,
     pub library_shown: Option<PathBuf>,
@@ -264,6 +266,7 @@ impl Settings {
             "tab_colors": tab_colors,
             "tab_groups": self.tab_groups,
             "compressed_save": self.compressed_save,
+            "favorite_parameters": self.favorite_parameters,
             "libraries": {"files": self.library_files, "shown": self.library_shown},
             "origin_marker": self.origin_marker,
             "view_name": self.view_name,
@@ -357,6 +360,7 @@ impl Settings {
             tab_colors: crate::tabcolors::TabColors::from_json(&v["tab_colors"], base.tab_colors),
             tab_groups: v["tab_groups"].as_bool().unwrap_or(base.tab_groups),
             compressed_save: v["compressed_save"].as_bool().unwrap_or(base.compressed_save),
+            favorite_parameters: crate::favorite_parameters::read(&v["favorite_parameters"]).unwrap_or(base.favorite_parameters),
             library_files: match v["libraries"]["files"].as_array() {
                 Some(files) => files.iter().filter_map(Value::as_str).map(PathBuf::from).collect(),
                 None => base.library_files,
@@ -689,6 +693,7 @@ impl BimApp {
         self.tab_colors = kept.tab_colors.clone();
         self.tab_groups = kept.tab_groups;
         self.compressed_save = kept.compressed_save;
+        self.favorite_parameters = kept.favorite_parameters.clone();
         (self.library_files, self.library_shown) = (kept.library_files.clone(), kept.library_shown.clone());
         (self.select_by_face, self.drag_on_selection) = (kept.select_by_face, kept.drag_on_selection);
         self.select_pinned = kept.select_pinned;
@@ -781,6 +786,7 @@ impl BimApp {
             tab_colors: self.tab_colors.clone(),
             tab_groups: self.tab_groups,
             compressed_save: self.compressed_save,
+            favorite_parameters: self.favorite_parameters.clone(),
             library_files: self.library_files.clone(),
             library_shown: self.library_shown.clone(),
             select_by_face: self.select_by_face,
