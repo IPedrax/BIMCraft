@@ -89,6 +89,24 @@ page, a linked file's picture and anything else selected are copied as elements,
   elements go onto), `current_view`, `same_place`, `levels`, `views` or
   `picked_level`.
 
+## Settings alone
+
+`transfer.rs`, as Archicad's pipette and syringe: an element gives others of its category its settings, and nothing that says which
+element it is or where.
+
+- `pick_up_settings {from}` reads them as `{category, settings}`: the type (and a component's, a door's or a window's `family`), the
+  values of parameters, its phases among them, and what else the category sets (`extras`: a wall's location line, slant and offsets, an
+  opening's sill, a pipe's system and size…). Never its place, its shape, what it is attached to, its Mark, its Element ID, its window
+  unit or its design option (`OWN`); a room's parameters are what the room is, so they stay too. A field a file leaves out is given
+  with the value it then has, so settings can also be put back to the usual ones.
+- `inject_settings {ids, from | category, settings}` gives them through `modify`, in one undo step, changing only what differs. Parameters
+  go whole: a value the other element hasn't goes. Elements that don't take them come back in `skipped`: of another category, a column
+  that is a family's for one that isn't, a tag of another kind of element.
+- A top linked to a level is `top_storeys`, a count of levels up, so a wall on another storey reaches its own next level; where there are
+  not so many it stands at the same `height`.
+
+Tests: `transfer_tests.rs`, and the hostile sweep's payloads.
+
 ## Where the code lives
 
 - `crates/core/src/clipboard.rs`: the clipboard's text (written, read, checked), the views' frames, and the paste.
