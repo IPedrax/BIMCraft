@@ -314,16 +314,16 @@ jobs:
           path: dist/release/*
           if-no-files-found: error
 
-  macos:
-    name: macOS universal
+  # The tests and the package are two jobs, side by side: the tests alone take about four hours here, and in one job with the
+  # build they ran into a runner's six. The release waits for both.
+  macos-tests:
+    name: macOS tests
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
       - name: Rust
-        run: |
-          rustup update stable && rustup default stable
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+        run: rustup update stable && rustup default stable
 
       # As in ci.yml: the plugin tests load the guest SDK's sample module, which is not in the repository, and fail in CI
       # without it.
@@ -334,6 +334,17 @@ jobs:
 
       - name: Test
         run: cargo test --workspace --config ci/fast-build.toml ${{ env.SLOW_TESTS }}
+
+  macos:
+    name: macOS universal
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust
+        run: |
+          rustup update stable && rustup default stable
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
       # Without the secrets (a fork, say) the app is signed ad hoc and not notarized: it runs, but
       # Gatekeeper asks before it does.
@@ -403,7 +414,7 @@ jobs:
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [windows, linux, flatpak, arch, linux-riscv64, macos, sweeps, oracles]
+    needs: [windows, linux, flatpak, arch, linux-riscv64, macos-tests, macos, sweeps, oracles]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
