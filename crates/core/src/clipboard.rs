@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 use crate::geom::P2;
+use crate::graphics::Override;
 use crate::lines::DetailLine;
 use crate::model::{Dimension, Element, Finish, Guid, HostRef, Id, Model, Note, Spot, TOL, Tag};
 use crate::walls::Axis;
@@ -139,6 +140,8 @@ pub struct Source {
 pub struct Clip {
     pub source: Source,
     pub model: Model,
+    /// The graphic overrides the view copied in had of what was copied, by its ids: a paste gives them on only when asked.
+    pub overrides: BTreeMap<Id, Override>,
 }
 
 /// What a copy made: the clipboard's text, how many elements it holds, and what was left out of it, and why.
@@ -399,7 +402,20 @@ pub fn copy(m: &Model, ids: &[Id], view: Option<Id>) -> Result<Copied, String> {
     clip.pinned.clear();
     let project = clip.to_json()?;
     let head = serde_json::to_string(&source).map_err(|e| format!("the clipboard couldn't be written: {e}"))?;
-    let text = format!("{{\"bimcraft\":\"{KIND}\",\"version\":{VERSION},\"source\":{head},\"project\":{project}}}");
+    // How the view copied in draws them, whether it hides them aside. A key of its own: a version that knows none passes over it.
+    let given = view.and_then(|v| crate::graphics::graphics_of(m, v));
+    let overrides: BTreeMap<Id, Override> = take
+        .iter()
+        .filter_map(|id| Some((*id, Override { hidden: false, shown: false, ..given?.elements.get(&m.guid(*id))?.clone() })))
+        .filter(|(_, o)| !o.is_empty())
+        .collect();
+    let drawn = if overrides.is_empty() {
+        String::new()
+    } else {
+        let o = serde_json::to_string(&overrides).map_err(|e| format!("the clipboard couldn't be written: {e}"))?;
+        format!("\"overrides\":{o},")
+    };
+    let text = format!("{{\"bimcraft\":\"{KIND}\",\"version\":{VERSION},\"source\":{head},{drawn}\"project\":{project}}}");
     Ok(Copied { text, count: take.len(), left_out })
 }
 
@@ -408,6 +424,8 @@ struct Raw<'a> {
     bimcraft: String,
     version: u32,
     source: Source,
+    #[serde(borrow, default)]
+    overrides: Option<&'a RawValue>,
     #[serde(borrow)]
     project: &'a RawValue,
 }
@@ -447,7 +465,11 @@ pub fn read(text: &str) -> Result<Clip, String> {
     if raw.source.ids.len() > crate::model::MAX_POINTS {
         return Err("the clipboard holds too many elements".into());
     }
-    Ok(Clip { source: raw.source, model })
+    // Overrides written another way by another version are left out, and the elements pasted all the same.
+    let mut overrides: BTreeMap<Id, Override> = raw.overrides.and_then(|o| serde_json::from_str(o.get()).ok()).unwrap_or_default();
+    let copied: BTreeSet<Id> = raw.source.ids.iter().copied().collect();
+    overrides.retain(|id, o| copied.contains(id) && o.check("the clipboard's override").is_ok() && o.check_patterns(&model).is_ok());
+    Ok(Clip { source: raw.source, model, overrides })
 }
 
 /// How a paste places what it pastes: Revit's Paste and its Aligned options.
@@ -476,6 +498,8 @@ pub struct Pasted {
     pub ids: Vec<Id>,
     /// What wasn't pasted, and why.
     pub left_out: Vec<String>,
+    /// What each was on the clipboard, and the view it was pasted into where the paste names one: (view, there, here).
+    placed: Vec<(Option<Guid>, Id, Id)>,
 }
 
 impl Clip {
@@ -703,6 +727,7 @@ pub fn paste(to: &mut Model, clip: &Clip, mode: &Mode, view: Option<Id>) -> Resu
         let one = paste_one(to, clip, t, models)?;
         out.ids.extend(one.ids);
         out.left_out.extend(one.left_out);
+        out.placed.extend(one.placed);
     }
     if out.ids.is_empty() {
         return Err(match out.left_out.first() {
@@ -711,6 +736,38 @@ pub fn paste(to: &mut Model, clip: &Clip, mode: &Mode, view: Option<Id>) -> Resu
         });
     }
     Ok(out)
+}
+
+/// Gives what `made` pasted the graphic overrides it was copied with, in the view each was pasted into (`view`, the open one,
+/// where the paste names none). Returns how many it gave.
+pub fn override_pasted(to: &mut Model, clip: &Clip, made: &Pasted, view: Option<Id>) -> usize {
+    let mut given = 0;
+    for (into, old, new) in &made.placed {
+        let Some(o) = clip.overrides.get(old) else { continue };
+        // A dependent view draws by its parent's graphics.
+        let Some(into) = into.and_then(|g| to.elements.id(g)).or(view).and_then(|v| to.elements.id(to.plan_source(v))) else { continue };
+        if crate::graphics::graphics_of(to, into).is_none() || !crate::graphics::draws_in(to, Some(into), *new) {
+            continue;
+        }
+        let guid = to.guid(*new);
+        let mut o = crate::commands::overrides::taken(to, o, guid, None);
+        if o.is_empty() {
+            continue;
+        }
+        // A fill pattern this project hasn't comes along; one it has by that name is its own.
+        for name in o.patterns_mut() {
+            if !to.fill_patterns.contains_key(name)
+                && let Some(p) = clip.model.fill_patterns.get(name)
+            {
+                to.fill_patterns.insert(name.clone(), p.clone());
+            }
+        }
+        if let Some(g) = to.elements.get_mut(into).and_then(crate::graphics::graphics_mut) {
+            g.elements.insert(guid, o);
+            given += 1;
+        }
+    }
+    given
 }
 
 /// Each level of the clipboard's project, here: the one `dz` higher, where this project has one.
@@ -1006,7 +1063,7 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
         });
     }
     if kept.is_empty() {
-        return Ok(Pasted { ids: Vec::new(), left_out });
+        return Ok(Pasted { left_out, ..Pasted::default() });
     }
     // Brought in as Insert from File brings elements: what they point at among themselves follows them.
     let mut src = from.clone();
@@ -1019,7 +1076,9 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
     renumber(to, &pasted);
     crate::irrigation::boxes::renamed(to, &pasted);
     left_out.extend(made.left_out);
-    Ok(Pasted { ids: pasted, left_out })
+    let into = t.view.as_ref().map(|(v, _)| *v);
+    let placed = ids.iter().filter_map(|id| Some((into, *id, *made.ids.get(id)?))).collect();
+    Ok(Pasted { ids: pasted, left_out, placed })
 }
 
 /// Door or window `o` of `from`, whose wall wasn't copied, in a wall of `to` where it comes to be: moved `by`, on the

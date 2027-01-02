@@ -52,6 +52,7 @@ mod dock;
 mod dormercut;
 mod double_click;
 mod draw;
+mod duplicate;
 mod editor;
 mod electrical;
 mod export;
@@ -71,6 +72,7 @@ mod framing_ui;
 mod gpu;
 mod halftone;
 pub mod keys;
+mod overrides;
 mod pictures;
 mod plant_pick;
 mod plants;
@@ -1882,6 +1884,16 @@ pub struct BimApp {
     pub(crate) paste_asked: Option<(clipboard::PasteMode, f64, Option<editor::tabs::DocId>)>,
     /// Aligned to Selected Levels' or Selected Views' list, while it's open.
     pub(crate) paste_choose: Option<clipboard::Choose>,
+    /// Advanced Duplicate's box while it is open, and what was last ticked in it, for the next one.
+    pub(crate) duplicate_dialog: Option<duplicate::DuplicateDialog>,
+    pub(crate) duplicate_include: bimcraft_core::duplicate::Include,
+    /// An element's graphic overrides copied, which Paste Graphic Overrides gives to others.
+    pub(crate) overrides_held: Option<bimcraft_core::graphics::Override>,
+    /// The view whose overrides of elements Paste View's Graphic Overrides gives to others.
+    pub(crate) view_overrides_held: Option<bimcraft_core::ids::Guid>,
+    /// Paste's options: whether clicks go on pasting, and whether what's pasted takes the overrides it was copied with.
+    pub(crate) paste_multiple: bool,
+    pub(crate) paste_overrides: bool,
     /// Ctrl+V's question in a 3D view, while it's asked: the clipboard it would paste.
     pub(crate) paste_where: Option<clipboard::Pasting>,
     /// Scale's popups: how it scales, the percentage and the length typed.
@@ -3476,6 +3488,12 @@ impl BimApp {
             copied_picture: None,
             family_clip: None,
             paste_choose: None,
+            duplicate_dialog: None,
+            duplicate_include: bimcraft_core::duplicate::Include::ALL,
+            overrides_held: None,
+            view_overrides_held: None,
+            paste_multiple: false,
+            paste_overrides: false,
             paste_where: None,
             scaling: scale::Options { percent: "100".into(), ..Default::default() },
             arraying: array::Options::default(),
@@ -5022,6 +5040,12 @@ impl BimApp {
         // Excavate's picking ends with Enter, as with Finish Picking.
         if enter && self.tool == Tool::DormerCut {
             self.dormer_cut_finish();
+            enter = false;
+        }
+        // Place Multiple ends with Enter, as with Esc, what was pasted last staying selected.
+        if enter && self.tool == Tool::Paste && self.paste_multiple {
+            self.set_tool(Tool::Modify);
+            self.status = Status::default();
             enter = false;
         }
         if enter && self.tool == Tool::AlignMaterial {
@@ -9222,7 +9246,18 @@ impl BimApp {
     /// screen is copied as it is looked at now, so the copy keeps the angle and zoom the hand left it at, which the
     /// default view itself never stores.
     pub(crate) fn duplicate_3d(&mut self, view: Option<Id>, mode: &'static str) {
-        let mut p = json!({"view": view.map_or(json!("{3D}"), |id| json!(id)), "mode": mode});
+        self.duplicate_taking(view, json!({"mode": mode}));
+    }
+
+    /// A duplicate of `view` (none for the default `{3D}`), with what else `p` asks of the command, opened.
+    pub(crate) fn duplicate_taking(&mut self, view: Option<Id>, mut p: Value) {
+        if let Some(key) = view
+            && !matches!(self.session.model.elements.get(key), Some(Element::View3D(_)))
+        {
+            p["view"] = json!(key);
+            return self.duplicate_opened(p);
+        }
+        p["view"] = view.map_or(json!("{3D}"), |id| json!(id));
         if self.sheet == Sheet::View3D
             && self.active_3d() == view
             && let Some(cam) = self.orbit.camera
@@ -9258,10 +9293,12 @@ impl BimApp {
     /// A duplicate of view `key`: sections open as sections, elevations keep their type, plans the kind of plan (floor or
     /// ceiling) on screen.
     pub(crate) fn duplicate_view_of(&mut self, key: Id, mode: &'static str) {
-        if matches!(self.session.model.elements.get(key), Some(Element::View3D(_))) {
-            return self.duplicate_3d(Some(key), mode);
-        }
-        if let Some(id) = self.run("duplicate_view", json!({"view": key, "mode": mode})).and_then(|r| r["id"].as_u64()) {
+        self.duplicate_taking(Some(key), json!({"mode": mode}));
+    }
+
+    /// `duplicate_view` with `p`, of a view that isn't a 3D one, and the copy opened.
+    fn duplicate_opened(&mut self, p: Value) {
+        if let Some(id) = self.run("duplicate_view", p).and_then(|r| r["id"].as_u64()) {
             self.open_sheet(if matches!(self.session.model.elements.get(id), Some(Element::DraftingView(_))) {
                 Sheet::Drafting(id)
             } else if matches!(self.session.model.elements.get(id), Some(Element::Section(_) | Element::Elevation(_))) {
@@ -9368,6 +9405,9 @@ impl BimApp {
                     if ui.add_enabled(!table || mode == "duplicate", egui::Button::new(t(label))).clicked() {
                         self.duplicate_plan(mode);
                     }
+                }
+                if ui.add_enabled(!table, egui::Button::new(t(msg!("Advanced Duplicate…")))).clicked() {
+                    self.ask_duplicate(self.plan_key().or_else(|| self.active_3d()));
                 }
             });
             let tip = msg!(
@@ -10668,13 +10708,13 @@ impl BimApp {
             self.options_rect = if shown.inner { shown.response.rect } else { Rect::NOTHING };
             return;
         }
-        // Nothing to set: Modify, and a paste being placed.
+        // Nothing to set: Modify, and a level being picked for a paste.
         // Edit Group, a railing's Edit Hosts and a view edited on its sheet have their Finish there, whatever the tool.
         let mode = self.editing_group().is_some() || self.railing_hosts.is_some() || self.through.is_some();
         if self.context().is_none()
             && self.pipes_to_slope().is_empty()
             && self.box_selected().is_none()
-            && matches!(self.tool, Tool::Modify | Tool::Paste | Tool::PickLevel)
+            && matches!(self.tool, Tool::Modify | Tool::PickLevel)
             && self.note_edit.is_none()
             && !mode
         {
@@ -10765,6 +10805,7 @@ impl BimApp {
                 return;
             }
             match self.tool {
+                Tool::Paste => self.paste_options(ui),
                 Tool::Wall(_) => self.wall_options(ui),
                 Tool::ReferencePlane(_) | Tool::Grid(_) | Tool::RoomSeparator(_) if self.profile != crate::style::Profile::Rev => {
                     self.datum_offset(ui);
@@ -11705,6 +11746,9 @@ impl BimApp {
                 return msg!(
                     "Click points along what to measure: each length and the total read beside them. Click the first point again to close it and read its area; Enter ends the chain, Esc clears it."
                 );
+            }
+            (_, Tool::Paste) if self.paste_multiple => {
+                return msg!("Click where the pasted elements go, as many times as you need. Enter or Esc finishes.");
             }
             (Sheet::View3D, Tool::Paste) => return msg!("Click on the work plane where the pasted elements go. Esc cancels."),
             (Sheet::View3D | Sheet::Section(_), Tool::WallSweep) => {
@@ -12810,6 +12854,7 @@ impl BimApp {
         self.work_plane_window(ctx);
         self.ids_of_selection_window(ctx);
         self.paste_window(ctx);
+        self.duplicate_window(ctx);
         self.scale_window(ctx);
         self.array_window(ctx);
         self.selection_filter_window(ctx);
