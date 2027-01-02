@@ -2744,7 +2744,9 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 // No view: the last phase's composition and top.
                 let depth = m.floor_depth_at(f, None);
                 let top = m.floor_top_at(f, None);
-                let offset = m.floor_snapshot_at(f, None).and_then(|c| c.top_offset).unwrap_or(f.offset);
+                // The top as the layer set's usage below already has it: a
+                // demolished top layer inherited past its phase took it down.
+                let offset = m.floor_top_offset_at(f, None);
                 let level = top.g == P2(0.0, 0.0) && f.shape.is_empty();
                 let solid = m.shape_solid(f);
                 let shape = if level {
@@ -4406,8 +4408,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             let depth: f64 = layers.iter().map(|l| l.thickness.max(0.0)).sum();
             let (profile, bottom, rise, axis, offset) = match e {
                 Element::Floor(f) => {
-                    let top = m.floor_snapshot_at(f, None).and_then(|c| c.top_offset).unwrap_or(f.offset);
-                    (w.profile(&region.boundary, &region.openings), top - depth, depth, ".AXIS3.", real(top))
+                    // The cell's top: the element's plus its rise, its
+                    // structure staying put and its finish growing up, as
+                    // drawn — body and layer set usage alike.
+                    let top_cell = m.floor_top_offset_at(f, None) + m.floor_region_rise(e, region, None);
+                    (w.profile(&region.boundary, &region.openings), top_cell - depth, depth, ".AXIS3.", real(top_cell))
                 }
                 Element::Ceiling(c) => (
                     w.profile(&region.boundary, &region.openings),

@@ -301,7 +301,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Stropní svítidlo"
 
-#: crates/core/src/render.rs:9875
+#: crates/core/src/render.rs:9901
 #: crates/core/src/schedule/lists.rs:20
 msgid "Ceiling Plan"
 msgstr "Půdorys podhledu"
@@ -509,8 +509,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:12322
-#: crates/core/src/render.rs:12919
+#: crates/core/src/render.rs:12399
+#: crates/core/src/render.rs:12996
 msgid "DN"
 msgstr "DOLŮ"
 
@@ -912,7 +912,7 @@ msgstr "Šoupátko"
 #: crates/core/src/family.rs:5778
 #: crates/core/src/model.rs:9144
 #: crates/core/src/railings/starters.rs:141
-#: crates/core/src/view3d.rs:4662
+#: crates/core/src/view3d.rs:4667
 msgid "Glass"
 msgstr "Sklo"
 
@@ -1399,7 +1399,7 @@ msgstr "Hydroizolační fólie"
 #: crates/core/src/commands.rs:38158
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5778
-#: crates/core/src/model.rs:14679
+#: crates/core/src/model.rs:14726
 #: crates/core/src/quantities.rs:140
 #: crates/core/src/railings/starters.rs:173
 msgid "Metal"
@@ -1434,7 +1434,7 @@ msgid "Multi-Category Tag"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:9344
+#: crates/core/src/render.rs:9360
 msgid "NOT ENCLOSED"
 msgstr "NEUZAVŘENÝ OBVOD"
 
@@ -1829,8 +1829,8 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:9344
-#: crates/core/src/render.rs:9714
+#: crates/core/src/render.rs:9360
+#: crates/core/src/render.rs:9740
 msgid "REDUNDANT"
 msgstr "NADBYTEČNÁ"
 
@@ -2646,8 +2646,8 @@ msgstr ""
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:12322
-#: crates/core/src/render.rs:12919
+#: crates/core/src/render.rs:12399
+#: crates/core/src/render.rs:12996
 msgid "UP"
 msgstr "NAHORU"
 
@@ -2992,11 +2992,11 @@ msgstr "žádné"
 msgid "spatial"
 msgstr ""
 
-#: crates/core/src/model.rs:18636
+#: crates/core/src/model.rs:18683
 msgid "{count} risers at {each} = {total}"
 msgstr ""
 
-#: crates/core/src/model.rs:18638
+#: crates/core/src/model.rs:18685
 msgid "{count} treads at {each} = {total}"
 msgstr ""
 

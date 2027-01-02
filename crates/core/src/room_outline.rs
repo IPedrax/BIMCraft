@@ -1240,6 +1240,7 @@ pub(crate) fn follow(s: &mut Session, before: &Model) -> Result<(), String> {
                     Element::Wall(_)
                         | Element::Room(_)
                         | Element::RoomSeparator(_)
+                        | Element::Door(_)
                         | Element::Floor(_)
                         | Element::Ceiling(_)
                         | Element::Level(_)
@@ -1272,7 +1273,8 @@ pub(crate) fn follow(s: &mut Session, before: &Model) -> Result<(), String> {
         }
     }
     // A boundary actor changed — a wall demolished, deleted or moved, a room or a
-    // separator come or gone: a later phase with no snapshot of its own follows too,
+    // separator come or gone, a door demolished, made in its place or marked an
+    // aperture: a later phase with no snapshot of its own follows too,
     // where the division there is no longer the one it inherits. A wall demolished in
     // New Construction still bounds New Construction, drawn demolished; the phase after
     // is where the regions unite, and that phase gets its snapshot then. A phase merely
@@ -1281,7 +1283,7 @@ pub(crate) fn follow(s: &mut Session, before: &Model) -> Result<(), String> {
         [m.elements.get(*id), before.elements.get(*id)]
             .into_iter()
             .flatten()
-            .any(|e| matches!(e, Element::Wall(_) | Element::Room(_) | Element::RoomSeparator(_)))
+            .any(|e| matches!(e, Element::Wall(_) | Element::Room(_) | Element::RoomSeparator(_) | Element::Door(_)))
     });
     if actor_changed {
         for (id, snapshots) in ending.clone() {
@@ -1564,6 +1566,36 @@ pub fn room_boundary(m: &Model, room_id: Id, phase: &str) -> Option<Region> {
 /// not in the standing division, and reading only that would leave it no floor to
 /// configure. Looking writes nothing either way.
 fn division_for_room(m: &Model, e: &Element, id: Id, phase: &str, guid: Guid) -> Vec<OutlineRegion> {
+    // A slab that does not face the room in this phase has no cell of it,
+    // whatever a standing snapshot names: the yard slab projected under a
+    // bedroom a storey above it counted its area as the bedroom's floor
+    // through the snapshot an older division left on it, while the tooth
+    // drawn on the yard level with its top at the bedroom's base is part
+    // of that floor. The cota decides, not the level either was drawn on:
+    // a floor's top at the room's base, a ceiling's underside at its top,
+    // within the same reach the surface list takes.
+    let faces_room = match e {
+        Element::Floor(f) => m
+            .elements
+            .get(guid)
+            .and_then(|room| match room {
+                Element::Room(room) => Some(m.room_span(room).0),
+                _ => None,
+            })
+            .is_some_and(|base| (m.floor_top_at(f, Some(phase)).z - base).abs() <= SURFACE_AT_ROOM_LIMIT),
+        Element::Ceiling(c) => m
+            .elements
+            .get(guid)
+            .and_then(|room| match room {
+                Element::Room(room) => Some(m.room_span(room).1),
+                _ => None,
+            })
+            .is_some_and(|top| (m.elevation(c.level) + m.ceiling_bottom_offset_at(c, Some(phase)) - top).abs() <= SURFACE_AT_ROOM_LIMIT),
+        _ => true,
+    };
+    if !faces_room {
+        return Vec::new();
+    }
     let names = |regions: &[OutlineRegion]| {
         regions.iter().any(|r| r.room == Some(guid) || r.exterior_room == Some(guid) || r.interior_room == Some(guid))
     };
@@ -1591,11 +1623,16 @@ fn division_for_room(m: &Model, e: &Element, id: Id, phase: &str, guid: Guid) ->
 pub fn division(m: &Model, e: &Element, id: Id, phase: &str) -> Vec<OutlineRegion> {
     let standing = regions_at(m, e, Some(phase)).map(|regions| regions.to_vec());
     match compute(m, id, phase) {
-        Ok(regions) if !regions.is_empty() => match &standing {
+        // Cut now and empty is a division too: no room's cell stands on
+        // this slab in this phase, and the standing snapshot naming one
+        // there is stale — a slab of the storey below projected under a
+        // room counted the room's area through it. Only a slab that
+        // cannot be cut now keeps its snapshot's division.
+        Ok(regions) => match &standing {
             Some(old) => preserve(old, regions),
             None => regions,
         },
-        _ => standing.unwrap_or_default(),
+        Err(_) => standing.unwrap_or_default(),
     }
 }
 
@@ -1617,8 +1654,9 @@ pub fn regions_read(m: &Model, e: &Element, id: Id, phase: Option<&str>) -> Opti
         return Some(regions.to_vec());
     }
     let phase = m.floor_phase(phase)?;
-    let division = division(m, e, id, phase);
-    Some(if division.is_empty() { regions.to_vec() } else { division })
+    // Empty where the boundary as it stands cuts no cell: the snapshot's
+    // stale cell is not drawn back over the element whole.
+    Some(division(m, e, id, phase))
 }
 
 /// What of `regions` lies outside the element's own outline — the strip
@@ -1640,8 +1678,14 @@ pub(crate) fn outside_area(boundary: &[P2], openings: &[Vec<P2>], regions: &[Out
 /// pieces whose division names a room the picked piece's division names,
 /// each with its regions of those rooms — the picked piece with its whole
 /// division. Selecting or marking any piece marks the set, its areas
-/// summed, as the room's own surface list has it.
-pub fn slab_set(m: &Model, id: Id, phase: &str) -> Vec<(Id, Vec<OutlineRegion>)> {
+/// summed, as the room's own surface list has it. Where the pick's point
+/// `at` is known and lies in a cell of the picked piece, only that cell's
+/// room is the set: one slab under two rooms demarcates the room clicked,
+/// not both, while a room's floor in two elements still marks together,
+/// every piece's cell of that room. No point, or a point in no room's cell
+/// — on the strip under a wall, picked by its edge — keeps the whole division's
+/// rooms, as a pick with no point of its own has it.
+pub fn slab_set(m: &Model, id: Id, phase: &str, at: Option<P2>) -> Vec<(Id, Vec<OutlineRegion>)> {
     let Some(e) = m.elements.get(id) else { return Vec::new() };
     let ceiling = match e {
         Element::Ceiling(_) => true,
@@ -1649,7 +1693,15 @@ pub fn slab_set(m: &Model, id: Id, phase: &str) -> Vec<(Id, Vec<OutlineRegion>)>
         _ => return Vec::new(),
     };
     let mine = division(m, e, id, phase);
-    let rooms: Vec<Guid> = mine.iter().filter_map(|region| region.room).collect();
+    let picked_room = at.and_then(|p| {
+        mine.iter()
+            .find(|region| geom::contains(&region.boundary, p) && !region.openings.iter().any(|o| geom::contains(o, p)))
+            .and_then(|region| region.room)
+    });
+    let rooms: Vec<Guid> = match picked_room {
+        Some(room) => vec![room],
+        None => mine.iter().filter_map(|region| region.room).collect(),
+    };
     if rooms.is_empty() {
         return vec![(id, mine)];
     }
@@ -1658,7 +1710,7 @@ pub fn slab_set(m: &Model, id: Id, phase: &str) -> Vec<(Id, Vec<OutlineRegion>)>
         if matches!(other, Element::Ceiling(_)) != ceiling || !matches!(other, Element::Floor(_) | Element::Ceiling(_)) {
             continue;
         }
-        let regions: Vec<OutlineRegion> = if *other_id == id {
+        let regions: Vec<OutlineRegion> = if *other_id == id && picked_room.is_none() {
             mine.clone()
         } else {
             division(m, other, *other_id, phase)
@@ -1723,6 +1775,130 @@ pub fn boundary_outside_own_cells(m: &Model, e: &Element, phase: Option<&str>, r
         let mut left: Vec<(f64, f64)> = vec![(0.0, length)];
         for (h0, h1) in inside {
             left = left.into_iter().flat_map(|(s0, s1)| [(s0, s1.min(h0)), (s0.max(h1), s1)]).filter(|(s0, s1)| s1 - s0 > TOL).collect();
+        }
+        out.extend(left.into_iter().map(|(s0, s1)| vec![a + u * s0, a + u * s1]));
+    }
+    out
+}
+
+/// The set of pieces a slab's drawing reads its regions against, as the
+/// selection's marking reads it ([`slab_set`] with no picked point): this
+/// piece's regions as the plan already read them, and every other piece of
+/// the same kind with its regions of the rooms this piece's division names,
+/// from the division as it stands. A ceiling in two parts with the strip a
+/// demolished wall left between them is one surface of the united room, and
+/// neither part alone sees the whole of it: the strip stands on one part,
+/// the cell beyond it on the other. `cache` holds each piece's division for
+/// the drawing pass, so a plan of many pieces cuts each once, not once per
+/// piece drawn.
+pub fn slab_room_context(
+    m: &Model,
+    id: Id,
+    phase: &str,
+    own: &[OutlineRegion],
+    cache: &mut BTreeMap<Id, Vec<OutlineRegion>>,
+) -> Vec<(Id, Vec<OutlineRegion>)> {
+    let Some(e) = m.elements.get(id) else { return Vec::new() };
+    let ceiling = match e {
+        Element::Ceiling(_) => true,
+        Element::Floor(_) => false,
+        _ => return Vec::new(),
+    };
+    let rooms: Vec<Guid> = own.iter().filter_map(|region| region.room).collect();
+    if rooms.is_empty() {
+        return Vec::new();
+    }
+    cache.entry(id).or_insert_with(|| own.to_vec());
+    let mut out = vec![(id, own.to_vec())];
+    for (other_id, other) in &m.elements {
+        if *other_id == id || matches!(other, Element::Ceiling(_)) != ceiling || !matches!(other, Element::Floor(_) | Element::Ceiling(_)) {
+            continue;
+        }
+        let regions: Vec<OutlineRegion> = cache
+            .entry(*other_id)
+            .or_insert_with(|| division(m, other, *other_id, phase))
+            .iter()
+            .filter(|region| region.room.is_some_and(|room| rooms.contains(&room)))
+            .cloned()
+            .collect();
+        if !regions.is_empty() {
+            out.push((*other_id, regions));
+        }
+    }
+    out
+}
+
+/// The stretches where two regions of `context` meet inside one room with
+/// one effective composition and one status in `phase`: no frontier stands
+/// there in the drawing. After a partition is demolished the united room's
+/// ceiling is cell, strip and cell again, and the stretches they share are
+/// the demolished wall's faces — drawn, they separate a ceiling the room
+/// and the selection both have whole. Regions of different rooms, or of one
+/// room finished differently on either side, keep their frontier: before
+/// the demolition the wall limits, and a finish change is a line. A shared
+/// stretch is the collinear overlap of the two perimeters, so a strip
+/// ending partway along a cell's edge (a T junction) suppresses that part
+/// of the edge and no more.
+pub fn internal_region_edges(m: &Model, phase: Option<&str>, context: &[(&Element, &OutlineRegion)]) -> Vec<(P2, P2)> {
+    let read: Vec<_> = context
+        .iter()
+        .filter(|(_, region)| region.room.is_some() && region.span.is_none() && region.boundary.len() >= 3)
+        .map(|(e, region)| (*region, region_layers(m, e, region, phase), region_statuses(m, e, region, phase)))
+        .collect();
+    let mut out = Vec::new();
+    for (i, (region, layers, statuses)) in read.iter().enumerate() {
+        for (other, other_layers, other_statuses) in &read[i + 1..] {
+            if region.room != other.room || layers.as_ref() != other_layers.as_ref() || statuses != other_statuses {
+                continue;
+            }
+            for (a, b) in geom::ring_edges(&region.boundary) {
+                let length = a.dist(b);
+                if length <= TOL {
+                    continue;
+                }
+                let u = (b - a).unit();
+                for (c, d) in geom::ring_edges(&other.boundary) {
+                    if (c - a).cross(u).abs() > TOL || (d - a).cross(u).abs() > TOL {
+                        continue;
+                    }
+                    let (s0, s1) = ((c - a).dot(u), (d - a).dot(u));
+                    let (from, to) = (s0.min(s1).max(0.0), s0.max(s1).min(length));
+                    if to - from > TOL {
+                        out.push((a + u * from, a + u * to));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `ring` as two-point lines with the stretches lying on an internal edge
+/// ([`internal_region_edges`]) cut out, splitting at T junctions: a region's
+/// perimeter, a status band's outline or a slab's original boundary, none
+/// of which stands where two regions of one room and one composition meet.
+/// A two-point ring is one segment, not a closed ring of two. With no
+/// internal edge the ring stands whole, as it always has.
+pub fn lines_outside_internal_edges(ring: &[P2], edges: &[(P2, P2)]) -> Vec<Vec<P2>> {
+    if edges.is_empty() || ring.len() < 2 {
+        return vec![ring.to_vec()];
+    }
+    let segments: Vec<(P2, P2)> = if ring.len() == 2 { vec![(ring[0], ring[1])] } else { geom::ring_edges(ring).collect() };
+    let mut out = Vec::new();
+    for (a, b) in segments {
+        let length = a.dist(b);
+        if length <= TOL {
+            continue;
+        }
+        let u = (b - a).unit();
+        let mut left: Vec<(f64, f64)> = vec![(0.0, length)];
+        for &(c, d) in edges {
+            if (c - a).cross(u).abs() > TOL || (d - a).cross(u).abs() > TOL {
+                continue;
+            }
+            let (s0, s1) = ((c - a).dot(u), (d - a).dot(u));
+            let (from, to) = (s0.min(s1), s0.max(s1));
+            left = left.into_iter().flat_map(|(x0, x1)| [(x0, x1.min(from)), (x0.max(to), x1)]).filter(|(x0, x1)| x1 - x0 > TOL).collect();
         }
         out.extend(left.into_iter().map(|(s0, s1)| vec![a + u * s0, a + u * s1]));
     }

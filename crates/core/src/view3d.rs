@@ -3102,13 +3102,18 @@ fn slab_solids(m: &Model, id: Id, e: &Element, omitted: Option<&BTreeSet<Id>>, p
             // region covers (under the walls) in the element's.
             match crate::room_outline::regions_read(m, e, id, phase).filter(|_| f.shape.is_empty() && f.slope == 0.0) {
                 Some(regions) => {
-                    let top = m.elevation(f.level) + m.floor_snapshot_at(f, phase).and_then(|c| c.top_offset).unwrap_or(f.offset);
+                    // The element's top as every reader has it — a demolished top
+                    // layer inherited past its phase has taken the top down with
+                    // it — and a cell's own top that plus its rise: its structure
+                    // stays put and its finish grows up, as the sill over it does.
+                    let top = m.elevation(f.level) + m.floor_top_offset_at(f, phase);
                     for region in &regions {
                         let layers = crate::room_outline::region_layers(m, e, region, phase);
                         let depth: f64 = layers.iter().map(|l| l.thickness.max(0.0)).sum();
+                        let cell_top = top + m.floor_region_rise(e, region, phase);
                         let tex = layers.first().map_or(0, |l| skin(m, &l.material)) & TEXTURE;
                         for piece in crate::room_outline::region_pieces(region) {
-                            let face: Vec<P3> = piece.iter().map(|q| [q.0, q.1, top - depth]).collect();
+                            let face: Vec<P3> = piece.iter().map(|q| [q.0, q.1, cell_top - depth]).collect();
                             slabs(&mut out, m, id, SLAB, face, depth, tex, omitted, &f.shaft_exclusions);
                         }
                     }

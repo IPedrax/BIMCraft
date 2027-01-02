@@ -14478,6 +14478,66 @@ impl Model {
         Some((P2(placed.origin[0], placed.origin[1]), P2(u[0], u[1]), placed.origin[2]))
     }
 
+    /// How much of a floor build-up stands above its structure: the layers
+    /// before the first structure layer, a demolished one not counting. A
+    /// build-up with no structure layer is all above where it would stand,
+    /// and an empty one — a shaft a room opened — has nothing there.
+    fn layers_above_structure(layers: &[Layer]) -> f64 {
+        let mut total = 0.0;
+        for layer in layers {
+            if layer.function == Function::Structure {
+                return total;
+            }
+            if !layer.demolished {
+                total += layer.thickness;
+            }
+        }
+        total
+    }
+
+    /// How far a room's floor cell `region` of floor element `e` finishes
+    /// above the element's own top in `phase` (none: the last): the structure
+    /// stays where it is and the build-up above it grows up, so a cell
+    /// finished thicker there stands that much higher and a thinner one
+    /// settles — never the top pinned and the cell growing down through the
+    /// slab under it. The one rise every reader of the cell adds to the
+    /// element's top: the solid drawn and sectioned, the IFC part, what
+    /// stands hosted on the finished floor and a door's sill
+    /// ([`Model::opening_sill_rise_in_phase`]). A region with no build-up of
+    /// its own is the element's composition there and rises nothing. A
+    /// ceiling's cell is the mirror and needs no rise: its underside is
+    /// pinned and a thicker cell grows up from it.
+    pub(crate) fn floor_region_rise(&self, e: &Element, region: &OutlineRegion, phase: Option<&str>) -> f64 {
+        let Element::Floor(f) = e else { return 0.0 };
+        if region.layers.is_none() {
+            return 0.0;
+        }
+        let cell = Self::layers_above_structure(&crate::room_outline::region_layers(self, e, region, phase));
+        let own = Self::layers_above_structure(&self.floor_layers_at(f, phase));
+        cell - own
+    }
+
+    /// [`Model::floor_region_rise`] of the cell of floor `id` holding plan
+    /// point `q` in `phase` (none: the last); nothing outside every cell of
+    /// its own, in a cell's opening, or on a slab no room has cut — and no
+    /// division computed for those.
+    pub(crate) fn floor_region_rise_at(&self, e: &Element, id: Id, q: P2, phase: Option<&str>) -> f64 {
+        let Some(phase_name) = self.floor_phase(phase) else { return 0.0 };
+        let Some(regions) = crate::room_outline::regions_at(self, e, Some(phase_name)) else { return 0.0 };
+        if !regions.iter().any(|region| region.layers.is_some()) {
+            return 0.0;
+        }
+        let division = crate::room_outline::division(self, e, id, phase_name);
+        division
+            .iter()
+            .find(|region| {
+                region.layers.is_some()
+                    && geom::contains(&region.boundary, q)
+                    && !region.openings.iter().any(|opening| geom::contains(opening, q))
+            })
+            .map_or(0.0, |region| self.floor_region_rise(e, region, Some(phase_name)))
+    }
+
     /// How far a door's or window's sill rises in `phase` (none: the last) because
     /// the room's floor cell it stands in finished thicker there than the slab
     /// under it: the structure stays where it is and the build-up above it grows
@@ -14497,18 +14557,6 @@ impl Model {
         let centre = axis.at(o.offset, 0.0);
         let side = axis.tangent(o.offset).perp();
         let half = self.wall_thickness_at(w, Some(phase_name)) / 2.0;
-        let above_structure = |layers: &[Layer]| -> f64 {
-            let mut total = 0.0;
-            for layer in layers {
-                if layer.function == Function::Structure {
-                    return total;
-                }
-                if !layer.demolished {
-                    total += layer.thickness;
-                }
-            }
-            total
-        };
         let mut rise: Option<f64> = None;
         for (id, e) in &self.elements {
             let Element::Floor(f) = e else { continue };
@@ -14522,7 +14570,6 @@ impl Model {
                 continue;
             }
             let division = crate::room_outline::division(self, e, *id, phase_name);
-            let own = above_structure(&self.floor_layers_at(f, Some(phase_name)));
             for sign in [1.0, -1.0] {
                 let point = centre + side * (sign * (half + 10.0));
                 let Some(region) = division.iter().find(|region| {
@@ -14532,8 +14579,8 @@ impl Model {
                 }) else {
                     continue;
                 };
-                let cell = above_structure(&crate::room_outline::region_layers(self, e, region, Some(phase_name)));
-                rise = Some(rise.map_or(cell - own, |rise: f64| rise.max(cell - own)));
+                let cell = self.floor_region_rise(e, region, Some(phase_name));
+                rise = Some(rise.map_or(cell, |rise: f64| rise.max(cell)));
             }
         }
         rise.unwrap_or(0.0)
@@ -19381,6 +19428,14 @@ impl Model {
         self.room_lines_in(level, at, Some(&walls::Index::new(self)))
     }
 
+    /// [`Model::room_lines`] in `phase` (`None`: the last phase): the lines
+    /// a room placed in that phase is found among, so a plan of an earlier
+    /// phase offers the space as it stands there — a partition and the
+    /// rooms of a later phase do not divide it yet.
+    pub fn room_lines_at_phase(&self, level: impl Key, at: RoomArea, phase: Option<&str>) -> Vec<(P2, P2)> {
+        self.room_lines_in_phase(level, at, Some(&walls::Index::new(self)), phase)
+    }
+
     /// [`Model::room_lines`], the walls' joins found through `index`, or among every wall without one.
     pub(crate) fn room_lines_in(&self, level: impl Key, at: RoomArea, index: Option<&walls::Index>) -> Vec<(P2, P2)> {
         self.room_lines_in_phase(level, at, index, None)
@@ -19431,14 +19486,24 @@ impl Model {
     /// whatever its type, cuts nothing while it stands: the boundary runs through
     /// its opening along the wall and its two rooms stay two, as a bathroom's
     /// does; demolished in a phase, its leaf no longer divides that phase or the
-    /// ones after, and a new leaf divides from its own phase. A cased opening
+    /// ones after, and a new leaf divides from its own phase. Where the new
+    /// leaf stands in the demolished door's own vão, in the same host wall,
+    /// the demolished door's passage is cut only where the standing leaf does
+    /// not cover it: a substitute of the same width divides whole, a narrower
+    /// one leaves only the stretches beside it joining. A cased opening
     /// demolished divides again from that phase, as an infilled vão does. Only a
     /// passage in a straight room-bounding wall of `level`, its sill at the
     /// floor; a vão in a curved wall does not join, a declared limit.
     fn cut_passages(&self, level: Guid, phase: Option<&str>, lines: Vec<(P2, P2)>) -> Vec<(P2, P2)> {
         let at = phase.and_then(|name| self.phases.iter().position(|p| p == name)).unwrap_or_else(|| self.phases.len().saturating_sub(1));
-        // Each passage: its wall's start, unit axis, span along it, half thickness.
-        let mut passages: Vec<(P2, P2, f64, f64, f64)> = Vec::new();
+        // The spans along their host walls of the leaf doors standing in this
+        // phase: what a demolished door's passage must not cut through, where
+        // a substitute leaf stands in its vão.
+        let mut standing_leaves: Vec<(Guid, f64, f64)> = Vec::new();
+        // Each passage as drawn, before that subtraction: its host, its wall's
+        // start, unit axis, span along it, half thickness, and whether it is a
+        // demolished leaf's passage, the kind the standing leaves cut into.
+        let mut drawn: Vec<(Guid, P2, P2, f64, f64, f64, bool)> = Vec::new();
         for e in self.elements.values() {
             let Element::Door(o) = e else { continue };
             if o.sill > 300.0 {
@@ -19458,8 +19523,9 @@ impl Model {
                     || crate::phasing::value(self, e, crate::phasing::DEMOLISHED)
                         .and_then(|name| crate::phasing::index(self, name))
                         .is_some_and(|demolished| demolished < at);
-            let joins = if self.door_no_leaf(e) { standing } else { leaf_gone };
-            if !joins {
+            let no_leaf = self.door_no_leaf(e);
+            let joins = if no_leaf { standing } else { leaf_gone };
+            if !joins && !(!no_leaf && standing) {
                 continue;
             }
             let Some(w) = self.wall(o.host) else { continue };
@@ -19470,8 +19536,44 @@ impl Model {
             if axis.length() == 0.0 {
                 continue;
             }
-            let half = self.wall_thickness_at(w, phase) / 2.0;
-            passages.push((w.start, axis, o.offset - dims.width / 2.0, o.offset + dims.width / 2.0, half));
+            let (u0, u1) = (o.offset - dims.width / 2.0, o.offset + dims.width / 2.0);
+            if !no_leaf && standing {
+                standing_leaves.push((o.host, u0, u1));
+            }
+            if joins {
+                let half = self.wall_thickness_at(w, phase) / 2.0;
+                drawn.push((o.host, w.start, axis, u0, u1, half, !no_leaf));
+            }
+        }
+        // Each passage: its wall's start, unit axis, span along it, half thickness.
+        let mut passages: Vec<(P2, P2, f64, f64, f64)> = Vec::new();
+        for (host, start, axis, u0, u1, half, demolished_leaf) in drawn {
+            // A standing aperture joins over its whole span, as marked; a
+            // demolished leaf's passage keeps only the stretches no standing
+            // leaf in the same host covers.
+            let mut spans = vec![(u0, u1)];
+            if demolished_leaf {
+                for &(leaf_host, b0, b1) in &standing_leaves {
+                    if leaf_host != host {
+                        continue;
+                    }
+                    spans = spans
+                        .into_iter()
+                        .flat_map(|(s, e)| {
+                            let mut parts = Vec::new();
+                            if s < b0 {
+                                parts.push((s, e.min(b0)));
+                            }
+                            if b1 < e {
+                                parts.push((s.max(b1), e));
+                            }
+                            parts
+                        })
+                        .filter(|(s, e)| e - s > TOL)
+                        .collect();
+                }
+            }
+            passages.extend(spans.into_iter().map(|(s, e)| (start, axis, s, e, half)));
         }
         if passages.is_empty() {
             return lines;

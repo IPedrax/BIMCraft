@@ -746,6 +746,12 @@ pub struct Canvas {
     woke: Option<f64>,
     /// The selection a drag from an element replaced, for a drag that turns out a click.
     prior: Option<Vec<Id>>,
+    /// Where in the plan each selected element was clicked, by element: a
+    /// floor or ceiling the rooms have cut demarcates the room of the cell
+    /// clicked, not every room of the slab. A pick with no one point of its
+    /// own — a selection box, a schedule row — leaves none, and the whole
+    /// division is demarcated as before.
+    picked_at: BTreeMap<Id, P2>,
     /// What the last point a tool previewed snapped to this frame, if one did.
     pub(crate) found: Cell<Option<Found>>,
     /// Where the last inference badge was drawn this frame, for the live reading to keep off it.
@@ -836,6 +842,7 @@ impl Default for Canvas {
             bar: Rect::NOTHING,
             woke: None,
             prior: None,
+            picked_at: BTreeMap::new(),
             found: Cell::new(None),
             badge: Cell::new(None),
             pins: RefCell::new(crate::guide_refs::Pins::default()),
@@ -1040,6 +1047,7 @@ impl Canvas {
             room: self.room,
             level: self.level,
             under: self.under.clone(),
+            picked_at: self.picked_at.clone(),
             ..Canvas::default()
         }
     }
@@ -5099,7 +5107,7 @@ impl BimApp {
                 lit_rooms.push(id);
             }
             let view_phase =
-                self.graphics_now().phase.filter(|phase| model.phases.contains(phase)).or_else(|| model.phases.last().cloned());
+                self.graphics_shown().phase.filter(|phase| model.phases.contains(phase)).or_else(|| model.phases.last().cloned());
             if let Some(view_phase) = view_phase {
                 for id in lit_rooms {
                     // The room being configured is demarcated in the phase the
@@ -5146,7 +5154,7 @@ impl BimApp {
         // selection has it; the cells stand over it in the picked colour.
         {
             let view_phase =
-                self.graphics_now().phase.filter(|phase| model.phases.contains(phase)).or_else(|| model.phases.last().cloned());
+                self.graphics_shown().phase.filter(|phase| model.phases.contains(phase)).or_else(|| model.phases.last().cloned());
             if let Some(view_phase) = view_phase {
                 for id in &self.selection {
                     let Some(element) = model.elements.get(*id) else { continue };
@@ -5164,16 +5172,20 @@ impl BimApp {
                     // The pieces inside one perimeter are one surface:
                     // picking any piece marks the set, every part's cell
                     // of the room together, the strip a demolished wall
-                    // left between ceiling parts included.
-                    let cells: Vec<bimcraft_core::model::OutlineRegion> = bimcraft_core::room_outline::slab_set(&model, *id, &view_phase)
-                        .into_iter()
-                        .flat_map(|(_, regions)| regions)
-                        .collect();
+                    // left between ceiling parts included. The room is
+                    // the clicked cell's, where the click's point is
+                    // known: one slab under two rooms demarcates the
+                    // room clicked, not both.
+                    let cells: Vec<bimcraft_core::model::OutlineRegion> =
+                        bimcraft_core::room_outline::slab_set(&model, *id, &view_phase, self.canvas.picked_at.get(id).copied())
+                            .into_iter()
+                            .flat_map(|(_, regions)| regions)
+                            .collect();
                     if !cells.iter().any(|region| region.room.is_some() || region.layers.is_some()) {
                         continue;
                     }
                     let accent = crate::curtain::picked_part_color();
-                    // Every cell of the division is demarcated, not only the
+                    // Every cell of the set is demarcated, not only the
                     // ones with a composition of their own: the bedroom's
                     // cell stands with the element's layers where only the
                     // bathroom was given its own, and lighting own cells
@@ -6392,14 +6404,20 @@ impl BimApp {
         }
         if mods.shift {
             self.selection.retain(|id| !found.contains(id));
+            self.canvas.picked_at.retain(|id, _| self.selection.contains(id));
         } else if mods.command {
             for id in found {
                 if !self.selection.contains(&id) {
                     self.selection.push(id);
                 }
             }
+            self.canvas.picked_at.retain(|id, _| self.selection.contains(id));
         } else {
             self.selection = found;
+            // A fresh selection has no clicked point yet: the click that
+            // made it records its own after this, and a box or a schedule
+            // row, which has no one point, leaves the demarcation whole.
+            self.canvas.picked_at.clear();
         }
         // Rows picked in a schedule leave the ribbon as it is: its tab came up with it.
         if !self.selection.is_empty() && !self.table_on_screen() {
@@ -6596,7 +6614,17 @@ impl BimApp {
                 // A chain Tab lit is taken whole; a plain click still takes the one line under the pointer.
                 let chain = self.canvas.chain_members();
                 let picked = if chain.is_empty() { hovered.into_iter().collect() } else { chain };
-                self.pick_up(picked, mods);
+                self.pick_up(picked.clone(), mods);
+                // Where each picked element was clicked: a slab the rooms
+                // have cut demarcates the room of the cell clicked. A
+                // Shift click took its element away and records nothing.
+                if !mods.shift {
+                    for id in picked {
+                        if self.selection.contains(&id) {
+                            self.canvas.picked_at.insert(id, v.mm(at));
+                        }
+                    }
+                }
                 self.canvas.chain_clear();
             }
             Tool::PickNewHost => self.rehost_click(hovered, v.mm(at), SNAP / v.scale),
@@ -10490,7 +10518,13 @@ impl BimApp {
                 return;
             }
             Tool::Room => {
-                if let Some(g) = geom::region_at(&m.room_lines(level, m.room_area), v.mm(q), TOL) {
+                // The room a click would get in this view's phase, resolved
+                // as the view shows it: in an Existing plan the partition
+                // and rooms of New Construction do not divide the space
+                // yet, and reading the last phase's lines marked one of
+                // those rooms instead of the whole area standing there.
+                let phase = self.graphics_shown().phase.filter(|phase| m.phases.contains(phase));
+                if let Some(g) = geom::region_at(&m.room_lines_at_phase(level, m.room_area, phase.as_deref()), v.mm(q), TOL) {
                     p.add(Shape::closed_line(g.outer.iter().map(|pt| sc.screen(*pt)).collect(), stroke));
                     let (area, unit) = m.area(g.area());
                     label(cursor, format!("{area:.2} {unit}"));
