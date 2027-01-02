@@ -1,9 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>ProjectNorth</title>
-<g transform="translate(-0.98 -0.2) scale(1.4208)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M12 4l4.7 13-4.7-2.7L7.3 17Z" fill="#dededc"/>
-<path d="M4.8 9.3a8 8 0 1 0 8.6-5.9 M3.3 5.9l1.5 3.8 3.4-2.1" fill="none"/>
-</g>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M7.41 17.74 L6.10 20.11 L5.04 22.60 L4.25 25.19 L3.74 27.85 L3.50 30.54 L3.55 33.25 L3.88 35.94 L4.49 38.57 L5.37 41.13 L6.51 43.58 L7.90 45.90 L9.53 48.07 L11.38 50.05 L13.42 51.82 L15.64 53.37 L18.01 54.69 L20.50 55.74 L23.09 56.53 L25.74 57.05 L28.44 57.29 L31.14 57.24 L33.83 56.91 L36.47 56.30 L39.03 55.42 L41.48 54.28 L43.80 52.88 L45.96 51.25 L47.94 49.41 L49.72 47.36 L51.27 45.15 L52.58 42.78 L53.64 40.29 L54.43 37.70 L54.95 35.04 L55.18 32.35 L55.13 29.64 L54.80 26.96" stroke="#8C95A3" stroke-width="3"/>
+<path d="M47.12 11.14 L47.46 27.66 L60.50 22.27Z" fill="#8C95A3" fill-rule="evenodd"/>
+<path d="M29.34 6.71 L42.27 46.06 L29.34 38.75 L16.41 46.06Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
 </g>
 </svg>

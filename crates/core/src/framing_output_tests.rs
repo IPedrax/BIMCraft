@@ -74,6 +74,32 @@ fn in_3d_a_framed_walls_studs_are_its_own_with_nothing_between_them_and_hidden_f
 }
 
 #[test]
+fn an_elevation_sees_a_beam_between_studs_even_when_the_wall_spans_the_whole_beam() {
+    let mut s = Session::new();
+    let wall = cabin(&mut s, false);
+    run(&mut s, "type", json!({"category": "beam", "name": "B", "width": 100, "depth": 250, "material": "Timber"}));
+    let beam = first(&run(&mut s, "beam", json!({"type": "B", "points": [[1000, 150], [6000, 150]], "offset": 1600})));
+    let front = first(&run(&mut s, "elevation", json!({"start": [0, -2000], "end": [7320, -2000], "depth": 4000})));
+    let view = render::section_fit(&s.model, front, 1000, 500);
+    let pick = |s: &Session| {
+        let picture = render::section_picture(&s.model, front, view, &[]).unwrap();
+        move |x| {
+            let (u, v) = view.px(P2(x, 1500.0));
+            picture.pick(f64::from(u), f64::from(v))
+        }
+    };
+    let bay = 3.5 * STUD;
+    let at = pick(&s);
+    assert_eq!(at(bay), Some(beam));
+    assert_eq!(at(4.0 * STUD), Some(wall));
+    run(&mut s, "graphics", json!({"view": front, "hide": ["framing"]}));
+    assert_eq!(pick(&s)(bay), Some(wall), "the solid layer is back");
+    run(&mut s, "graphics", json!({"view": front, "show": ["framing"]}));
+    run(&mut s, "modify", json!({"id": front, "depth": 2070}));
+    assert_eq!(pick(&s)(bay), None, "the far clip is between the wall and the beam");
+}
+
+#[test]
 fn the_members_take_the_framing_types_material_and_the_structure_layer_is_never_drawn_with_them() {
     let mut s = Session::new();
     let w = cabin(&mut s, true);
@@ -269,6 +295,63 @@ fn walls_have_a_framing_subcategory_off_with_its_wall() {
 fn table(r: &Value) -> (Vec<String>, Vec<Vec<Value>>) {
     let cols = r["columns"].as_array().unwrap().iter().map(|c| c["heading"].as_str().or(c.as_str()).unwrap().to_string()).collect();
     (cols, r["rows"].as_array().unwrap().iter().map(|r| r.as_array().unwrap().clone()).collect())
+}
+
+#[test]
+fn framing_members_refuses_a_beam_section_before_replacing_it_with_a_solid_rectangle() {
+    let mut s = Session::new();
+    run(&mut s, "type", json!({"category":"beam","name":"JOIST","width":90,"depth":300,"shape":"I","web":10,"flange":40}));
+    let mut joist = json!({"key":"A","role":"joist","width":90,"depth":300,"start":[0,200,0],"end":[4000,200,0]});
+    let made = run(&mut s, "framing_members", json!({"members":[joist]}));
+    let id = made["members"][0]["id"].as_u64().unwrap();
+    let facts = crate::commands::element_json(&s.model, id);
+    assert_eq!(facts["section"], "90 x 300");
+    assert_eq!(facts["volume_m3"], 0.108);
+
+    // A rejected second spec must not change the length (and quantity) of the existing member either.
+    let before = s.model.clone();
+    let mut longer = joist.clone();
+    longer["end"] = json!([5000, 200, 0]);
+    joist["key"] = json!("B");
+    for (field, section) in [
+        ("shape", json!({"shape":"I","web":10,"flange":40})),
+        ("type", json!({"type":"JOIST"})),
+        ("profile", json!({"profile":"IPE 200"})),
+        ("web", json!({"web":10})),
+        ("flange", json!({"flange":40})),
+        ("thickness", json!({"thickness":4})),
+        ("radius", json!({"radius":6})),
+        ("turned", json!({"turned":true})),
+        ("round", json!({"round":true})),
+    ] {
+        let mut unsupported = joist.clone();
+        unsupported.as_object_mut().unwrap().extend(section.as_object().unwrap().clone());
+        let error = s.execute("framing_members", &json!({"members":[longer,unsupported]})).unwrap_err();
+        assert!(error.contains("`B`") && error.contains(field) && error.contains("rectangular"), "{error}");
+        assert_eq!(*s.model, *before);
+    }
+}
+
+#[test]
+fn framing_members_rejects_unknown_fields_before_changing_the_batch() {
+    let mut s = Session::new();
+    let mut a = json!({
+        "key":"A","role":"joist","start":[0,0,0],"end":[4000,0,0],"width":90,"depth":300,
+        "plies":2,"plies_axis":"width","width_axis":[0,1,0],"depth_axis":[0,0,1],
+        "material":"Timber","density":500,"params":{}
+    });
+    run(&mut s, "framing_members", json!({"members":[a]}));
+    let before = s.model.clone();
+    a["end"] = json!([5000, 0, 0]);
+    let unknown = [("widht_axis", json!([0, 0, 1])), ("materail", json!("Other")), ("section", json!("I")), ("extra", Value::Null)];
+    for (field, value) in unknown {
+        let mut b = a.clone();
+        b["key"] = json!("B");
+        b[field] = value;
+        let error = s.execute("framing_members", &json!({"members":[a,b]})).unwrap_err();
+        assert!(error.contains("`B`") && error.contains(&format!("`{field}`")) && error.contains("width_axis"), "{error}");
+        assert_eq!(*s.model, *before);
+    }
 }
 
 #[test]

@@ -1157,7 +1157,10 @@ mod tests {
         let bottom = vp.at.1 - h / 2.0;
         let [lo, hi] = sheet::title_bounds(&s.model, id).unwrap();
         assert!(close(lo.0, left + 12.0), "the family is anchored at the title base place: {lo:?} {hi:?}");
-        assert!(close(lo.1, bottom - 5.0) && close(hi.1, bottom + 3.0), "the family's own marks set its box: {lo:?} {hi:?}");
+        assert!(
+            close(lo.1, bottom - 6.0) && close(hi.1, bottom + 1.5),
+            "its texts, each in the middle of its point's height, set its box: {lo:?} {hi:?}"
+        );
         assert!(hi.0 - lo.0 >= 39.0, "the family line sets its width: {lo:?} {hi:?}");
         let family_png = render::png(&drawing(&s)).unwrap();
         assert!(title_prims(&drawing(&s), id) > 0, "the family draws the title");
@@ -1208,6 +1211,35 @@ mod tests {
         let vp2 = p2["id"].as_u64().unwrap();
         assert_eq!(vtype(&s, vp2).title_source, bimcraft_core::viewport::TitleSource::Family);
         assert!(sheet::title_bounds(&s.model, vp2).is_some());
+    }
+
+    #[test]
+    fn a_title_familys_frame_follows_its_texts_alignment() {
+        let (mut s, id) = project();
+        s.execute("text_type", &json!({"name":"Title Scale","size":2.5})).unwrap();
+        s.execute(
+            "family",
+            &json!({
+                "name":"Centred Title","category":"annotation",
+                "parameters":[{"name":"Name","kind":"text","instance":true,"value":""},
+                              {"name":"Scale","kind":"text","instance":true,"value":""}],
+                "types":{"Standard":{}},
+                "text_types":{"Title Name":{"size":5}},
+                "symbols":[
+                    {"text":{"at":[0,0],"height":5,"value":"{Name}","align":"center","valign":"top","text_type":"Title Name"}},
+                    {"text":{"at":[0,-7.5],"height":2.5,"value":"{Scale}","align":"center","valign":"top","text_type":"Title Scale"}}
+                ]
+            }),
+        )
+        .unwrap();
+        s.execute("viewport_type", &json!({"name":"Centred","title_source":"family","title_family":"Centred Title"})).unwrap();
+        s.execute("modify", &json!({"ids":[id], "type":"Centred"})).unwrap();
+        let vp = viewport(&s, id);
+        let P2(w, h) = sheet::size(&s.model, vp.view, vp.scale).unwrap();
+        let point = P2(vp.at.0 - w / 2.0 + 12.0, vp.at.1 - h / 2.0);
+        let [lo, hi] = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(((lo.0 + hi.0) / 2.0 - point.0).abs() < 0.5 && hi.0 - lo.0 > 5.0, "as far each side of {point:?}: {lo:?} {hi:?}");
+        assert!(hi.1 < point.1 + 1.5 && lo.1 < point.1 - 9.0, "both lines hang under {point:?}: {lo:?} {hi:?}");
     }
 
     #[test]

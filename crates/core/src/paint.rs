@@ -12,9 +12,9 @@ use crate::model::{Element, Model};
 /// The key an element holds its paint under.
 pub const KEY: &str = "Paint";
 
-/// Whether `name` is the one an element holds its paint under: no project or family parameter may take it.
+/// Whether `name` is the one an element holds its paint under, or how its faces' materials are aligned: no project or family parameter may take it.
 pub fn reserved(name: &str) -> bool {
-    name == KEY
+    name == KEY || name == crate::view3d::face_align::KEY
 }
 
 /// Face names accepted in saved paint. Columns retain the whole-element fallback across type changes.
@@ -36,6 +36,8 @@ pub(crate) fn available(m: &Model, id: crate::model::Id, e: &Element) -> &'stati
         // A curtain wall's caps are its mullions' and panels'; a wall drawn in its imported shape has that shape's.
         Element::Wall(w) if crate::curtain::pattern(m, w).is_some() || crate::imported::live(m, id).is_some() => &["exterior", "interior"],
         Element::Column(_) | Element::StructuralColumn(_) => match m.column_type(e) {
+            // A face of a stacked column is one of each of its segments, and a family has its own materials.
+            Some(t) if !t.segments.is_empty() || t.family.is_some() => &["all"],
             Some(t) if t.profile.is_none() && t.round => &["all", "top", "bottom", "side"],
             Some(t) if t.profile.is_none() => &["all", "top", "bottom", "left", "right", "front", "back"],
             _ => &["all"],
@@ -61,6 +63,9 @@ pub(crate) fn swap_faces(params: &mut std::collections::BTreeMap<String, Value>,
 
 /// What an element's paint says, if `key` is where it's held: faces it has, each a material of the library.
 pub(crate) fn check_value(m: &Model, who: &str, key: &str, v: &Value, e: &Element) -> Option<Result<(), String>> {
+    if key == crate::view3d::face_align::KEY {
+        return Some(crate::view3d::face_align::check_value(who, v));
+    }
     (key == KEY).then(|| {
         let Some(painted) = v.as_object() else { return Err(format!("{who}: `{KEY}` is {{face: material}}, not {v}")) };
         let faces = faces(e.category());

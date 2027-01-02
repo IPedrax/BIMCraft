@@ -160,7 +160,7 @@ impl BimApp {
     fn delete_revision_system(&mut self, ctx: &Context, d: &mut Dialog, name: String) {
         let m = std::sync::Arc::clone(&self.session.model);
         let revisions = m.revisions_of(&name).count().to_string();
-        let clouds = m.revisions_of(&name).map(|(_, r)| m.clouds_of(r.guid, None).len()).sum::<usize>().to_string();
+        let clouds = m.revisions_of(&name).map(|(_, r)| m.revision_targets(r.guid, None).len()).sum::<usize>().to_string();
         let (mut yes, mut no) = (false, false);
         let icon = crate::icons::Icon::Delete;
         let r =

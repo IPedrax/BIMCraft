@@ -39,7 +39,12 @@ pub(super) fn of_new_cloud(c: &str, s: &mut Session, p: &Value) -> Result<Option
         return Ok(Some(RevisionRef::Of(s.model_mut().start_revision())));
     };
     let Some(g) = s.model.revision_named(&named) else {
-        return Ok(Some(RevisionRef::Named(named)));
+        // A replay can name a row that was deleted after the sketch was made.
+        // Only a human-readable number may start a revision.
+        return match RevisionRef::parse(&named) {
+            RevisionRef::Of(_) => Err(bad(c, format!("there's no revision `{named}`; `revisions` lists them"))),
+            number => Ok(Some(number)),
+        };
     };
     if s.model.revision(g).is_some_and(|(_, r)| r.issued) {
         return Err(bad(c, format!("revision `{named}` is issued, so it takes no more clouds: clear its `issued`, or name another")));
@@ -57,7 +62,7 @@ fn by(m: &Model, g: Guid, sheet: Guid) -> Vec<&'static str> {
 fn row(m: &Model, g: Guid, numbers: &[String]) -> Value {
     let Some((i, r)) = m.revision(g) else { return Value::Null };
     let sequence = m.revision_sequence(i);
-    let clouds = m.clouds_drawn().filter(|(_, l)| l.revision == Some(RevisionRef::Of(g))).count();
+    let clouds = m.revision_targets(g, None).len();
     let on = |s: Guid| Some(json!({"id": m.elements.id(s)?, "number": m.sheet(s)?.number, "by": by(m, g, s)}));
     let mut sheets: Vec<Value> = m.sheets_of_revision(g).into_iter().filter_map(on).collect();
     sheets.sort_by(|a, b| a["number"].as_str().cmp(&b["number"].as_str()));
@@ -222,6 +227,147 @@ pub(super) fn revision(s: &mut Session, p: &Value) -> R {
     Ok(out)
 }
 
+/// Shortcut for a particular host. The identity returned is the project cloud, never the host.
+pub(super) fn element_revision(s: &mut Session, p: &Value) -> R {
+    let c = "element_revision";
+    only(c, p, &["id", "revision", "views", "show", "remove"])?;
+    let m = &s.model;
+    let host = element_id(c, m, &p["id"])?;
+    if !m.can_revise_element(host) {
+        return Err(bad(c, format!("choose a model element for the cloud, not {host}")));
+    }
+    let g = listed(c, m, p, "revision")?;
+    let mut params = p.clone();
+    if let Some((id, cloud)) = m.cloud_for_host(m.guid(host), g) {
+        params["id"] = json!(id);
+        if flag(c, p, "remove")? && cloud.hosts.len() > 1 {
+            only(c, p, &["id", "revision", "remove"])?;
+            params["remove"] = json!(false);
+            params["hosts"] = json!(cloud.hosts.iter().filter_map(|g| m.elements.id(*g)).filter(|n| *n != host).collect::<Vec<_>>());
+        }
+    } else {
+        if flag(c, p, "remove")? {
+            return Err(bad(c, "the element has no cloud for this revision"));
+        }
+        if let Some(o) = params.as_object_mut() {
+            o.remove("id");
+        }
+        params["hosts"] = json!([host]);
+    }
+    revision_cloud(s, &params)
+}
+
+/// Make or change a project cloud. A box and a live set of hosts are alternative definitions of one element.
+pub(super) fn revision_cloud(s: &mut Session, p: &Value) -> R {
+    let c = "revision_cloud";
+    only(c, p, &["id", "revision", "hosts", "region", "detach", "views", "show", "mark", "comments", "remove"])?;
+    let id = p.get("id").map(|v| element_id(c, &s.model, v)).transpose()?;
+    let old = id
+        .map(|id| s.model.project_cloud(id).cloned().ok_or_else(|| bad(c, format!("{id} is not a project revision cloud"))))
+        .transpose()?;
+    let mut mark = old.unwrap_or_default();
+    if let Some((_, r)) = s.model.revision(mark.revision)
+        && r.issued
+    {
+        return Err(bad(c, format!("revision {} is issued: clear its `issued` first", r.id)));
+    }
+    if flag(c, p, "remove")? {
+        only(c, p, &["id", "remove", "revision"])?;
+        let id = id.ok_or_else(|| bad(c, "give the cloud id to remove"))?;
+        if p.get("revision").is_some() && listed(c, &s.model, p, "revision")? != mark.revision {
+            return Err(bad(c, "this cloud belongs to another revision"));
+        }
+        delete_ids(s, &[id])?;
+        return Ok(json!({"id":id,"removed":true}));
+    }
+    if p.get("revision").is_some() {
+        mark.revision = listed(c, &s.model, p, "revision")?;
+    } else if id.is_none() {
+        mark.revision = match s.model.open_revision() {
+            Some(g) => g,
+            None => {
+                let m = s.model_mut();
+                let g = m.start_revision();
+                m.sync_library();
+                g
+            }
+        };
+    }
+    let m = &s.model;
+    let Some((_, r)) = m.revision(mark.revision) else {
+        return Err(bad(c, "unknown revision"));
+    };
+    if r.issued {
+        return Err(bad(c, format!("revision {} is issued: clear its `issued` first", r.id)));
+    }
+    let revision = r.id;
+    let detach = flag(c, p, "detach")?;
+    if let Some(id) = id
+        && (p.get("hosts").is_some() || p.get("region").is_some() || detach)
+    {
+        refuse_pinned(c, m, &[id], "change the bounds or links of")?;
+    }
+    match (p.get("hosts"), p.get("region"), detach) {
+        (Some(Value::Array(ids)), None, false) if !ids.is_empty() && ids.len() <= graphics::MAX_ENTRIES => {
+            mark.hosts = ids.iter().map(|v| element_id(c, m, v).map(|id| m.guid(id))).collect::<Result<_, _>>()?;
+            mark.region = None;
+        }
+        (None, Some(_), false) => {
+            mark.region = shaped(c, p, "region", "[[min_x,min_y,min_z],[max_x,max_y,max_z]]")?;
+            mark.hosts.clear();
+        }
+        (None, None, true) if !mark.hosts.is_empty() => {
+            mark.region =
+                Some(id.and_then(|id| m.project_cloud_region(id)).ok_or_else(|| bad(c, "the linked elements have no 3D bounds"))?);
+            mark.hosts.clear();
+        }
+        (None, None, false) if id.is_some() => {}
+        _ => return Err(bad(c, "choose a region, a nonempty host list, or detach a linked cloud")),
+    }
+    if let Some(text) = string(c, p, "mark")? {
+        mark.mark = text;
+    }
+    if let Some(text) = string(c, p, "comments")? {
+        mark.comments = text;
+    }
+    if let Some(show) = one_of(c, p, "show", &Show::ALL)? {
+        mark.show = show;
+    }
+    if let Some(views) = p.get("views") {
+        mark.views = match views {
+            Value::Null => None,
+            Value::Array(values) if values.len() <= graphics::MAX_ENTRIES => {
+                let mut selected = BTreeSet::new();
+                for v in values {
+                    let id = match v {
+                        Value::String(name) if Guid::parse(name).is_none() => {
+                            m.view_named(name).ok_or_else(|| bad(c, format!("no view named `{name}`")))?
+                        }
+                        _ => element_id(c, m, v)?,
+                    };
+                    let view = m.guid(id);
+                    if !m.revision_view(view) {
+                        return Err(bad(c, format!("{v} is not a model view")));
+                    }
+                    selected.insert(m.revision_view_key(view));
+                }
+                Some(selected)
+            }
+            _ => return Err(bad(c, format!("give up to {} model views or null for all", graphics::MAX_ENTRIES))),
+        };
+    }
+    mark.check(m).map_err(|why| bad(c, why))?;
+    let element = Element::RevisionCloud(mark);
+    let id = match id {
+        Some(id) => {
+            s.model_mut().elements.insert(id, element);
+            id
+        }
+        None => s.model_mut().insert(element),
+    };
+    Ok(json!({"id":id, "guid":s.model.guid(id), "revision":revision, "cloud":s.model.project_cloud(id)}))
+}
+
 pub(super) fn sheet_revisions(s: &mut Session, p: &Value) -> R {
     let c = "sheet_revisions";
     only(c, p, &["sheets", "add", "remove"])?;
@@ -349,7 +495,7 @@ fn delete_rows(c: &str, s: &mut Session, gone: &[Guid], with: bool) -> Result<(V
                 format!("group type `{name}` has a cloud of revision {id}: take it out of the group, or merge the revision"),
             ));
         }
-        clouds.extend(m.clouds_of(*g, None));
+        clouds.extend(m.revision_targets(*g, None));
         ids.push(id);
     }
     // A cloud's tags go with it.
@@ -366,7 +512,7 @@ fn delete_rows(c: &str, s: &mut Session, gone: &[Guid], with: bool) -> Result<(V
 fn systems_listed(m: &Model) -> Value {
     let row = |name: &String| {
         let of: Vec<&Revision> = m.revisions_of(name).map(|(_, r)| r).collect();
-        let clouds: usize = of.iter().map(|r| m.clouds_of(r.guid, None).len()).sum();
+        let clouds: usize = of.iter().map(|r| m.revision_targets(r.guid, None).len()).sum();
         json!({"name": name, "revisions": of.len(), "clouds": clouds, "issued": of.iter().filter(|r| r.issued).count()})
     };
     json!({"current": m.revision_system, "systems": m.revision_systems.keys().map(row).collect::<Vec<_>>()})

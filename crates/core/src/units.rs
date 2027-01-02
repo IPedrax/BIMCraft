@@ -32,6 +32,8 @@ pub enum Units {
 
 pub(crate) const INCH: f64 = 25.4;
 pub(crate) const FOOT: f64 = 304.8;
+/// Watts in a British thermal unit (International Table) per hour: 1055.05585262 J over 3600 s.
+const BTU_PER_HOUR: f64 = 1_055.055_852_62 / 3600.0;
 
 impl Units {
     pub const ALL: [Units; 6] = [Units::Millimetres, Units::Centimetres, Units::Metres, Units::Inches, Units::Feet, Units::FeetInches];
@@ -214,6 +216,46 @@ impl Units {
     /// A mass in kilograms or, in inches and feet, pounds; and that unit.
     pub fn weight(self, kg: f64) -> (f64, &'static str) {
         if self.imperial() { (kg / 0.453_592_37, "lb") } else { (kg, "kg") }
+    }
+
+    /// A heating or cooling power in kilowatts or, in inches and feet, British thermal units per hour; and that unit.
+    pub fn power(self, watts: f64) -> (f64, &'static str) {
+        if self.imperial() { (watts / BTU_PER_HOUR, "Btu/h") } else { (watts / 1e3, "kW") }
+    }
+
+    /// An airflow in cubic metres per hour or, in inches and feet, cubic feet per minute; and that unit.
+    pub fn airflow(self, m3_per_hour: f64) -> (f64, &'static str) {
+        if self.imperial() { (m3_per_hour * 1e9 / (FOOT * FOOT * FOOT) / 60.0, "cfm") } else { (m3_per_hour, "m³/h") }
+    }
+
+    /// A power typed, in watts: a number alone is in these units (kW, or Btu/h); one written with its unit (`W`, `kW`,
+    /// `Btu/h`, or `TR` and `FRT`, tons of refrigeration of 12,000 Btu/h) is in that.
+    pub fn parse_power(self, text: &str) -> Option<f64> {
+        let t = text.trim().to_ascii_lowercase();
+        let own = if self.imperial() { BTU_PER_HOUR } else { 1e3 };
+        let units = [
+            ("btu/h", BTU_PER_HOUR),
+            ("btuh", BTU_PER_HOUR),
+            ("kw", 1e3),
+            ("frt", 12_000.0 * BTU_PER_HOUR),
+            ("tr", 12_000.0 * BTU_PER_HOUR),
+            ("w", 1.0),
+        ];
+        let (n, per) = units.iter().find_map(|(u, per)| t.strip_suffix(u).map(|n| (n, *per))).unwrap_or((&t, own));
+        let w = (number(n)? * per * 1e3).round() / 1e3;
+        w.is_finite().then_some(w + 0.0)
+    }
+
+    /// An airflow typed, in m³/h: a number alone is in these units (m³/h, or cfm); one written with its unit (`m³/h`,
+    /// `m3/h`, `l/s`, `cfm`) is in that.
+    pub fn parse_airflow(self, text: &str) -> Option<f64> {
+        let t = text.trim().to_lowercase();
+        let cfm = FOOT * FOOT * FOOT * 60.0 / 1e9;
+        let units = [("m³/h", 1.0), ("m3/h", 1.0), ("l/s", 3.6), ("cfm", cfm)];
+        let own = if self.imperial() { cfm } else { 1.0 };
+        let (n, per) = units.iter().find_map(|(u, per)| t.strip_suffix(u).map(|n| (n, *per))).unwrap_or((&t, own));
+        let q = (number(n)? * per * 1e3).round() / 1e3;
+        q.is_finite().then_some(q + 0.0)
     }
 
     /// A density in kilograms per cubic metre or, in inches and feet, pounds per cubic foot; and that unit.
@@ -1032,6 +1074,30 @@ fn inches(s: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_power_and_an_airflow_are_told_in_the_projects_units_and_read_in_any() {
+        let (m, ft) = (Units::Metres, Units::FeetInches);
+        assert_eq!((m.power(3500.0), m.airflow(600.0)), ((3.5, "kW"), (600.0, "m³/h")));
+        let near = |a: Option<f64>, b: f64| assert!(a.is_some_and(|a| (a - b).abs() < 0.01), "{a:?} isn't {b}");
+        assert_eq!((ft.power(1.0).1, ft.airflow(1.0).1), ("Btu/h", "cfm"));
+        near(Some(ft.power(3516.852842).0), 12000.0);
+        near(Some(ft.airflow(1.699010796).0), 1.0);
+        // Alone, a number is in the project's unit; with its own unit it is in that, whatever the project's.
+        near(m.parse_power("3.5"), 3500.0);
+        near(ft.parse_power("12000"), 3516.853);
+        for u in [m, ft] {
+            for (said, w) in [("3.5 kW", 3500.0), ("3500 W", 3500.0), ("12000 Btu/h", 3516.853), ("1 TR", 3516.853), ("1FRT", 3516.853)] {
+                near(u.parse_power(said), w);
+            }
+            for (said, q) in [("600 m³/h", 600.0), ("600 m3/h", 600.0), ("100 l/s", 360.0), ("1000 CFM", 1699.011)] {
+                near(u.parse_airflow(said), q);
+            }
+        }
+        for bad in ["", "kW", "cold", "1e999", "3 kW kW", "NaN"] {
+            assert_eq!((m.parse_power(bad), m.parse_airflow(bad)), (None, None), "{bad}");
+        }
+    }
 
     #[test]
     fn a_size_on_paper_is_said_and_read_in_inches_or_millimetres() {

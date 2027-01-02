@@ -146,6 +146,22 @@ fn a_quick_shift_drag_places_the_window_at_its_original_sill() {
 }
 
 #[test]
+fn motion_after_the_release_does_not_move_the_window() {
+    let mut h = app(WALL);
+    press(&mut h, "Default 3D View");
+    let id = ids(&h, "window")[0];
+    let from = h.state().screen3([2000.0, 0.0, 1500.0]);
+    let to = h.state().screen3([3400.0, 0.0, 1500.0]);
+    click_at(&mut h, from);
+    capture(&mut h, from, to);
+    h.input_mut().events.extend([button(to, false), Event::PointerMoved(from)]);
+    h.step();
+    let placed = opening(&h.state().session.model, id);
+    assert!((placed.offset - 3400.0).abs() < 2.0, "offset {}", placed.offset);
+    assert_eq!(h.state().selection, [id]);
+}
+
+#[test]
 fn shift_stamped_on_mouse_up_locks_the_sill_at_commit() {
     let mut h = app(WALL);
     press(&mut h, "Default 3D View");

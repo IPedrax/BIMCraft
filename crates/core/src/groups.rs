@@ -85,6 +85,7 @@ pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
         | E::PropertyLine(_)
         | E::PlantingArea(_)
         | E::Hedge(_)
+        | E::Creeper(_)
         | E::Column(_)
         | E::StructuralColumn(_)
         | E::Footing(_)
@@ -106,6 +107,7 @@ pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
         | E::Railing(_)
         | E::Roof(_) => Ok(Kind::Model),
         E::FramingMember(_) => Ok(Kind::Model),
+        E::Truss(_) => Err("a truss follows the roof over it, placed on its own, not in a group".into()),
         E::Component(c) if c.adaptive.is_some() => {
             Err("an adaptive component is placed by its points, which a group doesn't move yet; group what it stands among without it"
                 .into())
@@ -114,10 +116,14 @@ pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
             Err("a component on a work plane or a face is placed by what it is on, which a group doesn't carry yet; place one on a level"
                 .into())
         }
+        E::Component(c) if c.hangs.is_some() => {
+            Err("a hanger is placed by what it holds, which a group doesn't carry yet; group what it holds without it".into())
+        }
         E::Component(_) => Ok(Kind::Model),
         E::Text(_) | E::Table(_) | E::DetailLine(_) | E::FilledRegion(_) | E::Dimension(_) | E::Annotation(_) => Ok(Kind::Detail),
         E::ModelGroup(_) | E::DetailGroup(_) => Err("a group can't hold another group yet; ungroup it first".into()),
         E::Array(_) => Err("an array is held by its groups, which no group holds".into()),
+        E::RevisionCloud(_) => Err("a project revision cloud cannot be grouped".into()),
         E::Level(_) | E::Grid(_) | E::RefPlane(_) | E::ScopeBox(_) => {
             Err("a datum is no group's: groups stand on levels and among grids".into())
         }
@@ -152,6 +158,7 @@ pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
         E::GraphicLegend(_) => Err("a graphic legend is placed on its own in a drafting view, not in a group".into()),
         E::ProjectInfo(_) => Err("the project's information is no group's".into()),
         E::Nested(_) => Err("a shared nested instance is part of its host: group the host".into()),
+        E::Part(_) => Err("a part goes with the element it is a part of, and neither goes in a group".into()),
     }
 }
 
@@ -161,6 +168,11 @@ pub fn kind_of_all(m: &Model, ids: &[Id]) -> Result<Kind, String> {
     for &id in ids {
         let e = m.elements.get(id).ok_or_else(|| format!("no element {id}"))?;
         let k = kind_of(m, e).map_err(|why| format!("{} {id} can't be grouped: {why}", e.category()))?;
+        if let Element::Beam(_) = e
+            && let Some(system) = crate::framing::beams::system_of(m, id)
+        {
+            return Err(format!("beam {id} can't be grouped: framing system {system} lays it, which no group holds"));
+        }
         match kind {
             Some((was, other)) if was != k => {
                 return Err(format!(
@@ -1446,10 +1458,23 @@ impl RepeatingDetail {
 
     /// Each repeat's members, placed.
     pub fn members(&self, m: &Model) -> Vec<Element> {
-        self.places()
-            .unwrap_or_default()
-            .into_iter()
-            .flat_map(|(at, angle)| placed_type(m, &self.type_name, self.view, Placement { at, angle, mirrored: self.mirrored, rise: 0.0 }))
+        self.members_at(m, &self.places().unwrap_or_default())
+    }
+
+    /// The members of its first repeat and of its last, placed: the rest lie between.
+    pub fn outer_members(&self, m: &Model) -> Vec<Element> {
+        let places = self.places().unwrap_or_default();
+        match places.as_slice() {
+            [first, .., last] => self.members_at(m, &[*first, *last]),
+            few => self.members_at(m, few),
+        }
+    }
+
+    fn members_at(&self, m: &Model, places: &[(P2, f64)]) -> Vec<Element> {
+        (places.iter())
+            .flat_map(|&(at, angle)| {
+                placed_type(m, &self.type_name, self.view, Placement { at, angle, mirrored: self.mirrored, rise: 0.0 })
+            })
             .collect()
     }
 }

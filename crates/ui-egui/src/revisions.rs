@@ -65,11 +65,20 @@ pub(crate) fn paper_arc(m: &Model) -> String {
 
 /// Revision `i` of the list as a list names it: its number and what it is.
 fn named(m: &Model, numbers: &[String], i: usize) -> String {
+    named_with_separator(m, numbers, i, " - ")
+}
+
+/// A revision's label in an element's Properties.
+pub(crate) fn element_label(m: &Model, numbers: &[String], i: usize) -> String {
+    named_with_separator(m, numbers, i, " · ")
+}
+
+fn named_with_separator(m: &Model, numbers: &[String], i: usize, separator: &str) -> String {
     let Some(r) = m.revisions.get(i) else { return String::new() };
     let number = numbers.get(i).map_or("", String::as_str);
     let what = if r.description.is_empty() { r.date.as_str() } else { r.description.as_str() };
     match (number.is_empty(), what.is_empty()) {
-        (false, false) => format!("{number} - {what}"),
+        (false, false) => format!("{number}{separator}{what}"),
         (false, true) => number.to_string(),
         (true, false) => what.to_string(),
         (true, true) => tf("Revision {}", &[&m.revision_sequence(i).to_string()]),
@@ -113,7 +122,7 @@ pub(crate) fn open_combo(ui: &mut Ui, label: UiId, m: &Model, now: &mut Option<G
     list
 }
 
-fn show_name(s: Show) -> &'static str {
+pub(crate) fn show_name(s: Show) -> &'static str {
     match s {
         Show::CloudAndTag => msg!("Cloud and tag"),
         Show::Tag => msg!("Tag only"),
@@ -203,7 +212,7 @@ impl BimApp {
         let m = &self.session.model;
         let numbers = m.revision_numbers();
         let names: Vec<String> = gone.iter().filter_map(|g| m.revision(*g)).map(|(i, _)| named(m, &numbers, i)).collect();
-        let clouds = gone.iter().map(|g| m.clouds_of(*g, None).len()).sum::<usize>().to_string();
+        let clouds = gone.iter().map(|g| m.revision_targets(*g, None).len()).sum::<usize>().to_string();
         let (mut yes, mut no) = (false, false);
         let r = Modal::new(UiId::unique("revision-delete"), t("Delete Revisions")).icon(crate::icons::Icon::Delete).width(460.0).show(
             ctx,

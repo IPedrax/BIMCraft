@@ -3,7 +3,7 @@
 //! Options Bar) and Planting Area (a boundary sketched and planted with the plant being placed). Each runs a command.
 
 use bimcraft_core::family::Category;
-use bimcraft_core::model::{Element, Id};
+use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::plants::generic;
 use bimcraft_i18n::msg;
 use egui::{RichText, TextEdit, Ui};
@@ -63,23 +63,27 @@ pub(crate) const MONTHS: [&str; 12] = [
     msg!("December"),
 ];
 
+/// The project's planting types: family, type, and the two as a list shows them, with the plant's name where that is another.
+pub(crate) fn plant_types(m: &Model) -> Vec<(String, String, String)> {
+    let mut out = Vec::new();
+    for (name, f) in m.families.iter().filter(|(_, f)| f.category == Category::Planting) {
+        for ty in f.types.keys() {
+            let botanical = f.plants.get(ty).and_then(|p| p.plant).and_then(|g| m.plant(g)).map(|(e, _)| e.botanical.clone());
+            let shown = match botanical {
+                Some(b) if b != *ty => format!("{name}: {ty} ({b})"),
+                _ => format!("{name}: {ty}"),
+            };
+            out.push((name.clone(), ty.clone(), shown));
+        }
+    }
+    out
+}
+
 impl BimApp {
     /// The project's plant types, each as (family, type, what the list shows): its type, and its plant's botanical name
     /// where that is not the type's own name.
     pub(crate) fn plant_types(&self) -> Vec<(String, String, String)> {
-        let m = &self.session.model;
-        let mut out = Vec::new();
-        for (name, f) in m.families.iter().filter(|(_, f)| f.category == Category::Planting) {
-            for ty in f.types.keys() {
-                let botanical = f.plants.get(ty).and_then(|p| p.plant).and_then(|g| m.plant(g)).map(|(e, _)| e.botanical.clone());
-                let shown = match botanical {
-                    Some(b) if b != *ty => format!("{name}: {ty} ({b})"),
-                    _ => format!("{name}: {ty}"),
-                };
-                out.push((name.clone(), ty.clone(), shown));
-            }
-        }
-        out
+        plant_types(&self.session.model)
     }
 
     /// Whether what the Component tool is placing is a plant that grows: one with an age to give.
@@ -88,8 +92,13 @@ impl BimApp {
         self.tool == Tool::Component && self.placing().is_some_and(|(f, _)| m.families.get(&f).is_some_and(generic::grows))
     }
 
-    /// Place Plant with type `ty` of planting family `family`: the Component tool, placing it.
+    /// Place Plant with type `ty` of planting family `family`: the Component tool, placing it, or a climber's creeper begun.
     pub(crate) fn place_plant(&mut self, family: &str, ty: &str) {
+        // One that climbs covers a surface: it is drawn as a creeper.
+        if self.climber(family, ty) || self.sketching_creeper() {
+            self.start_creeper(Some((family.to_string(), ty.to_string())));
+            return;
+        }
         self.component = Some((family.to_string(), ty.to_string()));
         self.set_tool(Tool::Component);
         self.component = Some((family.to_string(), ty.to_string()));
@@ -100,6 +109,9 @@ impl BimApp {
         let Some(made) = self.run("plant", json!({"plant": plant})) else { return };
         if let (Some(family), Some(ty)) = (made["family"].as_str(), made["type"].as_str()) {
             self.place_plant(family, ty);
+            if self.sketching_creeper() {
+                return;
+            }
             self.status = Status { text: tf("Placing {}: click where it stands.", &[ty]), error: false, folders: Vec::new() };
         }
     }
@@ -303,6 +315,7 @@ impl BimApp {
     /// The Options Bar while a plant is placed (Age, Planted Height), a planting area sketched (its plant, Density) or a
     /// hedge drawn (its plant, Spacing, Rows, Stagger); the last two with the sizes too, where their plant grows.
     pub(crate) fn planting_options(&mut self, ui: &mut Ui) {
+        self.creeper_options(ui);
         let units = self.session.model.units;
         let hedge = matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::Hedge(_)));
         if hedge || matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::PlantingArea(_))) {

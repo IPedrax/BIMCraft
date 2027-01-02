@@ -62,6 +62,9 @@ pub fn element(m: &Model, s: &Settings, tool: &str, level: Id, at: P2, near: f64
                 room_bounding: true,
                 imported: None,
                 compositions: Vec::new(),
+                segment_tops: Vec::new(),
+                segment: None,
+                slant: Default::default(),
             }))
         }
         // A family tool: the first family of its kinds, or the type picked, standing at the point as the `component` command would put it.
@@ -90,6 +93,7 @@ pub fn element(m: &Model, s: &Settings, tool: &str, level: Id, at: P2, near: f64
                 face_paint: Vec::new(),
                 fitting: None,
                 in_box: None,
+                hangs: None,
             }))
         }
     }

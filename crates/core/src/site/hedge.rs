@@ -121,7 +121,7 @@ pub fn told(m: &Model, h: &Hedge, extra: &mut serde_json::Map<String, Value>) {
 }
 
 /// `plant`: a planting family's name, or {family, type?}, its first type where none is said.
-fn plant(c: &str, m: &Model, v: &Value) -> Result<(String, String), String> {
+pub(crate) fn plant(c: &str, m: &Model, v: &Value) -> Result<(String, String), String> {
     let (family, ty) = match v {
         Value::String(f) => (Some(f.as_str()), None),
         Value::Object(o) => {

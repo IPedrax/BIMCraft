@@ -30,7 +30,8 @@ pub fn is_linked(id: Id) -> bool {
 pub(crate) const UNION: Id = Id::MAX;
 
 /// What of a linked project is drawn: what is built. Its views, sheets, schedules and annotation stay in it, and so do its
-/// own links and its project's information (an IFC's IfcProject, which has no place in plan: brought, it failed the link).
+/// own links, its parts, which are of what it builds, and its project's information (an IFC's IfcProject, which has no place in
+/// plan: brought, it failed the link).
 fn built(e: &Element) -> bool {
     !matches!(
         e,
@@ -59,6 +60,7 @@ fn built(e: &Element) -> bool {
             | Element::RebarDetail(_)
             | Element::ColumnSchedule(_)
             | Element::ProjectInfo(_)
+            | Element::Part(_)
             | Element::Link(_)
             | Element::Circuit(_)
     )
@@ -378,7 +380,7 @@ fn bring(to: &mut Model, l: &crate::model::Link, from: &Model) -> Result<BTreeMa
     // Library and parameter imports can fail after staging some entries. Keep a failed link out of
     // both the drawn federation and the checked one, including any partially imported resources.
     let mut staged = to.clone();
-    let inserted = crate::insert::insert_as(&mut staged, &other, &ask, true, &BTreeSet::new())?;
+    let inserted = crate::insert::insert_as(&mut staged, &other, &ask, true, &BTreeSet::new(), None)?;
     *to = staged;
     Ok(inserted.ids)
 }

@@ -9,13 +9,14 @@
 //! the exception: what a parameter means is in its values, so one of a name taken here by another GUID comes in apart, as
 //! `name 2`, unless `same_parameters` says it's the same; and only the parameters what comes in uses come along.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::graphics;
 use crate::ids::LINKED;
 use crate::library::{Entry, Kind};
 use crate::model::{Element, Guid, Id, Level, Model, ProjectParameter};
 use crate::phasing;
+use crate::progress::Progress;
 
 /// What an insert made.
 #[derive(Debug, Default, PartialEq)]
@@ -35,17 +36,31 @@ pub struct Inserted {
 /// Elements `ids` of `from` (all of them when none), and what they point at that `to` hasn't, brought into `to`. Unchecked:
 /// the engine checks the model after the command.
 pub fn insert(to: &mut Model, from: &Model, ids: &[Id]) -> Result<Inserted, String> {
-    insert_as(to, from, ids, false, &BTreeSet::new())
+    insert_as(to, from, ids, false, &BTreeSet::new(), None)
 }
 
-/// [`insert`], the parameters named in `same` taken for this project's of that name, whatever their GUIDs.
-pub fn insert_with(to: &mut Model, from: &Model, ids: &[Id], same: &BTreeSet<String>) -> Result<Inserted, String> {
-    insert_as(to, from, ids, false, same)
+/// [`insert`], the parameters named in `same` taken for this project's of that name, whatever their GUIDs. `progress` counts the
+/// elements as they come in, and its Cancel stops it there: `to` is then left half done, for the engine to put back.
+pub fn insert_with(
+    to: &mut Model,
+    from: &Model,
+    ids: &[Id],
+    same: &BTreeSet<String>,
+    progress: Option<&Progress>,
+) -> Result<Inserted, String> {
+    insert_as(to, from, ids, false, same, progress)
 }
 
-/// [`insert`], where with `linked` every element comes in under an id from [`LINKED`] up, which is how a view tells it from
+/// [`insert_with`], where with `linked` every element comes in under an id from [`LINKED`] up, which is how a view tells it from
 /// the project's own.
-pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, same: &BTreeSet<String>) -> Result<Inserted, String> {
+pub(crate) fn insert_as(
+    to: &mut Model,
+    from: &Model,
+    ids: &[Id],
+    linked: bool,
+    same: &BTreeSet<String>,
+    progress: Option<&Progress>,
+) -> Result<Inserted, String> {
     if linked {
         to.next_id = to.next_id.max(LINKED);
     }
@@ -107,12 +122,13 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
         }
     }
     let mut out = Inserted::default();
-    // An element whose GUID this project has is a copy: a GUID of its own.
+    // An element whose GUID this project has is a copy: a GUID of its own, none of those given out already.
+    let mut given: HashSet<Guid> = instead.values().copied().collect();
     for &id in &take {
         let Some(g) = from.elements.guid(id) else { continue };
         if to.elements.contains_key(g) {
             let mut fresh = to.elements.fresh();
-            while instead.values().any(|v| *v == fresh) {
+            while !given.insert(fresh) {
                 fresh = to.elements.fresh();
             }
             instead.insert(g, fresh);
@@ -129,13 +145,27 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
             }
         }
     }
-    let mut renames = bring_library(to, from, ids.is_empty() || !take.is_empty(), None, &mut out)?;
-    let param_renames = bring_parameters(to, from, &take, &[], ids.is_empty(), same, &mut out)?;
-    settle_values(to, from, &mut renames, &param_renames, None, &mut out);
+    let drawing = if !linked && !ids.is_empty() { drawing_library(to, from, &take) } else { None };
+    let wanted = drawing.as_ref().map(|(wanted, _)| wanted);
+    let scope = match &drawing {
+        Some((_, types)) => Scope::Drawing(types),
+        None if ids.is_empty() => Scope::Whole,
+        None => Scope::Elements,
+    };
+    let mut renames = bring_library(to, from, ids.is_empty() || !take.is_empty(), wanted, &mut out)?;
+    let param_renames = bring_parameters(to, from, &take, &[], scope, same, &mut out)?;
+    settle_values(to, from, &mut renames, &param_renames, scope, &mut out);
     let mut names = Names::of(to, whole);
     // Keep an explicit cut or join only when both elements come along.
     let coming: BTreeSet<Guid> = take.iter().filter_map(|id| from.elements.guid(*id)).collect();
+    if let Some(p) = progress {
+        p.stage("Inserting elements", take.len() as u64);
+    }
     for &id in &take {
+        if let Some(p) = progress {
+            p.check()?;
+            p.step(1);
+        }
         let (Some(e), Some(g)) = (from.elements.get(id), from.elements.guid(id)) else { continue };
         let mut e = e.clone();
         if !matches!(e, Element::Wall(_))
@@ -183,6 +213,19 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
         if let Element::DetailLine(l) = &mut e {
             out.library.extend(crate::revisions::bring(to, from, l).map(|r| format!("revision: {r}")));
         }
+        if let Element::RevisionCloud(c) = &mut e {
+            out.library.extend(crate::revisions::bring_one(to, from, c.revision).map(|r| format!("revision: {r}")));
+            // Views limit where a cloud shows. Keep that limit even when none of those views come along.
+            if let Some(views) = &mut c.views {
+                *views = views
+                    .iter()
+                    .filter_map(|g| {
+                        let here = instead.get(g).copied().unwrap_or(*g);
+                        (coming.contains(g) || to.revision_view(here)).then_some(here)
+                    })
+                    .collect();
+            }
+        }
         if let Element::Sheet(sh) = &mut e {
             out.library.extend(crate::revisions::bring_ticked(to, from, &mut sh.revisions).into_iter().map(|r| format!("revision: {r}")));
         }
@@ -219,16 +262,69 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
         to.instance_origin_moved(id, by);
     }
     crate::classification::keynotes::tags::bring(to, from);
+    crate::parts::settle_layers(to, from, &out.ids);
     tidy_graphics(to);
     Ok(out)
 }
 
-/// The library entries [`insert_entries`] brings, by kind and name.
+/// The library entries to bring, by kind and name.
 #[derive(Debug, Default)]
 pub(crate) struct Wanted {
     pub entries: BTreeSet<(Kind, String)>,
     /// Those of them that come in beside one the project has, as `name 2`.
     pub beside: BTreeSet<(Kind, String)>,
+}
+
+/// A selection made up entirely of drafting views and their annotation needs just the definitions the drawing uses.
+/// Follow the same names we rewrite on the way in, including group members and the symbols inside families.
+fn drawing_library(to: &Model, from: &Model, take: &BTreeSet<Id>) -> Option<(Wanted, BTreeSet<Guid>)> {
+    let drafting = |e: &Element| matches!(e, Element::DraftingView(_));
+    let mut todo = BTreeSet::new();
+    for &id in take {
+        let e = from.elements.get(id)?;
+        if !drafting(e) && !from.annotation_plan(e).and_then(|g| from.elements.get(g)).is_some_and(drafting) {
+            return None;
+        }
+        let mut add = |kind: &Kind, name: &mut String| {
+            todo.insert((kind.clone(), name.clone()));
+        };
+        let mut copy = e.clone();
+        crate::names::own_values(&mut copy, &from.families, &mut add);
+        copy.lib_refs_mut(&mut add);
+    }
+    let mut wanted = Wanted::default();
+    let mut types = BTreeSet::new();
+    let mut definitions = from.clone();
+    while let Some((kind, name)) = todo.pop_first() {
+        if !wanted.entries.insert((kind.clone(), name.clone())) {
+            continue;
+        }
+        let Some(guid) = from.library.guid(&kind, &name) else { continue };
+        if matches!(kind, Kind::FamilyType | Kind::Type(_) | Kind::Material) {
+            types.insert(guid);
+        }
+        // Keep the entry for GUID renames. A definition we reuse here needs none of the other project's dependencies.
+        if to.library.by_guid(guid).is_some()
+            || (to.library.id(&kind, &name).is_some() && !matches!(kind, Kind::DetailGroup | Kind::ModelGroup))
+            || matches!(kind, Kind::Parameter | Kind::Dictionary)
+        {
+            continue;
+        }
+        definitions.entry_names_mut(&kind, &name, &mut |k, n| {
+            todo.insert((k.clone(), n.clone()));
+        });
+    }
+    // A photo in a type parameter belongs to that type. Walking the entire parameter would bring every type's photos.
+    for p in from.parameters.values() {
+        for (g, v) in &p.type_values {
+            if types.contains(g)
+                && let Some(id) = crate::photos::id_of(v)
+            {
+                wanted.entries.insert((Kind::Picture, id.to_owned()));
+            }
+        }
+    }
+    Some((wanted, types))
 }
 
 /// The library entries `wanted` of `from` that `to` hasn't, brought into it with no element, as [`insert`] brings a whole
@@ -250,24 +346,44 @@ pub(crate) fn insert_entries(to: &mut Model, from: &Model, wanted: &Wanted) -> R
             _ => None,
         })
         .collect();
-    let param_renames = bring_parameters(to, from, &BTreeSet::new(), &came, false, &BTreeSet::new(), &mut out)?;
-    let guids: BTreeSet<Guid> = came.into_iter().map(|(g, _)| g).collect();
-    settle_values(to, from, &mut renames, &param_renames, Some(&guids), &mut out);
+    let guids = came.iter().map(|(g, _)| *g).collect();
+    let scope = Scope::Entries(&guids);
+    let param_renames = bring_parameters(to, from, &BTreeSet::new(), &came, scope, &BTreeSet::new(), &mut out)?;
+    settle_values(to, from, &mut renames, &param_renames, scope, &mut out);
     Ok((out, renames))
 }
 
+/// Which parameter values can come along. A matching material outside the drawing must not import a parameter or
+/// have its values renamed just because both projects started with the same materials.
+#[derive(Clone, Copy)]
+enum Scope<'a> {
+    Whole,
+    Elements,
+    Drawing(&'a BTreeSet<Guid>),
+    Entries(&'a BTreeSet<Guid>),
+}
+
+impl Scope<'_> {
+    fn material(self, from: &Model, name: &str) -> bool {
+        match self {
+            Self::Drawing(types) => from.library.guid(&Kind::Material, name).is_some_and(|g| types.contains(&g)),
+            _ => true,
+        }
+    }
+}
+
 /// The values of project parameters that what came in holds, under the names the parameters have here (`params`, which join
-/// `renames`): the materials' and the types', of `only` those types where given. What has none here stays behind.
+/// `renames`): the materials' and the types' within `scope`. What has none here stays behind.
 fn settle_values(
     to: &mut Model,
     from: &Model,
     renames: &mut Renames,
     params: &BTreeMap<String, String>,
-    only: Option<&BTreeSet<Guid>>,
+    scope: Scope<'_>,
     out: &mut Inserted,
 ) {
     for (name, x) in &mut to.materials {
-        if from.materials.get(name).is_some_and(|y| y.parameters == x.parameters) {
+        if scope.material(from, name) && from.materials.get(name).is_some_and(|y| y.parameters == x.parameters) {
             for (old, new) in params {
                 if let Some(v) = x.parameters.remove(old) {
                     x.parameters.insert(new.clone(), v);
@@ -279,7 +395,26 @@ fn settle_values(
     for (old, new) in params {
         renames.insert((Kind::Parameter, old.clone()), new.clone());
     }
+    let only = match scope {
+        Scope::Drawing(types) | Scope::Entries(types) => Some(types),
+        Scope::Whole | Scope::Elements => None,
+    };
     bring_type_values(to, from, renames, only, &mut out.left_out);
+}
+
+/// Only drafting views explicitly selected in Insert from File bring their drawing. A view found later by following
+/// a note or a reference callout must not pull in its other annotations. As in Duplicate View, ownership excludes viewports.
+pub(crate) fn include_drafting_contents(from: &Model, ids: &mut Vec<Id>) {
+    let views: BTreeSet<Guid> =
+        ids.iter().copied().filter(|&id| matches!(from.elements.get(id), Some(Element::DraftingView(_)))).map(|id| from.guid(id)).collect();
+    if views.is_empty() {
+        return;
+    }
+    let explicit: BTreeSet<Id> = ids.iter().copied().collect();
+    ids.extend(from.elements.iter().filter_map(|(&id, e)| {
+        let owner = from.annotation_plan(e)?;
+        (views.contains(&owner) && !explicit.contains(&id)).then_some(id)
+    }));
 }
 
 /// What `e` can't be without: what it points at, but the elements its view's graphics override and what Join Geometry cuts
@@ -375,6 +510,8 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, wanted: Option<&Want
             to.library.insert(id, Entry { kind: e.kind.clone(), name: e.name.clone(), guid: e.guid })?;
         }
     }
+    // A creeper type's plant, where this project's family of that name hasn't it.
+    let creeper = Kind::Type("creeper".into());
     // What came in names what it's made of (materials, pictures, patterns, profiles) as this project does.
     let here = |kind: &Kind, name: &mut String| {
         if let Some(n) = renames.get(&(kind.clone(), name.clone())) {
@@ -382,7 +519,13 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, wanted: Option<&Want
         }
     };
     for (kind, name) in copied {
+        // By the names it has there, before it takes this project's.
+        let plant = to.types.creeper.get(&name).filter(|_| kind == creeper);
+        let plant = plant.map(|t| (t.family.clone(), t.type_name.clone()));
         to.entry_names_mut(&kind, &name, &mut |k, n| here(k, n));
+        if let Some(plant) = plant {
+            crate::site::creeper::bring_plant(to, from, &name, &plant, &here)?;
+        }
     }
     Ok(renames)
 }
@@ -405,10 +548,11 @@ fn bring_parameters(
     from: &Model,
     take: &BTreeSet<Id>,
     types: &[(Guid, String)],
-    whole: bool,
+    scope: Scope<'_>,
     same: &BTreeSet<String>,
     out: &mut Inserted,
 ) -> Result<BTreeMap<String, String>, String> {
+    let whole = matches!(scope, Scope::Whole);
     // Links run this for every model they draw: one with no parameters has nothing to bring.
     if from.parameters.is_empty() {
         if whole {
@@ -456,7 +600,7 @@ fn bring_parameters(
     }
     // A material that came in brings the parameters it holds values of.
     for (n, x) in &from.materials {
-        if to.materials.get(n).is_some_and(|y| y.parameters == x.parameters) {
+        if scope.material(from, n) && to.materials.get(n).is_some_and(|y| y.parameters == x.parameters) {
             if let Some(g) = from.library.guid(&Kind::Material, n) {
                 for (name, _) in from.parameters.iter().filter(|(_, p)| p.type_values.contains_key(&g)) {
                     used.insert(name.clone());
@@ -710,8 +854,10 @@ pub(crate) fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &
             "fascia" => one(&mut t.fascia, Some(&f.fascia), name),
             "gutter" => one(&mut t.gutter, Some(&f.gutter), name),
             "downspout" => one(&mut t.downspout, Some(&f.downspout), name),
+            "creeper" => one(&mut t.creeper, Some(&f.creeper), name),
             "framing" => one(&mut t.framing, Some(&f.framing), name),
             "framingsystem" => one(&mut t.framing_system, Some(&f.framing_system), name),
+            "truss" => one(&mut t.truss, Some(&f.truss), name),
             run => one(t.runs.entry(run.to_string()).or_default(), f.runs.get(run), name),
         },
         Kind::Material => one(&mut to.materials, Some(&from.materials), name),
@@ -1096,6 +1242,75 @@ mod tests {
         assert!(name(first).starts_with(&name_there) && name(copy).starts_with(&name_there) && name(copy) != name(first));
     }
 
+    /// A drafting view and `n` lines in it, saved to a file of its own: the path, and the ids of them all.
+    fn many_lines(name: &str, n: usize) -> (String, Vec<u64>) {
+        let mut s = Session::new();
+        let view = run(&mut s, "drafting_view", json!({"name": "Bank", "scale": 10}))["id"].as_u64().unwrap();
+        let line = run(&mut s, "detail_line", json!({"view": view, "start": [0, 0], "end": [100, 0]}));
+        let line = line["id"].as_u64().or_else(|| line["ids"][0].as_u64()).unwrap();
+        let (like, mut ids) = (s.model.elements.get(line).unwrap().clone(), vec![view, line]);
+        let m = std::sync::Arc::make_mut(&mut s.model);
+        ids.extend((1..n).map(|_| m.insert(like.clone())));
+        let path = std::env::temp_dir().join(format!("bimcraft-insert-{name}-{}.bimcraft", std::process::id()));
+        let path = path.to_string_lossy().into_owned();
+        run(&mut s, "save", json!({"path": path}));
+        (path, ids)
+    }
+
+    /// A list of elements is as long as what its file holds, past the 10,000 a drawing's points stop at, and one named twice
+    /// counts once. All of it is one step to undo.
+    #[test]
+    fn a_selection_of_more_than_ten_thousand_elements_comes_in_as_one_step() {
+        let n = crate::model::MAX_POINTS + 50;
+        let (path, ids) = many_lines("many", n);
+        let mut s = Session::new();
+        let before = s.model.elements.len();
+        let twice: Vec<u64> = ids.iter().chain(&ids).copied().collect();
+        let r = run(&mut s, "insert", json!({"path": path, "ids": twice}));
+        assert_eq!(r["ids"].as_object().unwrap().len(), n + 1, "the view and its lines, each once");
+        assert_eq!(s.model.elements.len(), before + n + 1);
+        assert_eq!(r["copies"], json!([]));
+        // Again, each is a copy, no two of one GUID.
+        let r = run(&mut s, "insert", json!({"path": path, "ids": ids}));
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(r["copies"].as_array().unwrap().len(), n + 1);
+        assert_eq!(guids(&s).into_iter().collect::<std::collections::BTreeSet<_>>().len(), before + 2 * (n + 1));
+        assert_eq!(s.model.check(), Ok(()));
+        run(&mut s, "undo", json!({}));
+        assert_eq!(s.model.elements.len(), before + n + 1, "the second is one step");
+        run(&mut s, "undo", json!({}));
+        assert_eq!(s.model.elements.len(), before, "and so is the first");
+    }
+
+    /// One element of the list that isn't in the file, and nothing of the rest comes in; nor does it when the insert is cancelled.
+    #[test]
+    fn a_large_insert_that_fails_or_is_cancelled_leaves_the_project_as_it_was() {
+        let (path, mut ids) = many_lines("stopped", 40);
+        let mut s = Session::new();
+        let before = s.model.clone();
+        // Cancelled from the first element on, halfway into the command: the file is read already.
+        let from = crate::engine::read_project(std::path::Path::new(&path), None).unwrap();
+        let progress = std::sync::Arc::new(crate::progress::Progress::new());
+        progress.cancel();
+        s.ready = Some((path.clone().into(), from.clone()));
+        s.progress = Some(progress.clone());
+        let e = s.execute("insert", &json!({"path": path, "ids": ids})).unwrap_err();
+        assert!(e.ends_with(crate::progress::CANCELLED), "{e}");
+        assert_eq!(progress.now().0, "Inserting elements");
+        assert!(s.model.elements == before.elements, "nothing came in");
+        s.progress = None;
+        ids.push(5);
+        assert!(s.execute("insert", &json!({"path": path, "ids": ids})).unwrap_err().contains("no element 5"));
+        assert!(s.model.elements == before.elements, "nothing came in");
+        ids.pop();
+        // Let run, it counts them all.
+        let progress = crate::progress::Progress::new();
+        let _ = std::fs::remove_file(&path);
+        let to = std::sync::Arc::make_mut(&mut s.model);
+        super::insert_with(to, &from, &ids, &Default::default(), Some(&progress)).unwrap();
+        assert_eq!(progress.now(), ("Inserting elements", Some(1.0)));
+    }
+
     #[test]
     fn what_isnt_there_or_isnt_a_project_is_refused() {
         let mut s = Session::new();
@@ -1133,6 +1348,121 @@ mod tests {
         let path = dir.path().join("source.bimc");
         run(other, "save", json!({"path": path}));
         s.execute("insert", &json!({"path": path}))
+    }
+
+    #[test]
+    fn a_drafting_selection_brings_only_the_styles_and_families_its_drawing_needs() {
+        let mut other = Session::new();
+        let view = run(&mut other, "drafting_view", json!({"name": "Edge"}))["id"].clone();
+        run(&mut other, "line_style", json!({"name": "Outline", "pen": 4}));
+        run(&mut other, "line_style", json!({"name": "Spare", "pen": 1}));
+        run(&mut other, "dimension_type", json!({"name": "Edge size", "like": crate::dims::DIAGONAL, "text_size": 3}));
+        let line = run(&mut other, "detail_line", json!({"view": view, "style": "Outline", "start": [0, 0], "end": [400, 0]}));
+        let dim = run(
+            &mut other,
+            "dimension",
+            json!({"view": view, "kind": "linear", "orient": "horizontal", "at": [200, -100], "type": "Edge size",
+                "refs": [{"id": line["id"], "point": "start"}, {"id": line["id"], "point": "end"}]}),
+        );
+        run(&mut other, "text_type", json!({"name": "Mark lettering", "like": "5mm", "bold": true}));
+        run(
+            &mut other,
+            "family",
+            json!({
+                "name": "Mark", "category": "annotation", "types": {"A": {}},
+                "symbols": [
+                    {"line": [[0, 0], [10, 0]], "style": "Broken"},
+                    {"text": {"at": [0, 5], "height": 3, "value": "A", "text_type": "Mark lettering"}},
+                    {"fill": {"rings": [[[0, 0], [5, 0], [5, 5]]], "type": "Hatched"}}
+                ],
+                "line_patterns": {"Mark dash": [{"dash": 2}, {"space": 1}]},
+                "line_styles": {"Broken": {"pen": 3, "pattern": "Mark dash"}},
+                "fill_patterns": {"Stripes": {"target": "drafting", "lines": [{"angle": 45, "spacing": 2}]}},
+                "region_types": {"Hatched": {"foreground": "Stripes"}}
+            }),
+        );
+        let mark = run(&mut other, "annotation", json!({"view": view, "at": [0, 100], "family": "Mark"}));
+        run(
+            &mut other,
+            "family",
+            json!({"name": "Unused", "category": "annotation", "types": {"A": {}}, "symbols": [{"line": [[0, 0], [5, 5]]}]}),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("details.bimc");
+        run(&mut other, "save", json!({"path": path}));
+        let selection = json!({"path": path, "ids": [view, line["id"], dim["id"], mark["id"]]});
+        let mut s = Session::new();
+        let r = run(&mut s, "insert", selection.clone());
+        for (kind, name) in [
+            (Kind::LineStyle, "Outline"),
+            (Kind::DimensionType, "Edge size"),
+            (Kind::Family, "Mark"),
+            (Kind::LineStyle, "Broken"),
+            (Kind::LinePattern, "Mark dash"),
+            (Kind::TextType, "Mark lettering"),
+            (Kind::FilledRegionType, "Hatched"),
+            (Kind::FillPattern, "Stripes"),
+        ] {
+            let guid = other.model.library.guid(&kind, name).unwrap();
+            assert_eq!(s.model.library.guid(&kind, name), Some(guid), "{name}: {r}");
+        }
+        assert!(!s.model.line_styles.contains_key("Spare") && !s.model.families.contains_key("Unused"), "{r}");
+        assert_eq!(s.model.check(), Ok(()));
+
+        let mut local = Session::new();
+        run(&mut local, "line_style", json!({"name": "Broken", "pen": 6}));
+        run(&mut local, "insert", selection);
+        assert_eq!(local.model.line_styles["Broken"].pen.0, 6);
+        assert!(!local.model.line_patterns.contains_key("Mark dash"));
+        let mut whole = Session::new();
+        run(&mut whole, "insert", json!({"path": path}));
+        assert!(whole.model.line_styles.contains_key("Spare") && whole.model.families.contains_key("Unused"));
+    }
+
+    #[test]
+    fn a_drafting_selection_leaves_other_views_pictures_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut other = Session::new();
+        let [a, b] = [("First", 10), ("Second", 80)].map(|(name, red)| {
+            let view = run(&mut other, "drafting_view", json!({"name": name}))["id"].clone();
+            let path = dir.path().join(format!("{name}.png"));
+            let pixel = tiny_skia::Pixmap::from_vec(vec![red, 0, 0, 255], tiny_skia::IntSize::from_wh(1, 1).unwrap()).unwrap();
+            std::fs::write(&path, pixel.encode_png().unwrap()).unwrap();
+            run(&mut other, "image", json!({"view": view, "path": path, "width": 100}))
+        });
+        let path = dir.path().join("pictures.bimc");
+        run(&mut other, "save", json!({"path": path}));
+        let mut s = Session::new();
+        run(&mut s, "insert", json!({"path": path, "ids": [a["id"]]}));
+        assert!(s.model.images.contains_key(a["picture"].as_str().unwrap()));
+        assert!(!s.model.images.contains_key(b["picture"].as_str().unwrap()));
+    }
+
+    #[test]
+    fn insert_project_revision_cloud_brings_its_revision_and_preserves_its_view_scope() {
+        let mut other = Session::new();
+        let revision = run(&mut other, "revision", json!({"description": "Lintel"}));
+        let wall = run(&mut other, "wall", json!({"points": [[0, 0], [5000, 0]]}))["ids"][0].as_u64().unwrap();
+        let view = run(&mut other, "duplicate_view", json!({"view": FIRST_ID, "name": "Lintel plan"}))["id"].as_u64().unwrap();
+        let cloud = run(&mut other, "revision_cloud", json!({"hosts": [wall], "views": [FIRST_ID, view]}))["id"].as_u64().unwrap();
+        run(&mut other, "revision", json!({"id": revision["id"], "issued": true}));
+        let revision_guid = other.model.revisions[0].guid;
+
+        let mut s = Session::new();
+        let level = s.model.guid(FIRST_ID);
+        run(&mut s, "revision", json!({"description": "Existing"}));
+        let inserted = insert_file(&mut s, &mut other).unwrap();
+        let cloud = s.model.project_cloud(inserted["ids"][cloud.to_string()].as_u64().unwrap()).unwrap();
+        let wall = inserted["ids"][wall.to_string()].as_u64().unwrap();
+        let view = inserted["ids"][view.to_string()].as_u64().unwrap();
+        assert_eq!(cloud.revision, revision_guid);
+        assert_eq!(cloud.hosts, [s.model.guid(wall)]);
+        assert_eq!(cloud.views, Some([level, s.model.guid(view)].into()));
+        let (_, imported) = s.model.revision(revision_guid).unwrap();
+        assert_eq!(imported.description, "Lintel");
+        assert!(!imported.issued);
+        assert!(inserted["library"].as_array().unwrap().contains(&json!("revision: 2 - Lintel")));
+        assert_eq!(s.model.check(), Ok(()));
     }
 
     #[test]

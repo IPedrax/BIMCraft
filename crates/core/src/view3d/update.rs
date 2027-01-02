@@ -9,13 +9,13 @@
 //!   none does;
 //! - the library (types, materials, families) and the project's settings: an edit of those is a whole scene again.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use super::tris::Tris;
 use super::{
-    Faces, Finer, P3, Scene, Shape, ShapeKey, Span, Tri, bounds, corner_normals, layered_omitting, local_surfaces, painted, pattern_frames,
-    plane_of, rules_of, skins_for, whole_model,
+    Faces, Finer, P3, Rgb, Scene, Shape, ShapeKey, Span, Tri, bounds, corner_normals, layered_omitting, local_surfaces, painted,
+    pattern_frames, plane_of, rules_of, skins_for, whole_model,
 };
 use crate::component_geometry::{ComponentInstance, Components};
 use crate::family::Fineness;
@@ -161,7 +161,9 @@ impl Scene {
                 return None;
             }
             let start = out.tris.len();
+            let mut laid = None;
             if let Some(own) = made.remove(id) {
+                laid = super::lay::laid(after, *id, &own);
                 let faces: Vec<&'static str> = own.iter().map(|t| rules.get(&t.owner).map_or("", |r| r.face(&t.p))).collect();
                 out.smooth.extend(corner_normals(&own).into_iter().map(|n| shared.normals(n)));
                 let codes = Faces::from_iter(faces).0;
@@ -184,13 +186,13 @@ impl Scene {
                 for (first, copy) in self.placements.get(from..).unwrap_or_default().iter().take_while(|(first, _)| *first < at.end) {
                     out.placements.push((first - at.start + start, *copy));
                 }
-                out.spans.push(Span { id: *id, at: start..out.tris.len(), bounds: span.bounds });
+                out.spans.push(Span { id: *id, at: start..out.tris.len(), bounds: span.bounds, laid: span.laid.clone() });
                 continue;
             }
             let end = out.tris.len();
             if end > start {
                 let bounds = bounds(out.tris.get(start..end).unwrap_or_default().iter().flat_map(|t| t.p)).unwrap_or_default();
-                out.spans.push(Span { id: *id, at: start..end, bounds });
+                out.spans.push(Span { id: *id, at: start..end, bounds, laid });
             }
         }
         out.tris.shrink_to_fit();
@@ -294,6 +296,33 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
     let (old, new) = (before.lookup(), after.lookup());
     // The walls' and runs' index kept with the model, brought up to date from the one before by what changed.
     let index = after.wall_index();
+    // A freestanding instance cannot join a wall or change another solid just by being nearby.
+    // Check both snapshots: a removed reference or a void still needs propagation.
+    let independent = |m: &Model, id: Id| {
+        let Some(Element::Component(c)) = m.elements.get(id) else { return false };
+        c.host.is_none()
+            && c.adaptive.is_none()
+            && c.panel.is_none()
+            && c.void_cuts.is_empty()
+            && m.families.get(&c.family).is_some_and(|f| !f.cut_with_voids_when_loaded)
+            && m.lookup().referrers(&m.guid(id)).next().is_none()
+    };
+    if !changed.is_empty()
+        && changed.len() <= 32
+        && changed
+            .iter()
+            .all(|&id| before.elements.guid(id) == after.elements.guid(id) && independent(before, id) && independent(after, id))
+    {
+        if cancelled() {
+            return Made::Cancelled;
+        }
+        let elements: Vec<_> = changed.iter().filter_map(|&id| Some((id, after.elements.get(id)?))).collect();
+        let mut made = kept.make(after, &elements, &index);
+        for id in changed {
+            made.entry(id).or_default();
+        }
+        return Made::Some(made);
+    }
     let index_before = after.material_priorities.then(|| before.wall_index());
     let thickest =
         [before, after].iter().flat_map(|m| m.types.wall.values().map(|t| t.thickness)).filter(|t| t.is_finite()).fold(0.0, f64::max);
@@ -306,6 +335,16 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
     // A pipe that follows ground the edit touched moved with it, though nothing of its own changed.
     pending.extend(crate::irrigation::follow::followers(after, &changed));
     // What came out otherwise in the round before, whose pointers either way are made in this one.
+    // A change confined to inserts still changes the wall's cut and possibly its framing.
+    // The positions of the other inserts depend on their host, not on its other openings.
+    let only_inserts = !changed.is_empty()
+        && changed.iter().all(|&id| {
+            matches!(
+                (before.elements.get(id), after.elements.get(id)),
+                (Some(Element::Window(a) | Element::Door(a)), Some(Element::Window(b) | Element::Door(b)))
+                    if a.host == b.host && after.wall(b.host).is_some()
+            )
+        });
     let mut moved: Vec<Id> = Vec::new();
     for _ in 0..ROUNDS {
         if pending.is_empty() && moved.is_empty() {
@@ -326,6 +365,9 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
                 wanted.extend(e.refs().iter().filter_map(|g| after.elements.id(*g)));
             }
         }
+        if only_inserts {
+            wanted.retain(|&id| changed.contains(&id) || !matches!(after.elements.get(id), Some(Element::Window(_) | Element::Door(_))));
+        }
         let fresh: Vec<(Id, &Element)> =
             wanted.iter().filter(|id| !made.contains_key(id)).filter_map(|id| Some((*id, after.elements.get(*id)?))).collect();
         if (made.len() + fresh.len()) * MOST > after.elements.len().max(1) {
@@ -340,6 +382,11 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
             // What it cuts by its material may be hidden in it, cut out by another.
             regions.extend(super::weave::moved((before, index_before.as_deref()), (after, Some(&index)), *id));
             let now = own.get(id);
+            // Nor does what touches a creeper answer to it: its own edit makes it alone again.
+            let creeper = |m: &Model| m.elements.get(*id).is_none_or(|e| matches!(e, Element::Creeper(_)));
+            if creeper(before) && creeper(after) {
+                continue;
+            }
             if changed.contains(id) || kept.differs(*id, now) {
                 regions.extend(kept.bounds(*id));
                 regions.extend(now.and_then(K::bounds_of));
@@ -393,7 +440,8 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
         if !grown.is_empty() {
             pending.extend(empty.iter().copied());
         }
-        pending.retain(|id| !made.contains_key(id));
+        // What touches a creeper never changes its leaves: nothing cuts it, joins it or carries it. Only its own edit makes it again.
+        pending.retain(|id| !made.contains_key(id) && !matches!(after.elements.get(*id), Some(Element::Creeper(_))));
     }
     Made::Whole
 }
@@ -577,6 +625,7 @@ pub(crate) fn draws(e: &Element) -> bool {
                 | Element::Toposolid(_)
                 | Element::Soffit(_)
                 | Element::Downspout(_)
+                | Element::Truss(_)
                 | Element::Toposurface(_)
                 | Element::PropertyLine(_)
                 | Element::Component(_)
@@ -651,6 +700,35 @@ fn copies_of(
 ) -> Vec<(usize, ComponentInstance)> {
     if let Element::Wall(w) = e {
         return if crate::curtain::pattern(m, w).is_some() { super::curtain_copies(m, id, w, keys, shapes) } else { Vec::new() };
+    }
+    // A creeper's leaves, one after another: each a copy of one of a few shapes, which its creepers of one material share.
+    if let Element::Creeper(x) = e {
+        if drawn == Plants::None {
+            return Vec::new();
+        }
+        let low = crate::site::creeper::low_poly(m, x);
+        let (tones, foliage) = crate::site::creeper::tones(m, x);
+        let (foliage, Rgb(r, g, b)) = (foliage.unwrap_or_default(), tones[1]);
+        // Each of its shapes looked for once, not for every leaf.
+        let mut found: BTreeMap<usize, (usize, usize)> = BTreeMap::new();
+        let mut first = 0;
+        let mut out = crate::site::creeper::copies(m, id, x, &m.creeper_leaves(id), low)
+            .into_iter()
+            .map(|copy| {
+                let &mut (shape, len) = found.entry(copy.shape).or_insert_with(|| {
+                    let key = ShapeKey::Leaf(foliage.to_string(), [r, g, b], low, copy.shape);
+                    let at = *keys.entry(key).or_insert_with(|| {
+                        shapes.push(crate::site::creeper::shape(low, copy.shape).into_iter().map(|(t, _)| t).collect());
+                        shapes.len() - 1
+                    });
+                    (at, shapes.get(at).map_or(0, |s| s.len()))
+                });
+                first += len;
+                (first - len, ComponentInstance { shape, ..copy })
+            })
+            .collect::<Vec<_>>();
+        out.retain(|(_, c)| c.solid());
+        return out;
     }
     // A planting area's plants or a hedge's, one after another: each a copy of its type's shape at its size.
     if let Some(bed) = crate::site::planting::Bed::of(e) {
@@ -753,7 +831,7 @@ fn copy_of(
         }
         _ => {
             let (t, g) = (m.run_type(e)?, m.run_geom(e)?);
-            if !g.round || t.profile.is_some() {
+            if !g.round || t.profile.is_some() || m.is_built_up(e) {
                 return None;
             }
             let key = ShapeKey::Tube(t.material.clone(), 0, m.materials.get(&t.material).map(|x| x.color).unwrap_or_default());
@@ -872,6 +950,34 @@ mod tests {
 
     fn of(s: &Session, category: &str) -> Vec<Id> {
         s.model.elements.iter().filter(|(_, e)| e.category() == category).map(|(id, _)| *id).collect()
+    }
+
+    #[test]
+    fn moving_a_freestanding_table_only_rebuilds_that_table() {
+        let mut s = Session::new();
+        s.script(
+            r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+               floor {}
+               component {"family":"Table","type":"1600 x 900","at":[1300,600]}
+               component {"family":"Table","type":"1600 x 900","at":[3000,600]}"#,
+        )
+        .unwrap();
+        let table = of(&s, "component")[0];
+        let mut scene = Scene::new(&s.model);
+        for (cmd, edit) in [
+            ("move", json!({"ids":[table],"by":[200,0]})),
+            ("rotate", json!({"ids":[table],"angle":30,"about":[1500,600]})),
+            ("undo", json!({})),
+            ("redo", json!({})),
+        ] {
+            let before = Arc::clone(&s.model);
+            s.execute(cmd, &edit).unwrap();
+            assert!(matches!(scene.made_again(&before, &s.model, &|| true), Made::Cancelled));
+            let Made::Some(made) = scene.made_again(&before, &s.model, &|| false) else { panic!("whole scene for {cmd}") };
+            assert_eq!(made.keys().copied().collect::<Vec<_>>(), [table]);
+            scene = scene.update(&before, &s.model);
+            same(&scene, &Scene::new(&s.model), cmd);
+        }
     }
 
     #[test]
@@ -1138,6 +1244,36 @@ mod tests {
     }
 
     #[test]
+    fn trusses_follow_their_roof_their_type_and_their_level_and_an_edit_elsewhere_leaves_them() {
+        let mut s = Session::new();
+        s.script(
+            r#"wall {"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true, "height": 3000}
+               roof {"boundary": [[-500, -500], [8500, -500], [8500, 6500], [-500, 6500]], "gables": [1, 3], "slope": 30, "level": "Level 2"}
+               truss {"start": [2000, 0], "end": [2000, 6000], "on_walls": true}
+               truss {"start": [5000, 0], "end": [5000, 6000], "on_walls": true, "plies": 2}
+               truss {"start": [20000, 0], "end": [20000, 6000]}"#,
+        )
+        .unwrap();
+        let (roof, trusses) = (of(&s, "roof")[0], of(&s, "truss"));
+        let mut scene = Scene::new(&s.model);
+        for (cmd, p) in [
+            ("modify", json!({"id": roof, "slope": 40})),
+            ("modify", json!({"id": roof, "offset": -2500})),
+            ("modify", json!({"id": roof, "offset": 100})),
+            ("wall", json!({"points": [[30000, 0], [32000, 0]]})),
+            ("type", json!({"category": "truss", "name": "Fink 2x4", "family": "Howe Truss", "panel": 1000})),
+            ("type", json!({"category": "truss", "name": "Fink 2x4", "web": {"width": 38, "depth": 140}})),
+            ("move", json!({"ids": [trusses[1]], "by": [900, 0]})),
+            ("modify", json!({"id": trusses[2], "height": 2500})),
+            ("modify", json!({"id": of(&s, "level")[1], "elevation": 3300})),
+            ("delete", json!({"ids": [roof]})),
+            ("delete", json!({"ids": [trusses[0]]})),
+        ] {
+            scene = held(&mut s, scene, cmd, &p);
+        }
+    }
+
+    #[test]
     fn a_level_moved_brings_anchored_curtain_rows_up_to_date_as_made_whole() {
         let mut s = Session::new();
         s.script(
@@ -1234,6 +1370,42 @@ mod tests {
                 scene = held(&mut s, scene, &cmd, &p);
             }
         }
+    }
+
+    #[test]
+    fn editing_one_window_reuses_its_neighbours_but_moving_the_wall_moves_them_all() {
+        let mut s = Session::new();
+        for (name, width) in [("Narrow", 900), ("Wide", 1400)] {
+            s.execute("type", &json!({"category":"window","name":name,"width":width,"height":1500})).unwrap();
+        }
+        let wall = s.execute("wall", &json!({"points":[[0,0],[32000,0]],"height":3500})).unwrap()["ids"][0].as_u64().unwrap();
+        for i in 0..15 {
+            s.execute("window", &json!({"wall":wall,"type":"Narrow","offset":1400 + 2000 * i,"sill":800})).unwrap();
+        }
+        // Keep even the move of the wall below the whole-scene threshold.
+        for i in 0..64 {
+            s.execute("column", &json!({"at":[i * 1000,18000]})).unwrap();
+        }
+        let windows = of(&s, "window");
+        let id = windows[0];
+        let mut scene = Scene::new(&s.model);
+        let mut rebuilt = Vec::new();
+        for (cmd, edit) in [
+            ("modify", json!({"id":id,"offset":1200})),
+            ("modify", json!({"id":id,"type":"Wide"})),
+            ("undo", json!({})),
+            ("redo", json!({})),
+            ("move", json!({"ids":[wall],"by":[0,600]})),
+        ] {
+            let before = Arc::clone(&s.model);
+            s.execute(cmd, &edit).unwrap();
+            let super::super::Patched::Some(patch) = scene.patch(&before, &s.model, &|| false) else { panic!("whole scene for {edit}") };
+            assert!(patch.gone.contains(&id) && patch.gone.contains(&wall), "{edit}");
+            rebuilt.push(windows.iter().filter(|w| patch.gone.contains(w)).count());
+            scene = scene.update(&before, &s.model);
+            same(&scene, &Scene::new(&s.model), cmd);
+        }
+        assert_eq!(rebuilt, [1, 1, 1, 1, 15]);
     }
 
     #[test]

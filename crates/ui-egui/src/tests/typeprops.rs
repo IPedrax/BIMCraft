@@ -487,7 +487,8 @@ fn a_floors_own_composition_shows_its_materials_priorities() {
         h.state_mut().selection = vec![of];
         h.run();
         if !on {
-            press(&mut h, "Edit Instance Composition…");
+            h.state_mut().act(crate::context::Action::OverrideLayers);
+            h.run();
         }
         assert_eq!(h.query_all_by_role_and_label(Role::Label, "Priority").count(), usize::from(on));
     }

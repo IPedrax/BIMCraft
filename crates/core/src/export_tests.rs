@@ -248,7 +248,8 @@ fn a_bar_and_a_structural_frame_export_as_ifc2x3() {
     let disks = entities(&text, "IFCSWEPTDISKSOLID");
     assert!(!disks.is_empty() && disks.iter().all(|l| l.ends_with(",$,0.,1.);")), "{:?}", disks.first());
     let bars = entities(&text, "IFCREINFORCINGBAR");
-    assert!(!bars.is_empty() && bars.iter().all(|l| l.ends_with(",.NOTDEFINED.,.PLAIN.);")), "{:?}", bars.first());
+    // Their steels are ribbed by the structural code a project that chose none is held to: textured, in IFC's words.
+    assert!(!bars.is_empty() && bars.iter().all(|l| l.ends_with(",.NOTDEFINED.,.TEXTURED.);")), "{:?}", bars.first());
     // IFC4's pipe, duct and cable segments are flow segments, each still of its own segment type.
     assert!(entities(&text, "IFCPIPESEGMENT").is_empty() && !entities(&text, "IFCFLOWSEGMENT").is_empty());
     assert!(!entities(&text, "IFCPIPESEGMENTTYPE").is_empty() && !entities(&text, "IFCBEAMTYPE").is_empty());
