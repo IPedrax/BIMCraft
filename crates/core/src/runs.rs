@@ -630,9 +630,29 @@ pub(crate) fn one_line(m: &Model, e: &Element, detail: Detail) -> Option<Vec<P2>
 /// Run `id`'s outline in plan: its caps and its faces, mitred against the runs and (of a strip footing) the walls
 /// they meet, as [`crate::walls::outline`] is of walls; its plain rectangle where it joins nothing there, its
 /// `join` is off, or it doesn't lie flat. The line from `start` to `end` never changes: the join only shapes what
-/// the plan fills, 3D cuts and IFC sweeps.
+/// the plan fills, 3D cuts and, of a strip footing, IFC sweeps up.
 pub fn outline(m: &Model, id: Id) -> Vec<P2> {
     outline_in(m, id, None)
+}
+
+/// Run `id`'s outline where a joint shapes an end of it: mitred at a corner, or stopping at the face of what it ends on.
+/// None where both ends are square at the ends of its line, which its section swept along it says whole, and where it is so
+/// short that its two joints meet and leave no outline.
+pub(crate) fn joined_outline(m: &Model, id: Id, g: &Geom) -> Option<Vec<P2>> {
+    let caps = [false, true].map(|at_end| joined_cap(m, id, at_end, g, None));
+    let (a, way, long) = (P2(g.a[0], g.a[1]), g.along(), g.plan_length());
+    let along = |p: &P2| (*p - a).dot(way);
+    let shaped = |cap: &Option<Vec<P2>>, at: f64| cap.iter().flatten().any(|p| (along(p) - at).abs() > 1e-3);
+    if !shaped(&caps[0], 0.0) && !shaped(&caps[1], long) {
+        return None;
+    }
+    // A cap goes from its run's right to its left as it leaves the node, so the end's last corner is on the start's first's face.
+    let corners = |cap: &Option<Vec<P2>>, at: f64| match cap.as_deref() {
+        Some([first, .., last]) => (along(first), along(last)),
+        _ => (at, at),
+    };
+    let ((right, left), (left_end, right_end)) = (corners(&caps[0], 0.0), corners(&caps[1], long));
+    (right_end - right > TOL && left_end - left > TOL).then(|| outline(m, id))
 }
 
 /// [`outline`], its joins found through `index` when there is one.

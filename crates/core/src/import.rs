@@ -4260,12 +4260,23 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             (s, Found { start: at(s.start), end: at(s.end), width: t.width, depth: t.depth, round: t.round })
         });
         let way = whole.as_ref().and_then(|_| r.extrusions(b));
-        let along = r.extrusion(b).or(way).filter(|d| d[0].hypot(d[1]) > 1e-6);
+        // One of BIMCraft's own strip footings that joins is its outline swept up, its corners mitred: its line is beside it.
+        let line = (category == "stripfooting" && run_props.contains_key(&id)).then(|| r.axis(b)).flatten().and_then(|line| {
+            let (a, b) = (*line.first()?, *line.last()?);
+            ((b[0] - a[0]).hypot(b[1] - a[1]) > TOL).then_some((a, b))
+        });
+        let along = match line {
+            Some((a, b)) => Some(unit(sub(b, a))),
+            None => r.extrusion(b).or(way).filter(|d| d[0].hypot(d[1]) > 1e-6),
+        };
         let mut found = straight.or_else(|| run_in(&r.body(b).into_iter().flatten().collect::<Vec<P3>>(), along));
         if let (Some(f), Some(way)) = (&mut found, way)
             && crate::view3d::dot(crate::view3d::sub(f.end, f.start), way) < 0.0
         {
             std::mem::swap(&mut f.start, &mut f.end);
+        }
+        if let (Some(f), Some(ends)) = (&mut found, line) {
+            (f.start, f.end) = ends;
         }
         if let Some((_, line)) = &shape {
             found = Some(*line);
