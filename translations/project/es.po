@@ -1092,7 +1092,7 @@ msgstr ""
 msgid "Inspection Box"
 msgstr "Caja de inspección"
 
-#: crates/core/src/import.rs:2337
+#: crates/core/src/import.rs:2383
 msgid "Insulation"
 msgstr "Aislamiento"
 
@@ -1339,7 +1339,7 @@ msgstr ""
 msgid "Medium Lines"
 msgstr "Líneas medias"
 
-#: crates/core/src/import.rs:2340
+#: crates/core/src/import.rs:2386
 #: crates/core/src/schedule/lists.rs:138
 msgid "Membrane"
 msgstr "Lámina impermeable"

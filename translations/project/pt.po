@@ -1092,7 +1092,7 @@ msgstr "Tê de Inserção"
 msgid "Inspection Box"
 msgstr "Caixa de inspeção"
 
-#: crates/core/src/import.rs:2337
+#: crates/core/src/import.rs:2383
 msgid "Insulation"
 msgstr "Isolamento"
 
@@ -1339,7 +1339,7 @@ msgstr ""
 msgid "Medium Lines"
 msgstr "Linhas médias"
 
-#: crates/core/src/import.rs:2340
+#: crates/core/src/import.rs:2386
 #: crates/core/src/schedule/lists.rs:138
 msgid "Membrane"
 msgstr "Manta impermeável"
