@@ -1938,25 +1938,47 @@ pub fn slab_room_context(
 }
 
 /// The stretches where two regions of `context` meet inside one room with
-/// one effective composition and one status in `phase`: no frontier stands
-/// there in the drawing. After a partition is demolished the united room's
-/// ceiling is cell, strip and cell again, and the stretches they share are
-/// the demolished wall's faces — drawn, they separate a ceiling the room
-/// and the selection both have whole. Regions of different rooms, or of one
-/// room finished differently on either side, keep their frontier: before
-/// the demolition the wall limits, and a finish change is a line. A shared
+/// one finish and one status in `phase`: no frontier stands there in the
+/// drawing, the selection marking or the dialog, which all read this. After
+/// a partition is demolished the united room's ceiling is cell, strip and
+/// cell again, and the stretches they share are the demolished wall's faces
+/// — drawn, they separate a ceiling the room and the selection both have
+/// whole. A room's floor in two elements, unified by Room Merge & Cut, is
+/// the same: the parts meet, and where the elements overlap in plan one
+/// part's perimeter runs through the other's cell — neither is a frontier
+/// of the finished surface. Regions of different rooms, or of one room
+/// finished differently on either side, keep their frontier: before the
+/// demolition the wall limits, and a finish change is a line. A shared
 /// stretch is the collinear overlap of the two perimeters, so a strip
 /// ending partway along a cell's edge (a T junction) suppresses that part
-/// of the edge and no more.
+/// of the edge and no more; a perimeter stretch lying inside the other
+/// region, less its openings, is internal the same way.
 pub fn internal_region_edges(m: &Model, phase: Option<&str>, context: &[(&Element, &OutlineRegion)]) -> Vec<(P2, P2)> {
+    // The finish a region shows, as one surface with another: every layer
+    // but the structure, which is each element's own — two slabs of
+    // different thickness under one unified finish are one finished floor,
+    // and the seam between them is no finish frontier. Compared as
+    // `classify_layers` compares, by function, material and thickness:
+    // the layers' ids are identity, not composition, and the same finish
+    // written on two parts in two sittings carries different ids.
+    let finish = |layers: &[Layer], statuses: &[LayerStatus]| -> Vec<(Function, String, i64, bool, bool, LayerStatus)> {
+        layers
+            .iter()
+            .zip(statuses)
+            .filter(|(layer, _)| layer.function != Function::Structure)
+            .map(|(layer, status)| {
+                (layer.function, layer.material.clone(), (layer.thickness / TOL).round() as i64, layer.framed, layer.variable, *status)
+            })
+            .collect()
+    };
     let read: Vec<_> = context
         .iter()
         .filter(|(_, region)| region.room.is_some() && region.span.is_none() && region.boundary.len() >= 3)
-        .map(|(e, region)| (*region, region_layers(m, e, region, phase), region_statuses(m, e, region, phase)))
+        .map(|(e, region)| (*region, finish(&region_layers(m, e, region, phase), &region_statuses(m, e, region, phase))))
         .collect();
     let mut out = Vec::new();
-    for (i, (region, layers, statuses)) in read.iter().enumerate() {
-        for (other, other_layers, other_statuses) in &read[i + 1..] {
+    for (i, (region, finish)) in read.iter().enumerate() {
+        for (other, other_finish) in &read[i + 1..] {
             // A region with no composition of its own is the element's
             // fallback, not a finish frontier: the strip where a
             // demolished wall stood, new ground of the united room,
@@ -1965,23 +1987,46 @@ pub fn internal_region_edges(m: &Model, phase: Option<&str>, context: &[(&Elemen
             // between them. Two finishes of their own that differ keep
             // their frontier, as a finish change is a line.
             let fallback = !region.has_own() || !other.has_own();
-            if region.room != other.room || (!fallback && (layers.as_ref() != other_layers.as_ref() || statuses != other_statuses)) {
+            if region.room != other.room || (!fallback && finish != other_finish) {
                 continue;
             }
-            for (a, b) in geom::ring_edges(&region.boundary) {
-                let length = a.dist(b);
-                if length <= TOL {
-                    continue;
-                }
-                let u = (b - a).unit();
-                for (c, d) in geom::ring_edges(&other.boundary) {
-                    if (c - a).cross(u).abs() > TOL || (d - a).cross(u).abs() > TOL {
+            for (one, two) in [(region, other), (other, region)] {
+                for (a, b) in geom::ring_edges(&one.boundary) {
+                    let length = a.dist(b);
+                    if length <= TOL {
                         continue;
                     }
-                    let (s0, s1) = ((c - a).dot(u), (d - a).dot(u));
-                    let (from, to) = (s0.min(s1).max(0.0), s0.max(s1).min(length));
-                    if to - from > TOL {
-                        out.push((a + u * from, a + u * to));
+                    let u = (b - a).unit();
+                    // The collinear overlap of the two perimeters.
+                    for (c, d) in geom::ring_edges(&two.boundary) {
+                        if (c - a).cross(u).abs() > TOL || (d - a).cross(u).abs() > TOL {
+                            continue;
+                        }
+                        let (s0, s1) = ((c - a).dot(u), (d - a).dot(u));
+                        let (from, to) = (s0.min(s1).max(0.0), s0.max(s1).min(length));
+                        if to - from > TOL {
+                            out.push((a + u * from, a + u * to));
+                        }
+                    }
+                    // And what of this perimeter lies inside the other
+                    // region, less its openings: the parts overlap in
+                    // plan, and the stretch inside the unified surface
+                    // shows the two elements it was made of, nothing else.
+                    let mut spans = crate::view3d::crossings(&two.boundary, a, u);
+                    for opening in &two.openings {
+                        for (h0, h1) in crate::view3d::crossings(opening, a, u) {
+                            spans = spans
+                                .into_iter()
+                                .flat_map(|(s0, s1)| [(s0, s1.min(h0)), (s0.max(h1), s1)])
+                                .filter(|(s0, s1)| s1 - s0 > TOL)
+                                .collect();
+                        }
+                    }
+                    for (s0, s1) in spans {
+                        let (from, to) = (s0.max(0.0), s1.min(length));
+                        if to - from > TOL {
+                            out.push((a + u * from, a + u * to));
+                        }
                     }
                 }
             }

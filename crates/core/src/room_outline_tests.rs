@@ -2895,3 +2895,64 @@ fn the_demolished_walls_strip_draws_no_line_before_the_finish_is_reapplied() {
     }
     let _ = living;
 }
+
+#[test]
+fn a_unified_room_floor_in_two_overlapping_elements_draws_no_line_between_the_parts() {
+    // The bathroom's floor in two elements overlapping in plan, unified by
+    // Room Merge & Cut: one part's perimeter runs through the other's cell,
+    // and drawn it shows the two elements the one floor was made of. The
+    // same finish written on the parts in two sittings, over structures of
+    // different thickness, is one finished surface: no line stands inside
+    // the room, in the internal edges the drawing, the selection marking
+    // and the dialog share. A different finish on one part is a finish
+    // change, and its line stands.
+    let mut s = Session::new();
+    let (floor, _living, bath) = slab(&mut s);
+    let strip = id(&run(&mut s, "floor", json!({"boundary": [[5000, 1000], [7000, 1000], [7000, 5000], [5000, 5000]]})));
+    run(&mut s, "floor_composition", json!({"id": strip, "phase": "Existing", "layers": wood()}));
+    partition(&mut s);
+    let ceramic_over = |structure: u64| {
+        json!([
+            {"function": "finish", "material": "Ceramic tile", "thickness": 10},
+            {"function": "structure", "material": "Concrete", "thickness": structure},
+        ])
+    };
+    run(&mut s, "room_outline", json!({"id": floor, "phase": "New Construction", "room": bath, "layers": ceramic_over(190)}));
+    run(&mut s, "room_outline", json!({"id": strip, "phase": "New Construction", "room": bath, "layers": ceramic_over(150)}));
+    let guid = s.model.elements.guid(bath);
+    let marked = |s: &Session| -> Vec<(f64, f64, f64, f64)> {
+        let mut divisions = Vec::new();
+        for element_id in [floor, strip] {
+            let element = s.model.elements.get(element_id).expect("the floor stands");
+            let regions = crate::room_outline::regions_read(&s.model, element, element_id, Some("New Construction")).unwrap_or_default();
+            divisions.push((element.clone(), regions.into_iter().filter(|r| r.room == guid).collect::<Vec<_>>()));
+        }
+        let context: Vec<(&Element, &crate::model::OutlineRegion)> =
+            divisions.iter().flat_map(|(e, regions)| regions.iter().map(move |r| (e, r))).collect();
+        let internal = crate::room_outline::internal_region_edges(&s.model, Some("New Construction"), &context);
+        context
+            .iter()
+            .flat_map(|(_, region)| crate::room_outline::lines_outside_internal_edges(&region.boundary, &internal))
+            .flat_map(|line| line.windows(2).map(|pair| (pair[0].0, pair[0].1, pair[1].0, pair[1].1)).collect::<Vec<_>>())
+            .collect()
+    };
+    let lines = marked(&s);
+    // Nothing strictly inside the bathroom's finished faces: the strip's
+    // perimeter (x 5000/7000, y 1000/5000) is gone whole.
+    for (x0, y0, x1, y1) in &lines {
+        let inside = |x: f64, y: f64| x > 4051.0 && x < 7899.0 && y > 101.0 && y < 5899.0;
+        assert!(!(inside(*x0, *y0) && inside(*x1, *y1)), "a line stands inside the unified bathroom floor: {x0},{y0} to {x1},{y1}");
+    }
+    // The room's own perimeter still stands.
+    assert!(
+        lines.iter().any(|(x0, _, x1, _)| (x0 - 4050.0).abs() < 1.0 && (x1 - 4050.0).abs() < 1.0),
+        "the cell perimeter stands: {lines:?}"
+    );
+    // One part finished differently: the frontier between the finishes is a line again.
+    run(&mut s, "room_outline", json!({"id": strip, "phase": "New Construction", "room": bath, "layers": wood()}));
+    let lines = marked(&s);
+    assert!(
+        lines.iter().any(|(x0, y0, x1, y1)| (x0 - 5000.0).abs() < 1.0 && (x1 - 5000.0).abs() < 1.0 && (y1 - y0).abs() > 1000.0),
+        "a finish change keeps its line: {lines:?}"
+    );
+}
