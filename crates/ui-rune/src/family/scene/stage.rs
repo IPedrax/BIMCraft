@@ -177,7 +177,7 @@ fn stage(r: &Request, cancelled: Cancelled<'_>) -> Result<Option<Staged3>, Strin
         background: Default::default(),
         scope_box: None,
     }));
-    let extents = fv::extents(&f, &values);
+    let extents = fv::extents(&s.model, &f, &values);
     Ok(Some(Staged3 { model: Arc::clone(&s.model), part, family: f, extents }))
 }
 

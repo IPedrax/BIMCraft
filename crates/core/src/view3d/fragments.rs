@@ -199,6 +199,8 @@ impl SectionCache {
                 // insulation and its system's colour, none of which the key holds.
                 // Nor what stronger materials beside it cut out of it.
                 let woven = m.material_priorities && super::weave::kind(m, id, e).is_some();
+                // A stacked one, or one with a finish or drawn as a family, is of more materials than one.
+                let woven = woven || m.is_built_up(e);
                 if !woven && (e.column().is_some() || e.run().is_some() && crate::routing::preference::routed(e).is_none()) {
                     let key = Key::of(m, id);
                     let (fragment, hit) = match entries.get(&id).filter(|entry| entry.key == key) {

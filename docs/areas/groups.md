@@ -118,7 +118,9 @@ in its place): once the file is read and its names are names again, `Model::plac
 instance with real members. It counts them first, as a view drew them, and refuses a file whose groups and repeating details
 would place more than `groups::MAX_PLACED` members in one view, as 0.12 did, before it makes any; the read's memory budget
 stops one that would place too many across all its views.
-Repeating details still draw their type's members, as before.
+Repeating details still draw their type's members, as before: its regions, then its lines, notes, tables and symbols (detail
+items and Generic Annotations, `render::detail_members`), a symbol at the size and in the line weights it has placed by
+itself, on a sheet as in a view. A dimension of the type is not repeated: it measures elements, and a repeat makes none.
 
 ## On the desktop
 

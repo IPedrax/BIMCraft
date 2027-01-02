@@ -44,8 +44,7 @@ Implemented on this branch, following the floor's design (PR #1002) mirrored to 
   another ceiling type, since keeping it would change what the room type means.
 - IFC exports the covering with the last phase's layers, underside and thickness, and its
   quantities gain NetVolume.
-- Editing is in the Properties palette: Edit Type first, Edit Instance Composition after it
-  on the line below the label, opening the same dialog style as the floor's and the wall's,
+- Editing is on the right-click menu, Override > Override Instance Layers, opening the same dialog style as the floor's and the wall's,
   with the bottom offset and tile grid fields. The `ceiling_composition` command does the
   same from scripts; applying the inherited build-up unchanged writes no snapshot, and
   Restore returns the ceiling to its type.

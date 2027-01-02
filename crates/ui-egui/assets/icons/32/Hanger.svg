@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
+<title>Hanger</title>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M4.00 7.00 L60.00 7.00 L60.00 15.00 L4.00 15.00Z" fill="#6D81A2" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M19.00 26.00 L45.00 26.00 L45.00 48.00 L19.00 48.00Z" fill="#8DA3C3" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M8.60 15.00 L13.40 15.00 L13.40 57.00 L8.60 57.00Z" fill="#62A5F5" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M50.60 15.00 L55.40 15.00 L55.40 57.00 L50.60 57.00Z" fill="#62A5F5" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M5.00 48.00 L59.00 48.00 L59.00 55.00 L5.00 55.00Z" fill="#3A88EE" stroke="#1F2021" stroke-width="2.0"/>
+</g>
+</svg>

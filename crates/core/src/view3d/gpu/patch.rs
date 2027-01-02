@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use super::{CapPicker, Found, Hit, Mesh, Owner, Skin};
+use super::{CapPicker, Found, Hit, LAID, Lay, Mesh, Owner, Skin};
 use crate::graphics::{Look, VisualStyle};
 use crate::model::Id;
 use crate::render::Rgb;
@@ -38,8 +38,16 @@ impl Mesh {
             return Ok(None);
         };
         let shift = base.owners.len() as u32;
+        let lacks = |tex: u32| tex != 0 && base.skins.get(tex as usize).is_none_or(|s| *s == Skin::default());
+        if mesh.lays.iter().any(|l| lacks(l.skin)) {
+            return Err("the patch needs a texture the base mesh lacks".into());
+        }
+        // How its curved surfaces are laid is numbered on from the base's, as its owners are.
+        let laid = base.lays.len() as u32;
         for v in &mut mesh.vertices {
-            if v.tex != 0 && base.skins.get(v.tex as usize).is_none_or(|s| *s == Skin::default()) {
+            if v.tex & LAID != 0 {
+                v.tex += laid;
+            } else if lacks(v.tex) {
                 return Err("the patch needs a texture the base mesh lacks".into());
             }
             if v.owner != 0 {
@@ -66,6 +74,9 @@ impl Mesh {
         let delta: P3 = std::array::from_fn(|k| own_origin[k] - base.origin[k]);
         for v in &mut mesh.vertices {
             v.position = std::array::from_fn(|k| (f64::from(v.position[k]) + delta[k]) as f32);
+        }
+        for l in &mut mesh.lays {
+            l.origin = std::array::from_fn(|k| (f64::from(l.origin[k]) + delta[k]) as f32);
         }
         mesh.origin = base.origin;
         mesh.radius += delta.iter().map(|d| d * d).sum::<f64>().sqrt();
@@ -94,6 +105,11 @@ impl Patched {
     /// it is hidden (one of `base`'s whose element is gone).
     pub fn owners(&self) -> Vec<(Owner, bool)> {
         self.base.owners.iter().map(|o| (*o, self.gone.contains(&o.id))).chain(self.patch.owners.iter().map(|o| (*o, false))).collect()
+    }
+
+    /// How the curved textured surfaces of both are laid, numbered as their vertices are: `base`'s, then the patch's.
+    pub fn lays(&self) -> impl Iterator<Item = &Lay> {
+        self.base.lays.iter().chain(&self.patch.lays)
     }
 
     /// The model lines (FE-15) both draw: the base's but those of what is gone, then the patch's.

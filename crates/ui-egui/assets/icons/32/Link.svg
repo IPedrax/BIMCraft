@@ -1,9 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
 <title>Link</title>
 <g transform="translate(-0.86 -1.08) scale(1.4054)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M9.6 14.4l4.8-4.8" fill="none" stroke-width="2"/>
-<path d="M8.2 11.6l-2.8 2.8a3.7 3.7 0 0 0 5.2 5.2l3-3 M10.4 7.7l3-3a3.7 3.7 0 0 1 5.2 5.2l-3 3" fill="none" stroke-width="1.8"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M9.6 14.4l4.8-4.8" fill="none" stroke-width="2" stroke="#8DA3C3"/>
+<path d="M8.2 11.6l-2.8 2.8a3.7 3.7 0 0 0 5.2 5.2l3-3 " fill="none" stroke-width="1.8" stroke="#3A88EE"/>
+<path d="M10.4 7.7l3-3a3.7 3.7 0 0 1 5.2 5.2l-3 3" fill="none" stroke-width="1.8" stroke="#8DA3C3"/>
 </g>
 </g>
 </svg>

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model, Tag};
 use bimcraft_core::render::{self, Rgb, View};
-use bimcraft_core::view3d::{Image, MAX_SIDE};
+use bimcraft_core::view3d::Image;
 use egui::{Color32, ColorImage, Context, Rect, Sense, TextureHandle, TextureOptions, Ui, pos2};
 use serde_json::json;
 
@@ -17,7 +17,7 @@ use crate::canvas::{PICK, Place, click_modifiers, color, paint};
 use crate::orbit::{by_camera, rgb};
 use crate::pictures::Loaded;
 use crate::project_tab;
-use crate::section_worker::{Frame, PickWork, Renderer, Request};
+use crate::section_worker::{Frame, PickWork, Renderer, Request, section_pixels};
 use crate::style::canvas_pal;
 use crate::view_worker::Latest;
 use crate::{BimApp, Sheet, Status, Tool};
@@ -57,7 +57,7 @@ pub struct Cut {
     #[cfg(test)]
     pub(crate) uploads: usize,
     image: Option<Arc<Image>>,
-    texture: Option<TextureHandle>,
+    texture: Option<SectionTextures>,
     shown: Option<Shot>,
     grid_background: bool,
     pub(crate) tints: Vec<(Id, Rgb)>,
@@ -78,7 +78,7 @@ pub struct Cut {
     placed: Option<(Place, Rect)>,
     /// The silhouette of what Move or Copy shows moving, as a texture: of picture `generation`, for these elements, in this ink
     /// (none where the picture shows none of them).
-    ghost: Option<(u64, Vec<Id>, Color32, Option<TextureHandle>)>,
+    ghost: Option<(u64, Vec<Id>, Color32, Option<SectionTextures>)>,
     /// The elements this frame showed moving, from the picture; none while Move shows nothing.
     #[cfg(test)]
     ghost_now: Option<Vec<Id>>,
@@ -127,6 +127,48 @@ impl Behind {
     }
 }
 
+/// Tile the composited pixels too, including Move/Copy silhouettes. Neighbouring
+/// rectangles share their boundary in normalized image coordinates.
+#[derive(Default)]
+struct SectionTextures(Vec<(Rect, TextureHandle)>);
+
+impl SectionTextures {
+    fn upload(&mut self, ctx: &Context, name: &str, image: &Image, pixel: impl Fn(usize) -> Color32) {
+        let max = ctx.input(|i| i.max_texture_side).clamp(1, bimcraft_core::view3d::MAX_SIDE as usize);
+        let (w, h) = (image.width as usize, image.height as usize);
+        let uv = |x: usize, y: usize| pos2(x as f32 / w as f32, y as f32 / h as f32);
+        let mut index = 0;
+        for y in (0..h).step_by(max) {
+            for x in (0..w).step_by(max) {
+                let (right, bottom) = ((x + max).min(w), (y + max).min(h));
+                let bounds = Rect::from_min_max(uv(x, y), uv(right, bottom));
+                let mut colors = Vec::with_capacity((right - x) * (bottom - y));
+                for row in y..bottom {
+                    colors.extend((row * w + x..row * w + right).map(&pixel));
+                }
+                let data = ColorImage::new([right - x, bottom - y], colors);
+                if let Some((region, texture)) = self.0.get_mut(index) {
+                    *region = bounds;
+                    texture.set(data, TextureOptions::NEAREST);
+                } else {
+                    self.0.push((bounds, ctx.load_texture(name, data, TextureOptions::NEAREST)));
+                }
+                index += 1;
+            }
+        }
+        self.0.truncate(index);
+    }
+
+    fn paint(&self, painter: &egui::Painter, rect: Rect) {
+        let at = |p: egui::Pos2| rect.min + rect.size() * p.to_vec2();
+        let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        for (bounds, texture) in &self.0 {
+            let dest = Rect::from_min_max(at(bounds.min), at(bounds.max));
+            painter.image(texture.id(), dest, uv, Color32::WHITE);
+        }
+    }
+}
+
 // UI harnesses use deterministic inline execution; worker tests exercise real threads.
 struct Mode(bool);
 impl Default for Mode {
@@ -136,6 +178,11 @@ impl Default for Mode {
 }
 
 impl Cut {
+    /// Another view's, with nothing drawn yet: made where this one's is, on a worker or in the frame.
+    pub(crate) fn fresh(&self) -> Cut {
+        Cut { mode: Mode(self.mode.0), ..Cut::default() }
+    }
+
     /// The elements this frame showed moving (Move or Copy, once its base point is picked), from the picture or the drawing
     /// over it.
     #[cfg(test)]
@@ -152,21 +199,18 @@ impl Cut {
             let texture = self.image.as_ref().and_then(|image| {
                 let marks = image.silhouette(ids)?;
                 let (inside, edge) = (ink.gamma_multiply(0.22), ink.gamma_multiply(0.9));
-                let pixels = marks
-                    .iter()
-                    .map(|m| match m {
-                        0 => Color32::TRANSPARENT,
-                        1 => inside,
-                        _ => edge,
-                    })
-                    .collect();
-                let colors = ColorImage::new([image.width as usize, image.height as usize], pixels);
-                Some(ctx.load_texture("section-ghost", colors, TextureOptions::NEAREST))
+                let mut textures = SectionTextures::default();
+                textures.upload(ctx, "section-ghost", image, |i| match marks[i] {
+                    0 => Color32::TRANSPARENT,
+                    1 => inside,
+                    _ => edge,
+                });
+                Some(textures)
             });
             self.ghost = Some((generation, ids.to_vec(), ink, texture));
         }
         if let Some((.., Some(t))) = &self.ghost {
-            p.image(t.id(), rect.translate(by), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            t.paint(p, rect.translate(by));
         }
         let drawn = self.drawn.as_ref().filter(|(g, ..)| *g == generation).map(|(.., d)| Arc::clone(d));
         if let Some(d) = &drawn {
@@ -273,7 +317,9 @@ impl Cut {
         if let Some((_, work)) = &self.work {
             self.overlay = Some(render::SectionOverlay::new(model, work, id, view));
             self.levels = self.overlay.as_ref().map(|o| o.levels().clone()).unwrap_or_default();
-            self.image = render::section_picture_of_cancellable(model, work, id, view, pixels, &[], &|| false).map(Arc::new);
+            self.image =
+                render::tiled_section(pixels, |tile| render::section_picture_of_cancellable(model, work, id, view, tile, &[], &|| false))
+                    .map(Arc::new);
         }
         self.shown = Some((Arc::clone(model), id, view, pixels));
         self.repaint(ctx, model, id, view, tints, ground, grid_background);
@@ -305,23 +351,16 @@ impl Cut {
         if let Some(image) = &self.image {
             // A hidden-line picture, so dark as the drawing over it is.
             let (rgba, _) = image.rgba.as_chunks::<4>();
-            let pixels: Vec<Color32> = rgba
-                .iter()
-                .enumerate()
-                .map(|(i, [r, g, b, _])| {
-                    let (x, y) = (i % image.width as usize, i / image.width as usize);
-                    if grid_background && Rgb(*r, *g, *b) == render::PAPER && !image.covered(x as f64, y as f64) {
-                        Color32::TRANSPARENT
-                    } else {
-                        color(Rgb(*r, *g, *b))
-                    }
-                })
-                .collect();
-            let colors = ColorImage::new([image.width as usize, image.height as usize], pixels);
-            match &mut self.texture {
-                Some(t) => t.set(colors, TextureOptions::NEAREST),
-                None => self.texture = Some(ctx.load_texture("section", colors, TextureOptions::NEAREST)),
-            }
+            self.texture.get_or_insert_default().upload(ctx, "section", image, |i| {
+                let [r, g, b, _] = rgba[i];
+                if grid_background && Rgb(r, g, b) == render::PAPER && image.empty_at(i) {
+                    Color32::TRANSPARENT
+                } else {
+                    color(Rgb(r, g, b))
+                }
+            });
+        } else {
+            self.texture = None;
         }
         self.grid_background = grid_background;
         self.ground = ground;
@@ -402,8 +441,7 @@ impl BimApp {
         }
         // The picture at the screen's pixels, framed as the drawing is in points.
         let ppp = f64::from(ui.ctx().pixels_per_point());
-        let side = |v: u32| ((f64::from(v) * ppp).round().max(1.0) as u32).min(MAX_SIDE);
-        let pixels = View { scale: view.scale * ppp, width: side(view.width), height: side(view.height), ..view };
+        let pixels = section_pixels(view, ppp);
         let ground = color(render::PAPER);
         // Framing/model changes rebuild visibility; interaction changes only paint.
         // Under a background grid or an underlay drawn behind, the picture's paper is clear.
@@ -765,7 +803,7 @@ impl BimApp {
         }
         let image_rect = Rect::from_min_size(place.origin, egui::vec2(source.width as f32, source.height as f32) * k);
         if let Some(t) = self.cut.texture.as_ref().filter(|_| displaying) {
-            ground.image(t.id(), image_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            t.paint(&ground, image_rect);
         }
         self.cut.placed = displaying.then_some((place, image_rect));
         #[cfg(test)]
@@ -1152,6 +1190,28 @@ impl BimApp {
             self.nav_bar(ui, rect, id);
             return;
         }
+        if self.tool == Tool::AlignMaterial {
+            if let Some((cam, _)) = render::section_camera(&model, id, view) {
+                let px = |at: egui::Pos2| (at.x - rect.min.x, at.y - rect.min.y);
+                // From the cut on into the view.
+                let rays = |at: egui::Pos2| {
+                    let at = (f64::from(px(at).0), f64::from(px(at).1));
+                    let (from, on) = (cam.point_at(at, 0.0), cam.point_at(at, -1.0));
+                    vec![(from, std::array::from_fn(|k| on[k] - from[k]))]
+                };
+                let screen = |q: bimcraft_core::view3d::P3| {
+                    let (x, y, _) = cam.project(q);
+                    rect.min + egui::vec2(x as f32, y as f32)
+                };
+                let under = local.and_then(|q| image_at(&self.cut, q));
+                let eyes =
+                    crate::align_material::Eyes { rays: &rays, screen: &screen, seen: &|_| crate::align_material::Seen::Only(under) };
+                self.align_material_in(ui, &response, &p, &eyes);
+            }
+            self.context_menu(&response);
+            self.nav_bar(ui, rect, id);
+            return;
+        }
         // Paint is click after click, and each draws the picture again: a click that comes sooner waits for it.
         if !self.passive {
             let late = &mut self.cut.late;
@@ -1213,6 +1273,10 @@ impl BimApp {
                 self.pick_up(found.clone(), click_modifiers(ui));
                 self.part_pick_up(&model, &found);
                 self.canvas.chain_clear();
+                // The second of two clicks on it edits it.
+                if response.double_clicked() && !click_modifiers(ui).any() {
+                    self.open_double_clicked();
+                }
             }
             (Some(q), Tool::Demolish) => {
                 if let Some(id) = pick(&self.cut, &d, q) {
@@ -1369,7 +1433,8 @@ impl Cut {
 
 /// How far `head`, a point of view `id`, is from where a tag of `host` points in it, mm: a tag's head goes where the click is.
 fn tag_head(m: &Model, id: Id, host: Id, head: P2) -> Option<P2> {
-    let anchor = bimcraft_core::drawing_plane::DrawingPlane::of(m, id)?.project(m.tag_point(host)?);
+    let at = m.tag_point_in(id, host).or_else(|| m.tag_point(host))?;
+    let anchor = bimcraft_core::drawing_plane::DrawingPlane::of(m, id)?.project(at);
     Some(P2((head.0 - anchor.0).round(), (head.1 - anchor.1).round()))
 }
 
@@ -1421,6 +1486,49 @@ mod worker_tests {
         harness.state_mut().open_sheet(Sheet::Plan(100000));
         assert!(harness.state().cut.worker.is_none(), "closing a section must cancel its worker");
     }
+
+    /// Three sections side by side, two of them never opened, so fitted where they stand: each worker's picture comes and
+    /// stays. Sharing one worker, each cancelled the others' at every frame, and none ever came.
+    #[test]
+    fn sections_side_by_side_each_get_their_picture_and_then_nothing_is_made() {
+        let (mut harness, id) = harness();
+        let mut beside = Vec::new();
+        for y in [1500, 4500] {
+            let made = harness.state_mut().session.execute("section", &json!({"start": [-1000, y], "end": [9000, y]})).unwrap();
+            beside.push(Sheet::Section(made["id"].as_u64().unwrap()));
+        }
+        let app = harness.state_mut();
+        app.views.extend(beside.iter().copied());
+        app.tile_views();
+        let generations = |app: &BimApp| -> Vec<u64> {
+            let made = |s: &Sheet| app.panes.get(s).filter(|p| p.cut.texture.is_some()).map_or(0, |p| p.cut.generation);
+            beside.iter().map(made).chain([app.cut.generation]).collect()
+        };
+        let still = |harness: &mut egui_kittest::Harness<BimApp>| {
+            let deadline = Instant::now() + Duration::from_secs(20);
+            let (mut quiet, mut last) = (0, Vec::new());
+            while quiet < 20 {
+                harness.step();
+                let now = generations(harness.state());
+                quiet = if harness.state().settled() && !now.contains(&0) && now == last { quiet + 1 } else { 0 };
+                last = now;
+                assert!(Instant::now() < deadline, "the sections never stand still: {last:?}");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            last
+        };
+        let drawn = still(&mut harness);
+        for sheet in &beside {
+            let Sheet::Section(section) = sheet else { panic!("a section") };
+            assert!(harness.state().canvas.has_view(*section), "fitted once, and kept");
+        }
+        // The active one zoomed: its picture alone is made again.
+        harness.state_mut().canvas.zoom(id, 1.5);
+        let zoomed = still(&mut harness);
+        assert_eq!(zoomed[..2], drawn[..2]);
+        assert!(zoomed[2] > drawn[2]);
+    }
+
     #[test]
     fn a_click_of_paint_before_the_picture_shows_the_last_one_waits_for_it() {
         let (mut harness, id) = harness();

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>Creeper</title>
+<g fill="none" stroke="#353535" stroke-width="1.28" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.6 1.7H13.4V14.3H2.6Z" fill="#ffffff"/>
+<path d="M8 14.3Q6.6 11.6 8 8.6T8 4" fill="none"/>
+<path d="M7.4 11.2Q5 11.4 4.6 9.2 7 8.9 7.4 11.2Z" fill="#353535"/>
+<path d="M8.3 8Q8.6 5.9 11.3 6 11 8.2 8.3 8Z" fill="#353535"/>
+</g>
+</svg>

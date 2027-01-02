@@ -56,6 +56,8 @@ pub struct LinePattern(pub Vec<Segment>);
 
 /// What a line with no pattern is: not an entry, a name no pattern may take.
 pub const SOLID: &str = "Solid";
+/// The starter line pattern of what is hidden, or over a plan's cut plane.
+pub const HIDDEN_PATTERN: &str = msg!("Hidden");
 
 /// The most segments a pattern has, and the shortest and the longest one, mm on paper.
 pub const MAX_SEGMENTS: usize = 32;
@@ -220,7 +222,7 @@ pub fn patterns(language: Language) -> BTreeMap<String, LinePattern> {
         (msg!("Long Dash"), vec![D(8.0), S(2.0)]),
         (msg!("Dot"), vec![Dot, S(1.0)]),
         (msg!("Dash Dot"), vec![D(5.0), S(1.5), Dot, S(1.5)]),
-        (msg!("Hidden"), vec![D(1.5), S(1.0)]),
+        (HIDDEN_PATTERN, vec![D(1.5), S(1.0)]),
         (msg!("Centre"), vec![D(10.0), S(1.5), D(2.0), S(1.5)]),
     ]
     .into_iter()

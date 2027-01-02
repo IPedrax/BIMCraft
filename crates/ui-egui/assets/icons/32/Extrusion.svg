@@ -1,12 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>Extrusion</title>
-<g transform="translate(-0.68 -0.68) scale(1.3900)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M12 9 L19 12.5 L12 16 L5 12.5 Z"/>
-<path d="M5 12.5 L5 17.5 L12 21 L19 17.5 L19 12.5"/>
-<path d="M12 16 L12 21"/>
-<path d="M12 12.5 L12 3"/>
-<path d="M9.5 5.5 L12 3 L14.5 5.5"/>
+<g transform="translate(32 32) scale(0.98) translate(-32 -32)">
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M32.00 60.37 L2.50 45.62 L2.50 39.94 L32.00 54.69Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 60.37 L61.50 45.62 L61.50 39.94 L32.00 54.69Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 54.69 L61.50 39.94 L32.00 25.19 L2.50 39.94Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 54.69 L2.50 39.94 L2.50 26.33 L32.00 41.08Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 54.69 L61.50 39.94 L61.50 26.33 L32.00 41.08Z" fill="#2D70CB" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 41.08 L61.50 26.33 L32.00 11.58 L2.50 26.33Z" fill="#62A5F5" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M29.84 27.46 L29.84 11.58 L25.65 11.58 L32.00 3.63 L38.35 11.58 L34.16 11.58 L34.16 27.46Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
 </g>
 </g>
 </svg>

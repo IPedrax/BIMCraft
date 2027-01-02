@@ -196,6 +196,8 @@ fn typed_as(m: &Model, kind: Kind, x: f64) -> String {
         Kind::Length => m.units.length(x),
         Kind::Area => short(m.display.area(m.units, x * 1e6).0),
         Kind::Volume => short(m.display.volume(m.units, x * 1e9).0),
+        Kind::Power => short(m.units.power(x).0),
+        Kind::Airflow => short(m.units.airflow(x).0),
         _ => x.to_string(),
     }
 }

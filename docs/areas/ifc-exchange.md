@@ -77,6 +77,28 @@ connected to the host by their aggregation, not by a group.
 A computed framing that the wall, floor or roof still has is written as before; a plugin that materializes it should `unframe`
 the host, since the core does not guess which of the two is the one to export. IfcOpenShell reads both.
 
+## Segments, reinforcing bars and railings: what they measure
+
+A pipe, a duct, a conduit, a cable tray, a wire and a cable carry the base quantities of the segment class they are written
+as (`SEGMENT_QUANTITIES` in `ifc.rs`): `Qto_PipeSegmentBaseQuantities` and `Qto_DuctSegmentBaseQuantities` (Length,
+GrossCrossSectionArea, OuterSurfaceArea), `Qto_CableCarrierSegmentBaseQuantities` (Length, CrossSectionArea) and
+`Qto_CableSegmentBaseQuantities` (Length). The length is along the centre line as the run is drawn, between the connectors
+of its fittings, and along the ground where an irrigation pipe follows it. The section is the one the run is drawn with, the
+whole of it, since the model has no wall thickness: no NetCrossSectionArea and no weight are written. The outer surface is
+the sides only, perimeter by length. A wire's and a cable's drawn section is not its conductors', so only its length is
+given. A curb, an `IfcMember` of a type of its own, has none of these sets.
+
+A reinforcing bar carries `Qto_ReinforcingElementBaseQuantities`: Length, along its path, and Weight, as its schedule and the
+steel list have it (`rebar::weight_kg`). The bars of a steel are associated with an `IfcMaterial` of the grade's name, one
+relation for each steel: IFC4 has a bar's SteelGrade deprecated for a material association, which it expects at the bar's
+type, and no `IfcReinforcingBarType` is written, so the association is the bars' own. The attribute is still written.
+Its BarSurface is its steel's, as the project's structural code has it for the bar's anchorage (`bond.grades`): `PLAIN` for a
+plain one, `TEXTURED` for a ribbed or an indented one, and none where the code has no bond rules.
+
+A railing carries `Qto_RailingBaseQuantities`: Length, along the line it is written with as its axis, up a stair's slope.
+
+A weight quantity is in the file's mass unit, the kilogram, which the unit assignment declares.
+
 ## Wall reveals
 
 Each reveal that cuts its wall (`Wall::reveals`) is an `IfcOpeningElement` of predefined type `RECESS`, its object type too, so

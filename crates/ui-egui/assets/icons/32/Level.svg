@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>Level</title>
-<g transform="translate(0.4 0.6) scale(1.3000)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M2.5 15.1h19v2h-19Z" fill="#b3b3b1"/>
-<path d="M14.4 9.6h7l-3.5 5.4Z" fill="#b3b3b1"/>
-</g>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M4.00 31.36 L60.00 31.36 L60.00 36.96 L4.00 36.96Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M37.09 14.82 L57.45 14.82 L47.27 30.09Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M7.82 14.82 L30.73 14.82" stroke="#8C95A3" stroke-width="2.6"/>
+<path d="M7.82 49.18 L56.18 49.18" stroke="#8C95A3" stroke-width="2.6" stroke-dasharray="6 4" stroke-linecap="butt"/>
 </g>
 </svg>

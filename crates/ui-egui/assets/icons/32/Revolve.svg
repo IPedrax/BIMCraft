@@ -1,11 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>Revolve</title>
-<g transform="translate(-0.68 0.71) scale(1.3900)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M2.5 13.5 A9.5 6 0 1 0 21.5 13.5 A9.5 6 0 1 0 2.5 13.5 Z"/>
-<path d="M7.5 12.6 C9.5 15.4 14.5 15.4 16.5 12.6"/>
-<path d="M8.7 13.6 C10.5 11.6 13.5 11.6 15.3 13.6"/>
-<path d="M12 2.5 L12 10.5"/>
+<g transform="translate(32 32) scale(0.97) translate(-32 -32)">
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M2.00 42.89 L2.09 44.06 L2.37 45.23 L2.83 46.39 L3.47 47.52 L4.28 48.63 L5.27 49.70 L6.42 50.72 L7.73 51.70 L9.19 52.63 L10.79 53.49 L10.79 40.09 L9.19 39.23 L7.73 38.30 L6.42 37.33 L5.27 36.30 L4.28 35.23 L3.47 34.12 L2.83 32.99 L2.37 31.83 L2.09 30.66 L2.00 29.49Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M53.21 53.49 L54.81 52.63 L56.27 51.70 L57.58 50.72 L58.73 49.70 L59.72 48.63 L60.53 47.52 L61.17 46.39 L61.63 45.23 L61.91 44.06 L62.00 42.89 L62.00 29.49 L61.91 30.66 L61.63 31.83 L61.17 32.99 L60.53 34.12 L59.72 35.23 L58.73 36.30 L57.58 37.33 L56.27 38.30 L54.81 39.23 L53.21 40.09Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 42.89 L10.79 53.49 L10.79 40.09 L32.00 29.49Z" fill="#2D70CB" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 42.89 L53.21 53.49 L53.21 40.09 L32.00 29.49Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 29.49 L53.21 40.09 L56.57 38.09 L59.19 35.83 L60.98 33.37 L61.89 30.80 L61.89 28.18 L60.98 25.61 L59.19 23.15 L56.57 20.88 L53.21 18.88 L49.21 17.20 L44.68 15.89 L39.76 15.00 L34.61 14.54 L29.39 14.54 L24.24 15.00 L19.32 15.89 L14.79 17.20 L10.79 18.88 L7.43 20.88 L4.81 23.15 L3.02 25.61 L2.11 28.18 L2.11 30.80 L3.02 33.37 L4.81 35.83 L7.43 38.09 L10.79 40.09Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 29.49 L32.00 10.51" stroke="#8C95A3" stroke-width="2.6" stroke-dasharray="5 3" stroke-linecap="butt"/>
 </g>
 </g>
 </svg>

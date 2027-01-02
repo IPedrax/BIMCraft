@@ -272,7 +272,7 @@ struct Built {
 fn is_building(m: &Model, e: &Element) -> bool {
     match e {
         Element::Toposolid(_) | Element::Toposurface(_) | Element::Rebar(_) | Element::PropertyLine(_) => false,
-        Element::PlantingArea(_) | Element::Hedge(_) => false,
+        Element::PlantingArea(_) | Element::Hedge(_) | Element::Creeper(_) => false,
         Element::Component(_) => !crate::view3d::is_plant(m, e),
         Element::Mass(ms) => !ms.params.contains_key("OSM Id"),
         _ => crate::view3d::update::draws(e),
@@ -410,6 +410,7 @@ fn outline(m: &Model, id: Id, index: &crate::walls::Index) -> Option<Vec<P2>> {
         Element::Wall(_) => crate::walls::outline_in(m, id, Some(index)),
         Element::Floor(f) => f.boundary.clone(),
         Element::Mass(ms) => ms.footprint(),
+        _ if m.is_shaped(e) && e.column().is_some() => m.member_footprint(e, 0.0),
         _ if e.column().is_some() => m.column_outline(e),
         _ => return None,
     };

@@ -520,6 +520,9 @@ impl Family {
         if let Some(inst) = self.nested_instances.iter().find(|i| self.nested_family(&i.family).is_some_and(|n| n.family.is_profile())) {
             return Err(format!("nested `{}` is a profile family: a sweep's `sweep.family` names it, it isn't placed", inst.family));
         }
+        if let Some(inst) = self.nested_instances.iter().find(|i| self.nested_family(&i.family).is_some_and(|n| n.family.is_truss())) {
+            return Err(format!("nested `{}` is a truss family, which draws a truss's webs: it isn't placed", inst.family));
+        }
         Ok(())
     }
 }

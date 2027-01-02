@@ -247,6 +247,43 @@ fn a_texts_corners_are_where_its_lettering_is_drawn() {
     assert!(hi.1 - lo.1 > 3.0 && hi.1 - lo.1 < 7.0 && hi.0 > lo.0, "{lo:?} {hi:?}");
 }
 
+/// An instance's frame is round its text's ink, whatever its text type, its alignment and its rotation.
+#[test]
+fn an_annotations_frame_is_round_its_text_where_it_is_drawn() {
+    let types = [("its own", json!({"Big": {"size": 10, "font": "Arial"}})), ("the project's", json!({})), ("none", json!({}))];
+    for (whose, own) in types {
+        for (align, valign, angle) in [
+            ("left", "middle", 0),
+            ("center", "top", 0),
+            ("center", "bottom", 0),
+            ("right", "top", 0),
+            ("right", "middle", 0),
+            ("left", "bottom", 90),
+            ("center", "top", 90),
+            ("right", "top", 180),
+        ] {
+            let case = format!("{whose} type, {align} {valign} at {angle}");
+            let mut text = json!({"value": "HHHH", "height": 10, "align": align, "valign": valign, "angle": angle});
+            if whose != "none" {
+                text["text_type"] = json!("Big");
+            }
+            let (mut s, sheet) = tagged(own.clone(), text);
+            if whose == "the project's" {
+                run(&mut s, "text_type", json!({"name": "Big", "size": 10, "font": "Arial"}));
+            }
+            let f = &s.model.families["Tag"];
+            let values = f.values("Standard", &Default::default()).unwrap();
+            let [lo, hi] = crate::family::annotation::bounds(&s.model, f, &values).unwrap().unwrap();
+            let [a, b] = inked(&s, sheet, 230).unwrap();
+            let (a, b) = (a - AT, b - AT);
+            // How far the frame runs past the ink, each side: never inside it, and no more than a line's own room.
+            for past in [a.0 - lo.0, a.1 - lo.1, hi.0 - b.0, hi.1 - b.1] {
+                assert!((-0.5..5.0).contains(&past), "{case}: frame {lo:?} {hi:?}, ink {a:?} {b:?}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_selected_symbol_is_drawn_alone_owned_by_whom_the_editor_says() {
     let mut s = Session::new();

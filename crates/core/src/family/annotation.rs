@@ -4,8 +4,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use super::{Align, Expr, Family, MAX_FORMULA, P2, VAlign, Val, lettering, not_a_parameter, number};
-use crate::model::MAX_TEXT;
+use super::{Align, Expr, Family, MAX_FORMULA, P2, VAlign, Val, not_a_parameter, number};
+use crate::model::{MAX_TEXT, Model};
 
 /// The most text types one family may hold of its own.
 pub const MAX_TEXT_TYPES: usize = 64;
@@ -13,7 +13,7 @@ pub const MAX_TEXT_TYPES: usize = 64;
 impl Family {
     /// The text type `name` its lettering is in: its own of that name, else the project's (a family made before families had
     /// text types names the project's); none, where neither has it.
-    pub fn text_type<'a>(&'a self, project: &'a crate::model::Model, name: &str) -> Option<&'a crate::text::TextType> {
+    pub fn text_type<'a>(&'a self, project: &'a Model, name: &str) -> Option<&'a crate::text::TextType> {
         self.text_types.get(name).or_else(|| project.text_types.get(name))
     }
 }
@@ -231,8 +231,9 @@ pub fn text_box_point(align: Align, valign: VAlign, [x0, y0]: [f64; 2], [x1, y1]
     P2(x, y)
 }
 
-/// The box round what the family draws for `values`, in its own millimetres: `[lo, hi]`, none when it draws nothing.
-pub fn bounds(family: &Family, values: &BTreeMap<String, Val>) -> Result<Option<[P2; 2]>, String> {
+/// The box round what the family draws for `values` in project `m`, in its own millimetres: `[lo, hi]`, none when it draws
+/// nothing. A text takes what it is lettered in takes, `m`'s text types among them, and the box it was given a size of.
+pub fn bounds(m: &Model, family: &Family, values: &BTreeMap<String, Val>) -> Result<Option<[P2; 2]>, String> {
     let mut lo = P2(f64::INFINITY, f64::INFINITY);
     let mut hi = P2(f64::NEG_INFINITY, f64::NEG_INFINITY);
     let mut any = false;
@@ -242,23 +243,17 @@ pub fn bounds(family: &Family, values: &BTreeMap<String, Val>) -> Result<Option<
         hi = P2(hi.0.max(p.0), hi.1.max(p.1));
     };
     for mark in marks(family, values)? {
-        match mark {
-            PaperMark::Line { pts, .. } => pts.into_iter().for_each(&mut at),
+        match &mark {
+            PaperMark::Line { pts, .. } => pts.iter().copied().for_each(&mut at),
             PaperMark::Dot { centre, radius } => {
                 at(P2(centre.0 - radius, centre.1 - radius));
                 at(P2(centre.0 + radius, centre.1 + radius));
             }
-            PaperMark::Label { at: p, height, text, wrap, box_height, align, valign, angle, .. } => {
-                let wide = wrap
-                    .unwrap_or_else(|| lettering(&text, P2(0.0, 0.0), height, Align::Left).iter().flatten().fold(0.0, |w, q| w.max(q.0)));
-                match box_height {
-                    // A box given its height: its corners.
-                    Some(tall) => text_box(p, align, valign, wide, tall, angle).into_iter().for_each(&mut at),
-                    None => {
-                        at(p);
-                        at(P2(p.0 + wide, p.1 + height));
-                    }
-                }
+            PaperMark::Label { at: p, wrap, box_height, .. } => {
+                at(*p);
+                let lettered = crate::render::annotation_label_corners(m, family, &mark);
+                let sized = wrap.or(*box_height).and_then(|_| crate::render::annotation_label_box(m, family, &mark));
+                lettered.into_iter().chain(sized).flatten().for_each(&mut at);
             }
             PaperMark::Fill { shape, .. } => shape.rings().flatten().copied().for_each(&mut at),
         }

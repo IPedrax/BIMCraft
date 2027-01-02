@@ -16,7 +16,7 @@ use bimcraft_core::material_use::Used;
 use bimcraft_core::materials::{BUILT_IN, CATEGORY, CUBE_VIEW, cube};
 use bimcraft_core::model::{Material, Model, ParameterKind, Pattern, PatternLayer};
 use bimcraft_core::priority;
-use bimcraft_core::render::pattern_swatch;
+use bimcraft_core::render::{pattern_shows_in_section, pattern_swatch};
 use bimcraft_core::standard_colors::{self, Collection, Kept};
 use bimcraft_core::texture::{FILL_MAX_BYTES, FILL_MAX_SIDE, Kind as TextureKind, Sampler, Texture};
 use bimcraft_i18n::msg;
@@ -378,7 +378,15 @@ fn pattern_tile(ui: &mut Ui, size: egui::Vec2, model: &Model, layers: &[((Patter
 }
 
 /// A row of a drop-down of patterns: a swatch of it, and its name.
-fn pattern_row(ui: &mut Ui, model: &Model, choice: (Pattern, Option<&String>), name: &str, selected: bool, colour: Color32) -> Response {
+/// `note` follows the name, faint: where it doesn't show.
+fn pattern_row(
+    ui: &mut Ui,
+    model: &Model,
+    choice: (Pattern, Option<&String>),
+    (name, note): (&str, Option<&str>),
+    selected: bool,
+    colour: Color32,
+) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width().max(210.0), ROW), Sense::click());
     response.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, name));
     if selected || response.hovered() {
@@ -389,8 +397,29 @@ fn pattern_row(ui: &mut Ui, model: &Model, choice: (Pattern, Option<&String>), n
     paint_choice(ui, tile.shrink(1.0), model, choice, colour);
     ui.painter().rect_stroke(tile, 1.0, Stroke::new(1.0, pal().border), StrokeKind::Inside);
     let font = egui::TextStyle::Body.resolve(ui.style());
-    ui.painter().text(pos2(tile.right() + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, name, font, pal().text);
+    let at = ui.painter().text(pos2(tile.right() + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, name, font, pal().text);
+    if let Some(note) = note {
+        let font = egui::TextStyle::Small.resolve(ui.style());
+        ui.painter().text(pos2(at.right() + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, note, font, pal().muted);
+    }
     response
+}
+
+/// Says under a surface's pattern or picture, in line with the fields, that plans alone show it: a warning triangle, drawn as the
+/// interface's font has none, and the words.
+fn plans_only(ui: &mut Ui, text: &str) {
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 6.0;
+        ui.add_space(LABEL + 10.0);
+        let (sign, _) = ui.allocate_exact_size(vec2(15.0, 14.0), Sense::hover());
+        let (p, colour) = (ui.painter(), pal().error);
+        let corners = vec![sign.center_top() + vec2(0.0, 0.5), sign.right_bottom() - vec2(0.5, 1.0), sign.left_bottom() + vec2(0.5, -1.0)];
+        p.add(Shape::closed_line(corners, Stroke::new(1.3, colour)));
+        let x = sign.center().x;
+        p.line_segment([pos2(x, sign.top() + 4.5), pos2(x, sign.top() + 8.5)], Stroke::new(1.3, colour));
+        p.circle_filled(pos2(x, sign.top() + 10.7), 0.8, colour);
+        ui.add(egui::Label::new(RichText::new(text).small().color(pal().text)).wrap());
+    });
 }
 
 /// A row's label, at the left of a column `width` across.
@@ -881,6 +910,9 @@ fn settings(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material, a
         fill_switch(ui, d, asked, cut, image.is_some());
         if let Some(x) = image {
             image_fill(ui, d, model, m, x, cut, asked);
+            if !cut {
+                plans_only(ui, t("An image fill shows in plans only: sections and elevations leave it out."));
+            }
             continue;
         }
         // Label, swatch, the pattern's name (the room that is left) and its colour: the colour ends where the fields above do.
@@ -895,23 +927,21 @@ fn settings(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material, a
                     ui,
                     |ui| {
                         ui.set_min_width(230.0);
-                        // A surface's ready-made patterns draw nothing in an elevation, however alike the two lists look.
-                        let shows = |ui: &mut Ui, text: &str| {
-                            if !cut {
-                                ui.label(RichText::new(t(text)).small().color(pal().muted));
-                            }
+                        // A surface's pattern that isn't lines draws nothing in an elevation: its row says so.
+                        let note = |p: Pattern, fill: Option<&String>| {
+                            let shows = cut || pattern_shows_in_section(model, p, fill.map(String::as_str));
+                            (!shows).then(|| t("In plans only"))
                         };
-                        shows(ui, msg!("In plans only"));
                         for (p, name) in PATTERNS {
                             let on = row.fill.is_none() && p == row.pattern;
-                            if pattern_row(ui, model, (p, None), t(name), on, ink).clicked() {
+                            if pattern_row(ui, model, (p, None), (t(name), note(p, None)), on, ink).clicked() {
                                 asked.run = Some(json!({"name": d.picked, row.key: p}));
                             }
                         }
                         ui.separator();
-                        shows(ui, msg!("In plans, elevations and sections"));
                         for n in model.fill_patterns.keys() {
-                            if pattern_row(ui, model, (Pattern::None, Some(n)), n, row.fill.as_ref() == Some(n), ink).clicked() {
+                            let on = row.fill.as_ref() == Some(n);
+                            if pattern_row(ui, model, (Pattern::None, Some(n)), (n, note(Pattern::None, Some(n))), on, ink).clicked() {
                                 asked.run = Some(json!({"name": d.picked, row.key: n}));
                             }
                         }
@@ -922,6 +952,12 @@ fn settings(ui: &mut Ui, d: &mut MaterialsDialog, model: &Model, m: &Material, a
                 ui.end_row();
             }
         });
+        // One line for both: which of the two it is, its row in the list says.
+        let hidden = |row: &Row| !pattern_shows_in_section(model, row.pattern, row.fill.as_deref());
+        if let Some(row) = rows(m, cut).iter().find(|row| !cut && hidden(row)) {
+            let name = row.fill.clone().unwrap_or_else(|| t(pattern_name(row.pattern)).to_string());
+            plans_only(ui, &tf("{} shows in plans only: sections and elevations leave it out.", &[&name]));
+        }
     }
     heading(ui, t("Texture"));
     texture(ui, d, model, m, asked);
@@ -1410,7 +1446,7 @@ impl BimApp {
     pub(crate) fn open_standard_colors(&mut self) {
         let mut d = MaterialsDialog::new(&self.session.model, self.favorites_path.as_ref());
         d.colors = Some(ColorPicker::new(self.colors_path().as_deref()));
-        self.materials_dialog = Some(d);
+        self.materials_dialog = Some(Box::new(d));
     }
 
     /// The Standard Colors window, over the Materials window.

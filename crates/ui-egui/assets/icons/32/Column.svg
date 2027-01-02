@@ -1,30 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="32" height="32" viewBox="0 0 64 64">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>Column</title>
-<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
-<g transform="translate(32 32) scale(0.9512) translate(-32 -35.33)">
-<g transform="translate(32 60) scale(1.02)">
-<defs><clipPath id="clip10"><path d="M13 -6.34 Q13 -7.12 12.05 -7.57 L0.95 -12.91 Q0 -13.36 -0.95 -12.91 L-12.05 -7.57 Q-13 -7.12 -13 -6.34 L-13 -5.1 Q-13 -4.32 -12.05 -3.87 L-0.95 1.47 Q0 1.92 0.95 1.47 L12.05 -3.87 Q13 -4.32 13 -5.1 Z"/></clipPath></defs>
-<g clip-path="url(#clip10)">
-<path d="M0 -0.88 L13 -7.12 L0 -13.36 L-13 -7.12 Z" fill="#f4f4f2" stroke-width="1"/>
-<path d="M0 1.92 L-13 -4.32 L-13 -7.12 L0 -0.88 Z" fill="#b3b3b1" stroke-width="1"/>
-<path d="M0 1.92 L13 -4.32 L13 -7.12 L0 -0.88 Z" fill="#dededc" stroke-width="1"/>
-</g>
-<path d="M13 -6.34 Q13 -7.12 12.05 -7.57 L0.95 -12.91 Q0 -13.36 -0.95 -12.91 L-12.05 -7.57 Q-13 -7.12 -13 -6.34 L-13 -5.1 Q-13 -4.32 -12.05 -3.87 L-0.95 1.47 Q0 1.92 0.95 1.47 L12.05 -3.87 Q13 -4.32 13 -5.1 Z" fill="none" stroke-width="1.8"/>
-<defs><clipPath id="clip11"><path d="M9 -41.27 Q9 -42.32 8.05 -42.77 L0.95 -46.19 Q0 -46.64 -0.95 -46.19 L-8.05 -42.77 Q-9 -42.32 -9 -41.27 L-9 -8.17 Q-9 -7.12 -8.05 -6.67 L-0.95 -3.25 Q0 -2.8 0.95 -3.25 L8.05 -6.67 Q9 -7.12 9 -8.17 Z"/></clipPath></defs>
-<g clip-path="url(#clip11)">
-<path d="M0 -38 L9 -42.32 L0 -46.64 L-9 -42.32 Z" fill="#f4f4f2" stroke-width="1"/>
-<path d="M0 -2.8 L-9 -7.12 L-9 -42.32 L0 -38 Z" fill="#b3b3b1" stroke-width="1"/>
-<path d="M0 -2.8 L9 -7.12 L9 -42.32 L0 -38 Z" fill="#dededc" stroke-width="1"/>
-</g>
-<path d="M9 -41.27 Q9 -42.32 8.05 -42.77 L0.95 -46.19 Q0 -46.64 -0.95 -46.19 L-8.05 -42.77 Q-9 -42.32 -9 -41.27 L-9 -8.17 Q-9 -7.12 -8.05 -6.67 L-0.95 -3.25 Q0 -2.8 0.95 -3.25 L8.05 -6.67 Q9 -7.12 9 -8.17 Z" fill="none" stroke-width="1.8"/>
-<defs><clipPath id="clip12"><path d="M11 -44.12 Q11 -44.82 10.05 -45.27 L0.95 -49.65 Q0 -50.1 -0.95 -49.65 L-10.05 -45.27 Q-11 -44.82 -11 -44.12 L-11 -43.02 Q-11 -42.32 -10.05 -41.87 L-0.95 -37.49 Q0 -37.04 0.95 -37.49 L10.05 -41.87 Q11 -42.32 11 -43.02 Z"/></clipPath></defs>
-<g clip-path="url(#clip12)">
-<path d="M0 -39.54 L11 -44.82 L0 -50.1 L-11 -44.82 Z" fill="#f4f4f2" stroke-width="1"/>
-<path d="M0 -37.04 L-11 -42.32 L-11 -44.82 L0 -39.54 Z" fill="#b3b3b1" stroke-width="1"/>
-<path d="M0 -37.04 L11 -42.32 L11 -44.82 L0 -39.54 Z" fill="#dededc" stroke-width="1"/>
-</g>
-<path d="M11 -44.12 Q11 -44.82 10.05 -45.27 L0.95 -49.65 Q0 -50.1 -0.95 -49.65 L-10.05 -45.27 Q-11 -44.82 -11 -44.12 L-11 -43.02 Q-11 -42.32 -10.05 -41.87 L-0.95 -37.49 Q0 -37.04 0.95 -37.49 L10.05 -41.87 Q11 -42.32 11 -43.02 Z" fill="none" stroke-width="1.8"/>
-</g>
-</g>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M32.00 61.00 L12.67 51.33 L12.67 47.31 L32.00 56.97Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 61.00 L51.33 51.33 L51.33 47.31 L32.00 56.97Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 56.97 L51.33 47.31 L32.00 37.64 L12.67 47.31Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 52.94 L20.72 47.31 L20.72 15.89 L32.00 21.53Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 52.94 L43.28 47.31 L43.28 15.89 L32.00 21.53Z" fill="#2D70CB" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 21.53 L43.28 15.89 L32.00 10.25 L20.72 15.89Z" fill="#62A5F5" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 24.75 L14.28 15.89 L14.28 11.86 L32.00 20.72Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 24.75 L49.72 15.89 L49.72 11.86 L32.00 20.72Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 20.72 L49.72 11.86 L32.00 3.00 L14.28 11.86Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
 </g>
 </svg>

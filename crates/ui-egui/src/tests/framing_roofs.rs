@@ -140,7 +140,7 @@ fn a_roofs_framing_is_set_in_properties_and_its_type_edited_from_there() {
 }
 
 #[test]
-fn a_framing_types_roof_fields_are_under_roofs_and_those_floors_and_roofs_share_under_both() {
+fn a_framing_type_opened_from_a_roof_shows_what_builds_a_roof() {
     let mut h = app(&with_type());
     let roof = ids(&h, "roof")[0];
     select(&mut h, &[roof]);
@@ -148,8 +148,11 @@ fn a_framing_types_roof_fields_are_under_roofs_and_those_floors_and_roofs_share_
     h.get_by_label("Edit Framing Type").scroll_to_me();
     h.run();
     press(&mut h, "Edit Framing Type");
-    for group in ["Walls", "Wall Openings", "Wall Joins", "Floors and Roofs", "Floors", "Roofs"] {
-        assert!(h.query_all_by_label(group).next().is_some(), "the group {group}");
+    assert_eq!(h.state().type_dialog.as_ref().and_then(|d| d.framing.as_ref()).map(|f| f.on), Some(crate::framing_diagram::On::Roofs));
+    for (label, there) in
+        [("Lap at Supports", true), ("Wall Openings", false), ("Wall Joins", false), ("Kings", false), ("Joists Under Partitions", false)]
+    {
+        assert_eq!(h.query_all_by_label(label).next().is_some(), there, "{label}");
     }
     let was = framing_type(&h, "2x4 @ 406");
     assert_eq!((&was["ridge"], &was["rim"]), (&json!(true), &json!(true)));
@@ -197,9 +200,9 @@ fn roof_framing_speaks_portuguese_and_spanish_and_leaves_no_english() {
             .filter(|s| crate::lang::translated_in(l, s).is_some_and(|x| x != s))
             .collect()
     };
-    for (l, framing, ridge, rim, shared) in [
-        (Lang::Spanish, "Entramado", "Cumbrera", "Viguetas de borde y tablas de alero", "Pisos y cubiertas"),
-        (Lang::Portuguese, "Estrutura de madeira", "Cumeeira", "Vigas de borda e tábuas de beiral", "Pisos e telhados"),
+    for (l, framing, ridge, rim) in [
+        (Lang::Spanish, "Entramado", "Cumbrera", "Viguetas de borde y tablas de alero"),
+        (Lang::Portuguese, "Estrutura de madeira", "Cumeeira", "Vigas de borda e tábuas de beiral"),
     ] {
         let mut h = app(&with_type());
         h.state_mut().lang = l;
@@ -213,13 +216,12 @@ fn roof_framing_speaks_portuguese_and_spanish_and_leaves_no_english() {
         h.run();
         press(&mut h, edit);
         assert!(h.state().type_dialog.is_some(), "{l:?}");
-        for label in [ridge, rim, shared] {
+        for label in [ridge, rim] {
             assert!(h.query_all_by_label(label).next().is_some(), "{l:?}: {label}");
         }
         missed.extend(english(&h, l));
         for label in [
             "Roofs",
-            "Floors and Roofs",
             "Ridge Board",
             "Rim Joists and Eave Boards",
             "{} roofs framed as {}: {} members.",
