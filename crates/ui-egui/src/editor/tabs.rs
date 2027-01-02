@@ -395,6 +395,8 @@ impl BimApp {
         let family = ed.map(|ed| ed.title().to_string()).unwrap_or_default();
         let view = if let Some(c) = ed.map(|ed| ed.category).filter(|c| c.is_paper()) {
             super::paper_view_name(c).to_string()
+        } else if let Some(ed) = ed.filter(|ed| ed.is_truss()) {
+            ed.view_title(view)
         } else {
             super::views::view_tab(view)
         };

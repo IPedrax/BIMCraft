@@ -161,7 +161,14 @@ pub(super) fn stand_for(m: &Model, sc: &Schedule, cat: &str) -> Vec<Id> {
         let cats: BTreeSet<&str> = cats.iter().map(String::as_str).collect();
         return m.elements.iter().filter(|(_, e)| cats.iter().any(|c| m.filed_under(e, c))).map(|(id, _)| *id).collect();
     }
-    m.elements.iter().filter(|(_, e)| m.filed_under(e, cat) && in_list(m, e)).map(|(id, _)| *id).collect()
+    m.elements.iter().filter(|(_, e)| stands(m, sc, e, cat)).map(|(id, _)| *id).collect()
+}
+
+/// Whether `sc` of category `cat` has a row of element `e`, before its filters. An excluded part has none, but where the schedule
+/// filters by it.
+fn stands(m: &Model, sc: &Schedule, e: &Element, cat: &str) -> bool {
+    let left_out = matches!(e, Element::Part(p) if p.excluded) && !sc.filters.iter().any(|f| f.field == "Excluded");
+    m.filed_under(e, cat) && in_list(m, e) && !left_out
 }
 
 /// Whether a schedule of its category lists `e`: a sheet may be kept out of the sheet list, and a cloud of another revision system
@@ -170,6 +177,7 @@ fn in_list(m: &Model, e: &Element) -> bool {
     match e {
         Element::Sheet(s) => !s.unlisted,
         Element::DetailLine(l) => l.cloud.is_none() || m.cloud_is_current(l),
+        Element::RevisionCloud(c) => m.revision(c.revision).is_some_and(|(_, r)| m.is_current(r)),
         _ => true,
     }
 }
@@ -247,6 +255,10 @@ impl Maker<'_> {
     /// The rows of elements `ids`, in their order, on every core where they are many.
     fn of(&self, ids: &[Id]) -> Vec<Arc<Made>> {
         let names = self.names();
+        let cloud_placements = self.cat == crate::revisions::CLOUD
+            && (["Sheet Number", "Sheet Name", "View Name"].iter().any(|name| names.contains(*name))
+                || (self.m.revisions_by_sheet && names.contains("Revision")));
+        let placements = cloud_placements.then(|| super::project_cloud_placements(self.m));
         let parts = Parts {
             told: false,
             quantities: names.iter().any(|n| super::measured(n)),
@@ -258,7 +270,16 @@ impl Maker<'_> {
             let belongs = Belongs::new(self.m, &rooms);
             ids.iter()
                 .filter_map(|id| Some((*id, self.m.elements.get(*id)?)))
-                .filter_map(|(id, e)| self.row(id, e, element_facts_of(self.m, id, &rooms, parts), &belongs).map(Arc::new))
+                .flat_map(|(id, e)| {
+                    let mut facts = element_facts_of(self.m, id, &rooms, parts);
+                    if let (Some(placements), Element::RevisionCloud(cloud)) = (&placements, e) {
+                        let on = placements.get(&id).map_or(&[][..], Vec::as_slice);
+                        super::project_cloud_placement_facts(self.m, cloud, on, &mut facts);
+                    }
+                    let rows = if matches!(e, Element::Truss(_)) { super::trusses(self.m, id, facts) } else { vec![facts] };
+                    let belongs = &belongs;
+                    rows.into_iter().filter_map(move |facts| self.row(id, e, facts, belongs).map(Arc::new))
+                })
                 .collect()
         };
         if ids.len() < SPREAD {
@@ -277,11 +298,7 @@ impl Maker<'_> {
     /// Whether element `id` is one it has a row of, before its filters.
     fn has(&self, id: Id) -> bool {
         let Some(e) = self.m.elements.get(id) else { return false };
-        if self.cat == MULTI {
-            listed(self.sc).iter().any(|c| self.m.filed_under(e, c))
-        } else {
-            self.m.filed_under(e, self.cat) && in_list(self.m, e)
-        }
+        if self.cat == MULTI { listed(self.sc).iter().any(|c| self.m.filed_under(e, c)) } else { stands(self.m, self.sc, e, self.cat) }
     }
 
     /// How row `a` stands to `b`, by its sort fields alone.

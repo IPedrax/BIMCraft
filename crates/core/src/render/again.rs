@@ -157,6 +157,7 @@ fn inert(e: &Element) -> bool {
             | Element::DetailView(_)
             | Element::PlanView(_)
             | Element::Circuit(_)
+            | Element::Part(_)
             | Element::PanelSchedule(_)
             | Element::RebarDetail(_)
             | Element::ColumnSchedule(_)
@@ -320,7 +321,7 @@ fn again(m: &Arc<Model>, kept: PlanKept) -> Option<(Raw, BTreeMap<Id, [f64; 4]>)
     for _ in 0..TRIES {
         // Which of them the plan shows now: the rest look at what they did.
         let candidates: Vec<(Id, &Element)> = only.iter().filter_map(|id| Some((*id, m.elements.get(*id)?))).collect();
-        let near = near_only(m, candidates, how.near);
+        let near = near_only(m, how.key, candidates, how.near);
         let shown: BTreeSet<Id> = if how.up {
             near.into_iter()
                 .filter(|(id, e)| !matches!(e, Element::Component(_)) || components.contains_key(id))
@@ -411,11 +412,12 @@ fn to_draw(
     if only.iter().any(|id| m.elements.get(*id).is_some_and(together)) {
         only.extend(old.elements.iter().copied().filter(|id| m.elements.get(*id).is_some_and(together)));
     }
-    // A section's mark prints the sheet its view is on, and its number there: what a viewport or a sheet changed may say. (A
-    // reference section, which points at the section it opens, is among what points at that one.)
+    // A section's mark and a callout's print the sheet the view they open is on, and its number there: what a viewport or a sheet
+    // changed may say. (A reference section, which points at the section it opens, is among what points at that one.)
     let on_paper = |m: &Model, id: Id| matches!(m.elements.get(id), Some(Element::Viewport(_) | Element::Sheet(_)));
     if changed.iter().any(|&id| on_paper(m, id) || on_paper(before, id)) {
-        only.extend(old.elements.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::Section(_)))));
+        let opens = |id: &Id| matches!(m.elements.get(*id), Some(Element::Section(_) | Element::DetailView(_)));
+        only.extend(old.elements.iter().copied().filter(opens));
     }
     // A reference plane's name keeps off the elevation marks and the components' lines: one changed, the planes are named again.
     let in_the_way = |m: &Model, id: Id| matches!(m.elements.get(id), Some(Element::Component(_) | Element::Elevation(_)));

@@ -142,6 +142,28 @@ fn the_linked_3d_view_floats_beside_the_plan_cut_to_what_the_plan_shows_in_both_
     }
 }
 
+/// Issue 1207: over the highest level the box goes up to the top of what is drawn, a link taller than the project too.
+#[test]
+fn the_linked_3d_view_of_the_highest_plan_reaches_the_top_of_a_link() {
+    let path = std::env::temp_dir().join(format!("bimcraft-tall-link-{}.bimc", std::process::id())).to_string_lossy().into_owned();
+    let mut tall = bimcraft_core::engine::Session::new();
+    tall.execute("wall", &json!({"points": [[0, 0], [5000, 0]], "height": 9000})).unwrap();
+    tall.execute("save", &json!({"path": path})).unwrap();
+    let mut h = app(BOX);
+    h.state_mut().run("link", json!({"path": path, "at": [20000, 0]})).expect("linked");
+    h.state_mut().open_sheet(Sheet::Plan(100001));
+    h.run();
+    press(&mut h, "Linked 3D View");
+    let (lo, hi) = drawn_box(&mut h).expect("the 3D view cut to the plan");
+    assert_eq!((lo[2], hi[2]), (3000.0, 9000.0));
+    // Oriented to a plan, its box round the link, the view house's menu still finds which view it matches.
+    h.state_mut().run("orient_to_view", json!({"to": "Level 1"})).expect("oriented");
+    let s = &h.state().session;
+    let menu = crate::orbit::house_menu(&s.model, &s.seen(), s.model.default_3d());
+    let _ = std::fs::remove_file(&path);
+    assert!(menu.current == Some(crate::view_house::Target::View(100000, false)));
+}
+
 #[test]
 fn the_linked_3d_view_keeps_its_own_section_box_and_its_tab_for_when_the_link_ends() {
     let mut h = app(BOX);

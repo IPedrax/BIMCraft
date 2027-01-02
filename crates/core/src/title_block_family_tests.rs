@@ -37,7 +37,7 @@ fn each_type_of_a_title_block_is_a_paper_its_sheet_width_by_its_sheet_height() {
     }
     // Its frame in the Family Editor is its paper.
     let v = f.values("A1 Portrait", &Default::default()).unwrap();
-    assert_eq!(crate::family::views::extents(f, &v), ([0.0, 0.0, 0.0], [594.0, 841.0, 0.0]));
+    assert_eq!(crate::family::views::extents(&s.model, f, &v), ([0.0, 0.0, 0.0], [594.0, 841.0, 0.0]));
 }
 
 #[test]

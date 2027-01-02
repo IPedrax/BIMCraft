@@ -894,6 +894,7 @@ fn boxes(
                 // alone, and schedules list it with its carrier's fittings.
                 fitting: kind.fitting_of().map(|_| bimcraft_core::routing::FittingOf::default()),
                 in_box: None,
+                hangs: None,
             })
         })();
         match built {

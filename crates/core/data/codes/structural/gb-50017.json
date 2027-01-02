@@ -1,0 +1,22 @@
+{
+ "code": "gb-50017",
+ "discipline": "structural",
+ "name": "China (GB 50017)",
+ "edition": "2017",
+ "region": "China",
+ "note": "Holds only which lists of standard steel sections a project picks from; nothing else of the code is here, so every other section is the library's and says so.",
+ "sections": {
+  "steel": {
+   "lists": [
+    "CN"
+   ],
+   "sections": []
+  }
+ },
+ "sources": {
+  "steel": "HW, HM and HN sections of GB/T 11263-2017"
+ },
+ "kinds": {
+  "steel": "practice"
+ }
+}

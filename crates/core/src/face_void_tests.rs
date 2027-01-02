@@ -261,6 +261,60 @@ fn a_drain_on_a_sloped_roof_cuts_it_square_to_the_slope() {
 }
 
 #[test]
+fn a_wall_with_four_kinds_of_opening_only_fills_its_door_and_window_in_ifc() {
+    use crate::ifc::{Origin, Schema, compress, export_as};
+    use crate::step::V;
+    use std::collections::BTreeSet;
+
+    let mut s = Session::new();
+    drain(&mut s);
+    let wall = run(&mut s, "wall", json!({"points":[[0,0],[9000,0]],"height":3000}))["ids"][0].as_u64().unwrap();
+    put(&mut s, "Drain", wall, "exterior", json!([1000, 100, 1200]));
+    run(
+        &mut s,
+        "family",
+        json!({"name":"Joint","category":"profile","types":{"V":{}},
+        "profile":[{"start":[0,-20],"end":[20,0]},{"start":[20,0],"end":[0,20]},{"start":[0,20],"end":[0,-20]}]}),
+    );
+    run(&mut s, "wall_reveal", json!({"walls":[wall],"profile":"Joint","type":"V","vertical":true,"along":2500}));
+    run(&mut s, "door", json!({"wall":wall,"offset":4500}));
+    run(&mut s, "window", json!({"wall":wall,"offset":7000}));
+    let recess = V::Str(compress(s.model.wall(wall).unwrap().reveals[0].guid.as_u128()));
+    let mut first = None;
+    for schema in [Schema::Ifc4, Schema::Ifc4x3, Schema::Ifc2x3] {
+        let file = crate::step::parse(export_as(&s.model, Origin::Internal, schema).as_bytes()).unwrap();
+        let mut openings = BTreeSet::new();
+        let mut fills = BTreeSet::new();
+        let mut kinds = Vec::new();
+        for rel in file.entities.values().filter(|e| matches!(e.name.as_str(), "IFCRELVOIDSELEMENT" | "IFCRELFILLSELEMENT")) {
+            let [.., V::Ref(a), V::Ref(b)] = rel.args.as_slice() else { panic!("missing references") };
+            if rel.name == "IFCRELVOIDSELEMENT" {
+                assert_eq!(file.entities[a].args[0], V::Str(compress(s.model.guid(wall).as_u128())));
+                assert_eq!(file.entities[b].name, "IFCOPENINGELEMENT");
+                assert!(openings.insert(*b));
+            } else {
+                assert!(fills.insert(*a));
+                kinds.push(file.entities[b].name.as_str());
+            }
+        }
+        kinds.sort_unstable();
+        assert_eq!(kinds, ["IFCDOOR", "IFCWINDOW"]);
+        assert_eq!(openings.len(), 4);
+        assert!(fills.is_subset(&openings));
+        assert!(openings.difference(&fills).any(|id| file.entities[id].args[0] == recess));
+        let ids: BTreeSet<_> = openings
+            .iter()
+            .map(|id| {
+                let V::Str(guid) = &file.entities[id].args[0] else { panic!("missing opening GlobalId") };
+                guid.clone()
+            })
+            .collect();
+        assert_eq!(ids.len(), 4);
+        assert_eq!(first.get_or_insert_with(|| ids.clone()), &ids);
+    }
+}
+
+#[test]
 fn a_drain_on_a_walls_side_cuts_through_the_wall_as_a_doors_voids_do() {
     let mut s = Session::new();
     drain(&mut s);

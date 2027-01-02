@@ -37,6 +37,10 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
   touching `Drawing::grow`, a layer or opening symbol's detail, or `Scene::wireframe`, look at them. In the desktop, the bar's menus in the three looks.
 - Schedules: `bimcraft-cli run --sample --cmd 'schedule {"category": "rooms"}'` returns its columns, rows and totals (and
   `available`, the fields there are); one placed on a sheet prints as a table: render the sheet and look at it.
+- Parts: no view draws them, so look at their numbers. `bimcraft-cli run --sample --cmd 'create_parts {"ids": [100007]}' --cmd 'parts {}'`
+  takes a wall apart and lists each part's area, volume and conflict; compare them with a hand calculation, and with the wall's own
+  `area_m2` and `volume_m3` (`elements`). `schedule {"category": "parts"}` is their table. After touching `parts/state.rs`, do it with a
+  door, a joined corner and a leaning wall.
 - Callout: `detail_view {"parent": "Level 1", "region": [[0,0],[2000,1500]], "scale": 5}` makes a plan fragment,
   `render {"view": "D-01", "path": "/tmp/detail.png"}` draws it, and `render {"view": "Level 1"}` shows its mark on the
   parent. After touching `render::detail`, `render::detail_mark` or `render::section_geometry`, check that the fragment

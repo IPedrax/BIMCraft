@@ -232,6 +232,8 @@ fn main() -> ExitCode {
         app.use_settings(path);
         if newcomer {
             app.show_welcome();
+        } else if !benching {
+            app.start_animated_splash();
         }
     }
     // The recent files sit beside the favorites too; the files the arguments opened are the newest.

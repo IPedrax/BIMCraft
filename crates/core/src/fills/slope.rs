@@ -10,6 +10,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::Scale;
 use super::side::{Shown, SidePattern, Start};
 use crate::drawing_plane::DrawingPlane;
 use crate::engine::Session;
@@ -31,6 +32,9 @@ pub struct SlopePattern {
     /// Degrees counter-clockwise, as whoever looks at the slope sees it.
     #[serde(default, skip_serializing_if = "is_default")]
     pub angle: f64,
+    /// How many times as big it is there, with the material's picture.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub scale: Scale,
 }
 
 fn is_default<T: Default + PartialEq>(x: &T) -> bool {
@@ -57,6 +61,7 @@ pub(crate) fn check(r: &Roof, who: &str) -> Result<(), String> {
         if !(p.angle.is_finite() && p.angle.abs() <= 360.0) {
             return Err(format!("{who}: a slope's `angle` is degrees between -360 and 360"));
         }
+        p.scale.check(who, "scale")?;
     }
     Ok(())
 }
@@ -96,14 +101,14 @@ pub fn slopes(m: &Model, r: &Roof) -> Vec<Slope> {
             }
             continue;
         }
-        let is = SlopePattern { edge: edge as u32, start: Start::default(), angle: 0.0 };
+        let is = SlopePattern { edge: edge as u32, start: Start::default(), angle: 0.0, scale: Scale::default() };
         out.push(Slope { edges: vec![edge], top, is, from: *a, way: if across(&top).dot(*b - *a) < 0.0 { -1.0 } else { 1.0 } });
     }
     for s in &mut out {
         s.edges.sort_unstable();
         let told = r.surface_patterns.iter().find(|p| s.edges.contains(&(p.edge as usize))).copied();
         let edge = told.map_or_else(|| s.edges.first().copied().unwrap_or(0), |p| p.edge as usize);
-        s.is = told.unwrap_or(SlopePattern { edge: edge as u32, start: Start::default(), angle: 0.0 });
+        s.is = told.unwrap_or(SlopePattern { edge: edge as u32, start: Start::default(), angle: 0.0, scale: Scale::default() });
         if let Some((a, b)) = edges.get(edge) {
             (s.from, s.way) = (*a, if across(&s.top).dot(*b - *a) < 0.0 { -1.0 } else { 1.0 });
         }
@@ -129,6 +134,14 @@ impl Slope {
         self.point(self.lies())
     }
 
+    /// `p`, a point of it, as a pattern's [`Start`] measures it.
+    pub(crate) fn start_at(&self, p: [f64; 3]) -> Start {
+        let (at, x, y) = self.axes();
+        let on = |axis: [f64; 3]| (0..3).map(|i| (p[i] - at[i]) * axis[i]).sum::<f64>();
+        let to = crate::commands::micron(P2(on(x) * self.way, on(y)));
+        Start(Some(to.0), Some(to.1))
+    }
+
     /// The point `q` of it, as [`Slope::lies`] measures, in the project's terms.
     fn point(&self, q: P2) -> [f64; 3] {
         let (at, x, y) = self.axes();
@@ -149,7 +162,7 @@ impl Slope {
     }
 
     fn laid(&self) -> SidePattern {
-        SidePattern { start: self.is.start, angle: self.is.angle, lock: None }
+        SidePattern { start: self.is.start, angle: self.is.angle, scale: self.is.scale, lock: None }
     }
 }
 
@@ -260,7 +273,7 @@ pub fn edge_at(m: &Model, view: Option<Id>, id: Id, at: P2, near: f64) -> Option
 
 /// `slope`'s pattern as `now` has it.
 fn told(slope: &Slope, now: SidePattern) -> SlopePattern {
-    SlopePattern { edge: slope.is.edge, start: now.start, angle: now.angle }
+    SlopePattern { edge: slope.is.edge, start: now.start, angle: now.angle, scale: now.scale }
 }
 
 /// How the pattern on the slope of `edge` of roof `id` lies once its line `line` lies on the line `to`, both as `view` (without one, a
@@ -313,7 +326,7 @@ pub(crate) fn given(m: &Model, r: &Roof, given: &Value) -> Value {
 /// `to` told of the slope it names, in place of what roof `r` told of it by any of its `edges`.
 pub(crate) fn put(r: &mut Roof, edges: &[usize], to: SlopePattern) {
     r.surface_patterns.retain(|p| !edges.contains(&(p.edge as usize)));
-    if to.start != Start::default() || to.angle != 0.0 {
+    if to.start != Start::default() || to.angle != 0.0 || !to.scale.is_one() {
         r.surface_patterns.push(to);
         r.surface_patterns.sort_by_key(|p| p.edge);
     }

@@ -81,7 +81,9 @@ pub(crate) fn views(app: &BimApp) -> Views {
         Tool::CurtainGrid { .. } => MODEL,
         // Pipes, ducts, cable trays and conduits are drawn in every view of the model.
         Tool::Run(..) if crate::route_draw::routes(&app.tool) => MODEL,
-        Tool::Door | Tool::Window | Tool::Attach | Tool::JoinRoofs => MODEL,
+        Tool::AlignMaterial | Tool::Door | Tool::Window | Tool::Attach | Tool::JoinRoofs => MODEL,
+        // A hanger goes on what is clicked under everything drawn over it.
+        Tool::Fixture("hanger") => PLANS,
         Tool::Wall(_)
         | Tool::Column
         | Tool::Run(..)
@@ -138,6 +140,7 @@ pub(crate) fn views(app: &BimApp) -> Views {
         | Tool::Area
         | Tool::AreaWalls
         | Tool::Grid(_)
+        | Tool::RevisionRegion(_)
         | Tool::ScopeBox(_)
         | Tool::ReferencePlane(_)
         | Tool::RotateNorth { .. }
@@ -157,6 +160,8 @@ pub(crate) fn views(app: &BimApp) -> Views {
         | Tool::Camera(_)
         | Tool::ConnectInto(_)
         | Tool::Member(_)
+        | Tool::Truss(_)
+        | Tool::TrussRun(_)
         | Tool::Stair(_)
         | Tool::Ramp(_)
         | Tool::Railing(_)

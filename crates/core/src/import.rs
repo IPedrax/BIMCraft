@@ -5,7 +5,7 @@
 //! over a rectangle) come in as BIMCraft elements, each measured from its
 //! geometry: an extruded profile, a Brep or a triangle mesh alike, so how a file describes an
 //! element doesn't matter. A wall cut to a roof over it comes in attached to it; the openings
-//! through floors, ceilings and roofs, as shafts.
+//! through floors, ceilings and roofs, as shafts. An unfilled wall opening cuts only its wall.
 //! What BIMCraft has no element for, or what breaks one of its rules, is left out and listed.
 //! Phases and design options come back from the property sets BIMCraft writes them in, `ifc::PHASING`.
 
@@ -22,6 +22,7 @@ use crate::family::{
     Category, Connector, ConnectorKind, ConnectorSystem, Expr, Family, Flow, Form, IfcClass, Load, MAX_TRIANGLES, Parameter,
 };
 use crate::geom::{self, P2};
+use crate::hosting::{FaceRole, HostRef, Hosted, Placement};
 use crate::library::Kind;
 use crate::memory::Budget;
 use crate::model::{
@@ -44,7 +45,7 @@ const NO_BODY: &str = "it has no body BIMCraft can read";
 
 /// The most project parameter values an import reads: a set related to many elements hands each
 /// all its values.
-const MAX_VALUES: usize = 1_000_000;
+pub(crate) const MAX_VALUES: usize = 1_000_000;
 
 /// The most generic families of one name an import makes, each of another IFC class.
 const MAX_NAMESAKES: usize = 100;
@@ -229,7 +230,6 @@ fn clip(text: &str) -> String {
 /// "Stair", with no type behind the name to tell it by.
 const MARKED: [&str; 6] = ["beam", "column", "structuralcolumn", "footing", "stripfooting", "floor"];
 
-/// A property's name as a project parameter's: what a formula can say, each character it can't made a space.
 /// How a value read from a file comes in as a project parameter's: the property set it came in (none: the project's own), the
 /// classification system it is a code of, and whether it is a type's, which its occurrences' own values of the name win over.
 #[derive(Clone, Copy, Default)]
@@ -237,8 +237,64 @@ struct How<'a> {
     set: Option<&'a str>,
     classification: Option<&'a Classification>,
     weak: bool,
+    /// What it holds as a parameter of its component's own family, where BIMCraft wrote it as one: a power or an airflow.
+    of_family: Option<crate::family::Kind>,
 }
 
+/// What came of a value for a component's own family ([`put_on_family`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OnFamily {
+    /// Written, and counted.
+    Put,
+    /// Left as it was: a type's, where the component says its own.
+    Kept,
+    /// Not the family's: no component's, or its family has no room for it or means something else by the name.
+    Refused,
+    /// Past what a project holds.
+    Full,
+}
+
+/// Puts `value` as `name`, of `kind`, on component `id` as an instance parameter of its own family, which is given it where it
+/// lacks it. A `weak` one, a type's, leaves what the component says already. `values` counts what is written, up to [`MAX_VALUES`].
+pub(crate) fn put_on_family(
+    m: &mut Model,
+    id: Id,
+    (name, kind): (&str, crate::family::Kind),
+    value: &serde_json::Value,
+    weak: bool,
+    values: &mut usize,
+) -> OnFamily {
+    let Some(Element::Component(c)) = m.elements.get(id) else { return OnFamily::Refused };
+    let (of, says) = (c.family.clone(), c.params.contains_key(name));
+    let Some(f) = m.families.get(&of) else { return OnFamily::Refused };
+    let lacks = match f.parameters.iter().find(|p| p.name == name) {
+        Some(p) if p.kind == kind && p.instance && p.formula.is_none() => false,
+        None if f.parameters.len() < crate::family::MAX_PARAMETERS && !m.parameters.contains_key(name) => true,
+        _ => return OnFamily::Refused,
+    };
+    if weak && says {
+        return OnFamily::Kept;
+    }
+    if *values >= MAX_VALUES {
+        return OnFamily::Full;
+    }
+    if lacks && let Some(f) = m.families.get_mut(&of) {
+        f.parameters.push(crate::family::Parameter {
+            name: name.to_string(),
+            kind,
+            instance: true,
+            value: serde_json::json!(0),
+            ..Default::default()
+        });
+    }
+    if let Some(params) = m.elements.get_mut(id).and_then(Element::params_mut) {
+        params.insert(name.to_string(), value.clone());
+        *values += 1;
+    }
+    OnFamily::Put
+}
+
+/// A property's name as a project parameter's: what a formula can say, each character it can't made a space.
 pub(crate) fn parameter_name(raw: &str) -> Option<String> {
     let spaced: String = raw.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { ' ' }).collect();
     Some(spaced.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|n| crate::family::nameable(n))
@@ -670,6 +726,7 @@ fn same_blend_cap(authored: &[P2], body: &[P2]) -> bool {
 }
 
 /// A run found in a body's points.
+#[derive(Clone, Copy)]
 struct Found {
     start: P3,
     end: P3,
@@ -1631,16 +1688,30 @@ impl<'a> Reader<'a> {
         let len = |i: usize| self.len(a(i)).filter(|x| x.is_finite() && *x >= 0.0);
         let size = |x: f64| (x * 1000.0).round() / 1000.0;
         let plate = |i: usize| len(i).map_or(0.0, size);
+        // A tapered flange's slope, an angle in the file.
+        let slope = || real(a(9)).map_or(0.0, |x| ((x * self.rad).tan() * 1e6).round() / 1e6);
         let name = text(a(1)).map(clip).unwrap_or_default();
-        let bare =
-            |shape| crate::model::Profile { shape, name: name.clone(), web: 0.0, flange: 0.0, thickness: 0.0, radius: 0.0, turned: false };
+        let bare = |shape| crate::model::Profile {
+            shape,
+            name: name.clone(),
+            web: 0.0,
+            flange: 0.0,
+            thickness: 0.0,
+            radius: 0.0,
+            slope: 0.0,
+            turned: false,
+        };
         let (profile, width, depth) = match p.name.as_str() {
-            "IFCISHAPEPROFILEDEF" => {
-                (crate::model::Profile { web: plate(5), flange: plate(6), radius: plate(7), ..bare(Shape::I) }, len(3)?, len(4)?)
-            }
-            "IFCUSHAPEPROFILEDEF" => {
-                (crate::model::Profile { web: plate(5), flange: plate(6), radius: plate(7), ..bare(Shape::U) }, len(4)?, len(3)?)
-            }
+            "IFCISHAPEPROFILEDEF" => (
+                crate::model::Profile { web: plate(5), flange: plate(6), radius: plate(7), slope: slope(), ..bare(Shape::I) },
+                len(3)?,
+                len(4)?,
+            ),
+            "IFCUSHAPEPROFILEDEF" => (
+                crate::model::Profile { web: plate(5), flange: plate(6), radius: plate(7), slope: slope(), ..bare(Shape::U) },
+                len(4)?,
+                len(3)?,
+            ),
             "IFCLSHAPEPROFILEDEF" => {
                 (crate::model::Profile { thickness: plate(5), radius: plate(6), ..bare(Shape::L) }, len(4).unwrap_or(len(3)?), len(3)?)
             }
@@ -1648,7 +1719,9 @@ impl<'a> Reader<'a> {
             "IFCTSHAPEPROFILEDEF" => {
                 (crate::model::Profile { web: plate(5), flange: plate(6), radius: plate(7), ..bare(Shape::T) }, len(4)?, len(3)?)
             }
-            "IFCRECTANGLEHOLLOWPROFILEDEF" => (crate::model::Profile { thickness: plate(5), ..bare(Shape::Rhs) }, len(3)?, len(4)?),
+            "IFCRECTANGLEHOLLOWPROFILEDEF" => {
+                (crate::model::Profile { thickness: plate(5), radius: plate(7), ..bare(Shape::Rhs) }, len(3)?, len(4)?)
+            }
             "IFCCIRCLEHOLLOWPROFILEDEF" => {
                 (crate::model::Profile { thickness: plate(4), ..bare(Shape::Chs) }, 2.0 * len(3)?, 2.0 * len(3)?)
             }
@@ -1658,10 +1731,13 @@ impl<'a> Reader<'a> {
         // Named only as a section of the catalogue, while it is that section (a file names its others for their types).
         let mut profile = profile;
         let catalogued = crate::profiles::catalogue(&profile.name).is_some_and(|(w, d, c)| {
-            (w, d, c.shape, c.web, c.flange, c.radius) == (width, depth, profile.shape, profile.web, profile.flange, profile.radius)
+            (w, d, c.shape, c.web, c.flange, c.thickness, c.radius)
+                == (width, depth, profile.shape, profile.web, profile.flange, profile.thickness, profile.radius)
+                && (c.slope - profile.slope).abs() < 1e-4
         });
         if catalogued {
-            profile.name = crate::profiles::catalogue(&profile.name).map(|(.., c)| c.name).unwrap_or_default();
+            let known = crate::profiles::catalogue(&profile.name);
+            (profile.name, profile.slope) = known.map(|(.., c)| (c.name, c.slope)).unwrap_or_default();
         } else {
             profile.name.clear();
         }
@@ -1765,6 +1841,19 @@ impl<'a> Reader<'a> {
         let solid = self.get(*item).filter(|s| matches!(s.name.as_str(), "IFCEXTRUDEDAREASOLID" | "IFCEXTRUDEDAREASOLIDTAPERED"))?;
         let along = self.direction(reference(solid.args.get(2))).unwrap_or([0.0, 0.0, 1.0]);
         Some(self.frame(product).dir(self.axes(reference(solid.args.get(1))).dir(along)))
+    }
+
+    /// The way every solid of a product's body is extruded, where they all go one way.
+    fn extrusions(&self, product: &Entity) -> Option<P3> {
+        let (_, items) = self.reps(product).into_iter().find(|(i, _)| i.eq_ignore_ascii_case("Body"))?;
+        let f = self.frame(product);
+        let mut ways = items.iter().map(|item| {
+            let solid = self.get(*item).filter(|s| s.name == "IFCEXTRUDEDAREASOLID")?;
+            let along = self.direction(reference(solid.args.get(2))).unwrap_or([0.0, 0.0, 1.0]);
+            Some(crate::view3d::unit(f.dir(self.axes(reference(solid.args.get(1))).dir(along))))
+        });
+        let first = ways.next()??;
+        ways.all(|w| w.is_some_and(|w| crate::view3d::dot(w, first) > 1.0 - 1e-6)).then_some(first)
     }
 
     /// A product's footprint in plan, model coordinates, where its body is one area solid extruded straight up or down: its
@@ -2637,6 +2726,72 @@ fn triangles(face: &[P3]) -> Vec<[P3; 3]> {
     geom::triangulate(&ring).into_iter().map(|[a, b, c]| [pt(a), pt(b), pt(c)]).collect()
 }
 
+/// A wall opening without a filling, as a void on the wall's inside face. Place the actual solid in
+/// the face's axes so that it follows the wall. Its bounds only locate the insertion point.
+fn wall_cut(r: &Reader, opening: &Entity, m: &Model, host: Id, body: &[Vec<[P3; 3]>]) -> Result<(Hosted, Vec<Form>), &'static str> {
+    const INCOMPLETE: &str = "the wall opening has no complete closed cutting shape";
+    // A replacement body can be useful for a product, but a bounding box, the first operand of a
+    // difference or the outside of a hollow profile would cut away material the wall should keep.
+    let supported = |item: &Entity| match item.name.as_str() {
+        "IFCEXTRUDEDAREASOLID" => r.at(item.args.first()).is_some_and(|p| {
+            matches!(
+                p.name.as_str(),
+                "IFCRECTANGLEPROFILEDEF" | "IFCARBITRARYCLOSEDPROFILEDEF" | "IFCCIRCLEPROFILEDEF" | "IFCELLIPSEPROFILEDEF"
+            )
+        }),
+        "IFCFACETEDBREP" => r.at(item.args.first()).is_some_and(|shell| {
+            shell.name == "IFCCLOSEDSHELL"
+                && refs(shell.args.first())
+                    .into_iter()
+                    .all(|id| r.get(id).is_some_and(|face| face.name == "IFCFACE" && refs(face.args.first()).len() == 1))
+        }),
+        "IFCPOLYGONALFACESET" => {
+            refs(item.args.get(2)).into_iter().all(|id| r.get(id).is_some_and(|face| face.name == "IFCINDEXEDPOLYGONALFACE"))
+        }
+        "IFCTRIANGULATEDFACESET" | "IFCBLOCK" => true,
+        _ => false,
+    };
+    if r.chosen(opening).into_iter().any(|id| !r.get(id).is_some_and(supported)) {
+        return Err("the wall opening isn't a supported closed solid");
+    }
+    let frame = r.frame(opening);
+    let world = |p| {
+        let q = frame.at(p);
+        let P2(x, y) = r.flat(q);
+        [x, y, q[2]]
+    };
+    let mut meshes = Vec::new();
+    for (_, faces) in r.body_items(opening) {
+        let mut mesh: Vec<_> = faces.iter().flat_map(|face| triangles(face)).map(|t| t.map(world)).collect();
+        if crate::project_geometry::occupied(&mesh).ok_or(INCOMPLETE)? < 0.0 {
+            mesh.iter_mut().for_each(|t| t.swap(1, 2));
+        }
+        meshes.push(mesh);
+    }
+    if meshes.is_empty() || r.unread(opening).is_some() {
+        return Err(INCOMPLETE);
+    }
+    let mut meter = crate::csg::Meter::default();
+    if !meshes.iter().all(|tool| body.iter().any(|part| crate::view3d::removes_material(part, tool, &mut meter))) {
+        return Err("the opening could not cut its wall");
+    }
+    let middle = |axis: usize| span(meshes.iter().flatten().flatten().map(|p| p[axis])).map(|(a, b)| (a + b) * 0.5).ok_or(INCOMPLETE);
+    let element = Guid::of_id(host);
+    let face = FaceRole::Interior;
+    let uv = m.face_uv(element, face, [middle(0)?, middle(1)?, middle(2)?]).ok_or(INCOMPLETE)?;
+    let at = m.face_at(element, face, uv).ok_or(INCOMPLETE)?;
+    let axes = [at.across.ok_or(INCOMPLETE)?, [0., 0., 1.], at.normal];
+    let place = Placement::by_origin(at.point, axes, false, [0.; 3]);
+    let forms = meshes
+        .into_iter()
+        .map(|mut mesh| {
+            mesh.iter_mut().flatten().for_each(|p| *p = place.local(*p));
+            Form { mesh: Arc::new(mesh), void: true, cuts: Some(crate::family::Cuts::Host), ..Form::default() }
+        })
+        .collect();
+    Ok((Hosted { host: HostRef::Face { element, face }, uv, offset: 0.0 }, forms))
+}
+
 /// A type of `map` like `same` says, by `base` or `base (2)`, `base (3)`… made as `new` when
 /// there's none.
 fn kind<T>(map: &mut BTreeMap<String, T>, base: &str, same: impl Fn(&T) -> bool, new: T) -> String {
@@ -2897,6 +3052,27 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         }
     }
 
+    // What BIMCraft's property set on a column or a beam says of its type and its segments' tops, by product.
+    let mut member_props: HashMap<u64, [Option<String>; 3]> = HashMap::new();
+    for rel in named(&["IFCRELDEFINESBYPROPERTIES"]).into_iter().filter_map(e) {
+        let set = reference(rel.args.get(5)).and_then(e).filter(|x| x.name == "IFCPROPERTYSET");
+        let Some(set) = set.filter(|x| text(x.args.get(2)) == Some(crate::ifc::members::MEMBER)) else { continue };
+        let said = |name: &str| {
+            let of = refs(set.args.get(4)).into_iter().filter_map(e);
+            let p = of.into_iter().find(|p| p.name == "IFCPROPERTYSINGLEVALUE" && text(p.args.first()) == Some(name))?;
+            match p.args.get(2) {
+                Some(V::Typed(_, v)) => match &**v {
+                    V::Str(s) => Some(s.clone()),
+                    _ => None,
+                },
+                _ => None,
+            }
+        };
+        for product in refs(rel.args.get(4)) {
+            member_props.insert(product, [said("Type"), said("SegmentTops"), said("Shape")]);
+        }
+    }
+
     let project = named(&["IFCPROJECT"]).first().and_then(|id| e(*id));
     let title = project.and_then(|p| text(p.args.get(2)).or_else(|| text(p.args.get(5)))).unwrap_or(name);
     let mut m = Model::new(&clip(title));
@@ -2964,6 +3140,26 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
 
     // Walls: the line the faces run along, and how thick they are across it.
     let mut raw: Vec<RawWall> = Vec::new();
+    // IFC gives the layers as they stand at export, not the history that put them there.
+    // Keep an offset only on a retained authored axis, and only if the body confirms it.
+    let mut wall_offsets = Vec::new();
+    let mut keep_offset = |id: u64, location: Option<Location>, layers: &[Layer], thickness: f64, exterior: f64| {
+        let Some(location) = location.filter(|_| !layers.is_empty()) else { return };
+        let Some(usage) = l.material.get(&id).and_then(|u| r.get(*u)) else { return };
+        if usage.name != "IFCMATERIALLAYERSETUSAGE" || enumeration(usage.args.get(1)) != Some("AXIS2") {
+            return;
+        }
+        let Some(offset) = r.len(usage.args.get(3)) else { return };
+        let face = match enumeration(usage.args.get(2)) {
+            Some("NEGATIVE") => offset,
+            Some("POSITIVE") => -offset,
+            _ => return,
+        };
+        if (face - exterior).abs() <= 1.0 && (face - walls::depth(thickness, layers, location)).abs() > 0.01 {
+            wall_offsets.push((id, face));
+        }
+    };
+
     let products = named(WALLS);
     stage(ui_msg!("Reading walls"), products.len());
     r.ahead(&products);
@@ -3012,6 +3208,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 WallType { thickness: t, layers: layers.clone(), curtain: None, framing: None },
             );
             let location = located(id).filter(|_| !turned);
+            let radius = p.dist(c);
+            keep_offset(id, location, &layers, t, if arc > 0.0 { radius - r0 } else { r1 - radius });
             let on = |x: P2| micron(if location.is_some() { x } else { c + (x - c).unit() * ((r0 + r1) / 2.0) });
             let arc = (arc * 1e6).round() / 1e6;
             raw.push(RawWall {
@@ -3073,6 +3271,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
             WallType { thickness: t, layers: layers.clone(), curtain: None, framing: None },
         );
+        keep_offset(id, location, &layers, t, c1);
+
         raw.push(RawWall {
             ifc: id,
             location,
@@ -3374,6 +3574,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 exterior: false,
                 pattern_origin: P2(0.0, 0.0),
                 pattern_angle: 0.0,
+                pattern_scale: Default::default(),
                 pattern_lock: None,
                 joined_by: Vec::new(),
                 void_cuts: Vec::new(),
@@ -3453,6 +3654,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             exterior: false,
             pattern_origin: P2(0.0, 0.0),
             pattern_angle: 0.0,
+            pattern_scale: Default::default(),
             pattern_lock: None,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
@@ -3521,6 +3723,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             flat_at: read.and_then(|c| c.flat).map(|rise| ((offset + rise) * 1000.0).round() / 1000.0),
             pattern_origin: None,
             pattern_angle: 0.0,
+            pattern_scale: Default::default(),
             pattern_lock: None,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
@@ -3895,13 +4098,22 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         }
         // A steel section says which way its width runs.
         let steel = r.section(c);
+        let ours = member_props.get(&id).filter(|_| c.name != "IFCFOOTING");
+        let whole = ours.and_then(|[t, ..]| crate::ifc::members::column_type(&m, t.as_deref()?));
+        let placed = P2(f.x[0], f.x[1]);
+        // One that leans or is cut its own way stands from where it is placed.
+        let shape = ours.filter(|_| whole.is_some() && placed.length() > 0.5);
+        let shape = shape.and_then(|[.., s]| crate::ifc::members::column_shape(s.as_deref()?));
+        let (z0, z1) = shape.map_or((z0, z1), |s| (f.o[2], f.o[2] + s.height));
         let (u, v) = match &steel {
+            // One of BIMCraft's own, whose type its property set says, stands as it is placed.
+            _ if whole.is_some() && placed.length() > 0.5 => (placed.unit(), placed.unit().perp()),
             Some((_, _, _, x)) if P2(x[0], x[1]).length() > 0.5 => (P2(x[0], x[1]).unit(), P2(x[0], x[1]).unit().perp()),
             _ => (along.1, along.1.perp()),
         };
         let plan: Vec<P2> = faces.iter().flatten().map(|p| r.flat(*p)).collect();
         let (Some((a0, a1)), Some((b0, b1))) = (span(plan.iter().map(|p| p.dot(u))), span(plan.iter().map(|p| p.dot(v)))) else { continue };
-        let at = u * ((a0 + a1) / 2.0) + v * ((b0 + b1) / 2.0);
+        let at = if shape.is_some() { r.flat(f.o) } else { u * ((a0 + a1) / 2.0) + v * ((b0 + b1) / 2.0) };
         let radii = span(plan.iter().map(|p| p.dist(at)));
         // Round: many corners, all as far out (a square's four are too).
         let corners: HashSet<(i64, i64)> = plan.iter().map(|p| ((p.0 * 2.0).round() as i64, (p.1 * 2.0).round() as i64)).collect();
@@ -3942,12 +4154,19 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         } else {
             &mut m.types.column
         };
-        let type_name =
-            kind(types, &base, same, ColumnType { width: w, depth: d, round, profile: profile.clone(), material: material.clone() });
+        let tops = ours.filter(|_| whole.is_some()).and_then(|[_, t, _]| t.clone());
+        let type_name = match whole {
+            Some(t) => kind(types, &base, |k: &ColumnType| *k == t, t.clone()),
+            None => {
+                let t =
+                    ColumnType { width: w, depth: d, round, profile: profile.clone(), material: material.clone(), ..Default::default() };
+                kind(types, &base, same, t)
+            }
+        };
         let level = level_for(id, z0);
         let (top_level, height) = if footing { (None, z1 - z0) } else { topped(level, z0, z1) };
-        let angle = if round && profile.is_none() { 0.0 } else { (u.1.atan2(u.0).to_degrees() * 1e6).round() / 1e6 };
-        let column = Column {
+        let angle = if round && profile.is_none() && shape.is_none() { 0.0 } else { (u.1.atan2(u.0).to_degrees() * 1e6).round() / 1e6 };
+        let mut column = Column {
             imported: None,
             room_bounding: true,
             params: Default::default(),
@@ -3962,7 +4181,14 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             attach_top: None,
             attach_base: None,
             compositions: Vec::new(),
+            segment_tops: Vec::new(),
+            segment: None,
+            slant: shape.map(|s| s.slant).unwrap_or_default(),
         };
+        if let Some(tops) = tops {
+            let named = |name: &str| m.levels().into_iter().find(|(_, l)| l.name == name).map(|(id, _)| Guid::of_id(id));
+            crate::ifc::members::hold(&mut column, crate::ifc::members::segment_tops(&tops, named));
+        }
         let cid = m.insert(make(column));
         from.insert(cid, who(id));
         origin.entry(id).or_insert(cid);
@@ -4024,9 +4250,29 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let Some(category) = category else { continue };
         // A body extruded along anything but up runs along it, however short that is for its section (a beam between two columns
         // may be shallower than it is deep); one extruded up is read by its shape, as a strip footing's outline stood up is.
-        let along = r.extrusion(b).filter(|d| d[0].hypot(d[1]) > 1e-6);
-        let found = straight.or_else(|| run_in(&r.body(b).into_iter().flatten().collect::<Vec<P3>>(), along));
-        let geom = found.as_ref().map(|f| crate::runs::Geom { a: f.start, b: f.end, width: f.width, depth: f.depth, round: f.round });
+        // One of BIMCraft's own beams of several segments runs the way they are extruded, the first at its start.
+        let whole = member_props.get(&id).filter(|_| category == "beam");
+        let shape = whole.and_then(|[.., s]| crate::ifc::members::beam_shape(s.as_deref()?));
+        let whole = whole.and_then(|[t, ..]| crate::ifc::members::beam_type(&m, t.as_deref()?));
+        // One that bows or is cut its own way runs from where it is placed, as its property set says.
+        let shape = shape.zip(whole.as_ref()).map(|(s, t)| {
+            let o = r.frame(b).o;
+            let at = |q: P3| -> P3 { std::array::from_fn(|k| o[k] + q[k]) };
+            (s, Found { start: at(s.start), end: at(s.end), width: t.width, depth: t.depth, round: t.round })
+        });
+        let way = whole.as_ref().and_then(|_| r.extrusions(b));
+        let along = r.extrusion(b).or(way).filter(|d| d[0].hypot(d[1]) > 1e-6);
+        let mut found = straight.or_else(|| run_in(&r.body(b).into_iter().flatten().collect::<Vec<P3>>(), along));
+        if let (Some(f), Some(way)) = (&mut found, way)
+            && crate::view3d::dot(crate::view3d::sub(f.end, f.start), way) < 0.0
+        {
+            std::mem::swap(&mut f.start, &mut f.end);
+        }
+        if let Some((_, line)) = &shape {
+            found = Some(*line);
+        }
+        let geom =
+            found.as_ref().map(|f| crate::runs::Geom { a: f.start, b: f.end, width: f.width, depth: f.depth, round: f.round, bent: None });
         let ruled = geom.map(|g| crate::runs::check(&who(id), category, &g));
         // A member that is no beam's line is left for the generic components.
         if member && !matches!(ruled, Some(Ok(()))) {
@@ -4056,11 +4302,12 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             k.round == round && (k.width - w).abs() < 0.05 && (k.depth - d).abs() < 0.05 && k.material == material && k.profile == profile
         };
         let types = m.types.runs.entry(category.to_string()).or_default();
+        let ours = whole.is_some();
         let type_name = kind(
             types,
             &base,
-            same,
-            RunType {
+            |k: &RunType| whole.as_ref().map_or_else(|| same(k), |t| k == t),
+            whole.clone().unwrap_or_else(|| RunType {
                 routing: None,
                 width: w,
                 depth: d,
@@ -4072,12 +4319,21 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 insulation: None,
                 lift: 0.0,
                 drip: None,
-            },
+                ..Default::default()
+            }),
         );
         let height = |z: f64| ((z - elevation(level)) * 1000.0).round() / 1000.0 + 0.0;
         // The body is the centre line; the justification BIMCraft wrote puts the heights back on the line they were typed at.
         let justify = run_props.get(&id).and_then(|(j, _)| *j).unwrap_or(Justify::Centre);
-        let g = crate::runs::Geom { a: found.start, b: found.end, width: w, depth: d, round: found.round };
+        // (Of several sections, the box round them all.)
+        let g = crate::runs::Geom {
+            a: found.start,
+            b: found.end,
+            width: w,
+            depth: if ours { found.depth } else { d },
+            round: found.round,
+            bent: None,
+        };
         let shift = match justify {
             Justify::Top => g.half(),
             Justify::Centre => 0.0,
@@ -4113,6 +4369,23 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             system,
             params: Default::default(),
             compositions: Vec::new(),
+            segment: None,
+            curve: Default::default(),
+        };
+        let run = match shape {
+            Some((s, line)) => {
+                let (z0, z1) = (height(line.start[2]), height(line.end[2]));
+                Run {
+                    offset: z0,
+                    end_offset: ((z1 - z0).abs() > 1e-6).then_some(z1),
+                    justify: s.justify,
+                    curve: s.curve,
+                    start_extension: s.extensions[0],
+                    end_extension: s.extensions[1],
+                    ..run
+                }
+            }
+            None => run,
         };
         let Some(made) = Element::of_run(category, run) else { continue };
         let rid = m.insert(made);
@@ -4516,6 +4789,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 face_paint: Vec::new(),
                 fitting: None,
                 in_box: None,
+                hangs: None,
             };
             let cid = m.insert(Element::Component(c));
             from.insert(cid, who(id));
@@ -4527,9 +4801,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             m.families.insert(name, f);
         }
     };
-    // A new project's profiles, which its fascia types name: a wall sweep comes back as a family of solids named after its
-    // profile, and takes no profile's name.
-    let profiles: HashSet<String> = m.families.iter().filter(|(_, f)| f.is_profile()).map(|(n, _)| n.clone()).collect();
+    // A new project's profiles, which its fascia types name, and its truss families: a wall sweep comes back as a family of solids
+    // named after its profile, and takes no profile's name.
+    let profiles: HashSet<String> = m.families.iter().filter(|(_, f)| f.is_profile() || f.is_truss()).map(|(n, _)| n.clone()).collect();
     let (mut made, mut placed) = (BTreeMap::new(), Vec::new());
     let read = Category::read_classes();
     let readable = named(&read);
@@ -4861,6 +5135,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             edges: Vec::new(),
             base_offset: 0.0,
             top_offset: 0.0,
+            extend_below: 0.0,
             lock_going: true,
             unsketched: None,
         };
@@ -5604,6 +5879,16 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
     let mut put =
         |m: &mut Model, skipped: &mut Vec<String>, on: &[u64], name: &str, kind: ParameterKind, value: &serde_json::Value, how: &How| {
             for id in on.iter().filter_map(|x| elements_from.get(x)).flatten() {
+                if let Some(kind) = how.of_family {
+                    match put_on_family(m, *id, (name, kind), value, how.weak, &mut values) {
+                        OnFamily::Put | OnFamily::Kept => continue,
+                        OnFamily::Refused => {}
+                        OnFamily::Full => {
+                            skipped.push(format!("project parameter values past the {MAX_VALUES} BIMCraft reads"));
+                            return false;
+                        }
+                    }
+                }
                 let Some(el) = m.elements.get(id) else { continue };
                 let cat = el.category();
                 // A component's parameter may not be one a family of the project has, whichever family it is: `Model::check` refuses it.
@@ -5694,11 +5979,19 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         .filter_map(|rel| Some((reference(rel.args.get(5))?, refs(rel.args.get(4)), false)));
     let held =
         occurrences.iter().filter_map(|(&ty, on)| Some(refs(e(ty)?.args.get(5)).into_iter().map(move |set| (set, on.clone(), true))));
-    'sets: for (set, on, weak) in own.chain(held.flatten()) {
+    'sets: for (set, mut on, weak) in own.chain(held.flatten()) {
         let Some(set) = e(set).filter(|x| x.name == "IFCPROPERTYSET") else { continue };
         // What BIMCraft writes in sets of its own, other than the parameters, it reads into fields.
         let called = text(set.args.get(2)).unwrap_or("");
         let ours = matches!(called, crate::ifc::PARAMETERS | crate::ifc::FAMILY_PARAMETERS);
+        // A hanger's rod and sizes are its shape's, which came in as it was drawn: they drive nothing here, and are left.
+        let hanger = |id: &Id| match m.elements.get(*id) {
+            Some(Element::Component(c)) => m.families.get(&c.family).is_some_and(|f| f.category == Category::Hanger),
+            _ => false,
+        };
+        if called == crate::ifc::FAMILY_PARAMETERS {
+            on.retain(|x| !elements_from.get(x).into_iter().flatten().any(hanger));
+        }
         if !ours && !crate::ifc::foreign_set(called) {
             continue;
         }
@@ -5748,6 +6041,17 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                         Some(x) => (ParameterKind::Angle, json!((x.to_degrees() * 1e6).round() / 1e6)),
                         None => continue,
                     },
+                    // A unit's capacity in watts, and an airflow, written in m³/s, in m³/h.
+                    ("IFCPOWERMEASURE", v) if ours => match real(Some(v)) {
+                        Some(x) => (ParameterKind::Number, json!(x)),
+                        None => continue,
+                    },
+                    ("IFCVOLUMETRICFLOWRATEMEASURE", v) if ours => {
+                        match real(Some(v)).map(|x| (x * 3600.0 * 1e3).round() / 1e3).filter(|q| q.is_finite()) {
+                            Some(q) => (ParameterKind::Number, json!(q)),
+                            None => continue,
+                        }
+                    }
                     ("IFCREAL" | "IFCINTEGER" | "IFCNUMERICMEASURE" | "IFCCOUNTMEASURE", v) => match real(Some(v)) {
                         Some(x) => (ParameterKind::Number, json!(x)),
                         None => continue,
@@ -5760,7 +6064,15 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 continue;
             }
             // A property renamed to be a parameter's name goes back out by that name: it keeps a set only by its own.
-            let how = How { set: how.set.filter(|_| name == raw), ..how };
+            let of_family = match prop.args.get(2) {
+                Some(V::Typed(t, _)) if called == crate::ifc::FAMILY_PARAMETERS => match t.as_str() {
+                    "IFCPOWERMEASURE" => Some(crate::family::Kind::Power),
+                    "IFCVOLUMETRICFLOWRATEMEASURE" => Some(crate::family::Kind::Airflow),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let how = How { set: how.set.filter(|_| name == raw), of_family, ..how };
             if !put(&mut m, &mut skipped, &on, &name, kind, &value, &how) {
                 break 'sets;
             }
@@ -5881,6 +6193,21 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             note("design option sets", read_json(p).and_then(|s| adopt(&mut m, |m| &mut m.option_sets, s)));
         }
     }
+    // The phases now have their imported names. Anchor the core in the first one so
+    // this single exported build-up stands in every phase without moving the drawn axis.
+    if let Some(phase) = m.phases.first() {
+        for (ifc, face) in wall_offsets {
+            let Some(&(id, ..)) = walls.get(&ifc) else { continue };
+            let Some(Element::Wall(w)) = m.elements.get_mut(id) else { continue };
+            let Some(ty) = m.types.wall.get(&w.type_name) else { continue };
+            let mut composition = crate::model::WallComposition::new(phase.clone(), ty.layers.clone());
+            composition.core_offset = Some(face - walls::depth(ty.thickness, &ty.layers, Location::CoreCentre));
+            if let Err(why) = w.set_composition(&m.phases, ty, composition) {
+                skipped.push(format!("wall #{ifc}'s layer offset: {why}"));
+            }
+        }
+    }
+
     let (mut unknown, mut touched) = (0, Vec::new());
     for (on, props) in &phased {
         // An implied `Phase Created` is the first phase's name, said for another tool: the element holds none.
@@ -5925,60 +6252,110 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         skipped.push(format!("{early} Phase Demolished values: before the phase the element is made in"));
     }
 
-    // An explicit occurrence cut belongs only to its IfcRelVoidsElement host. The IFC opening
-    // carries the tool shapes, even when its original void-only family has no visible IFC product.
-    // Keep those static shapes as one placed cutting tool; an ordinary shaft still spans storeys.
+    // A filled wall opening is already cut by its door or window. An unfilled one belongs only to
+    // its wall, as an explicit occurrence cut belongs only to its target. Neither is a shaft.
+    let filled: HashSet<_> = l.fills.values().copied().collect();
+    let mut wall_index = None;
+    let mut last_wall = None;
+    let mut body = Vec::new();
     let mut reported_aggregates = BTreeSet::new();
     let mut family_names: BTreeSet<String> = m.families.keys().cloned().collect();
+    let mut cutters = HashMap::<u64, String>::new();
     for id in named(&["IFCOPENINGELEMENT", "IFCOPENINGSTANDARDCASE"]) {
-        let Some(opening) = e(id).filter(|o| text(o.args.get(4)) == Some(crate::ifc::PROJECT_VOID)) else { continue };
+        budget.check()?;
+        let Some(opening) = e(id) else { continue };
+        let explicit = text(opening.args.get(4)) == Some(crate::ifc::PROJECT_VOID);
         let Some(&target) = l.host.get(&id) else {
-            leave(&mut skipped, &mut seen, id, "the explicit opening has no related product to cut");
+            if explicit {
+                leave(&mut skipped, &mut seen, id, "the explicit opening has no related product to cut");
+            }
             continue;
         };
-        let Some(&host) = origin.get(&target).filter(|host| m.elements.get(**host).and_then(Element::void_cuts).is_some()) else {
-            leave(&mut skipped, &mut seen, id, &format!("the explicit opening's target {} has no supported native solid", who(target)));
-            continue;
+        let (host, face, level, at, offset, forms) = if explicit {
+            let Some(&host) = origin.get(&target).filter(|host| m.elements.get(**host).and_then(Element::void_cuts).is_some()) else {
+                leave(&mut skipped, &mut seen, id, &format!("the explicit opening's target {} has no supported native solid", who(target)));
+                continue;
+            };
+            let frame = r.frame(opening);
+            let level = level_for(id, frame.o[2]);
+            let forms: Vec<Form> = r
+                .body_items(opening)
+                .into_iter()
+                .map(|(_, faces)| {
+                    let mesh = faces.iter().flat_map(|face| triangles(face)).map(|t| t.map(|p| sub(frame.at(p), frame.o))).collect();
+                    Form { mesh: Arc::new(mesh), void: true, ..Form::default() }
+                })
+                .collect();
+            if forms.is_empty() || forms.iter().any(|f| crate::project_geometry::occupied(&f.mesh).is_none()) {
+                leave(&mut skipped, &mut seen, id, "the explicit opening has no complete closed cutting shape");
+                continue;
+            }
+            (host, None, level, r.flat(frame.o), frame.o[2] - elevation(level), forms)
+        } else {
+            if filled.contains(&id) || !e(target).is_some_and(|x| WALLS.contains(&x.name.as_str())) {
+                continue;
+            }
+            let Some((&host, wall)) = origin.get(&target).and_then(|host| Some((host, m.wall(*host)?))) else {
+                leave(&mut skipped, &mut seen, id, "its wall was left out");
+                continue;
+            };
+            // Reuse the wall for a row of openings without retaining every wall's triangles.
+            if last_wall != Some(host) {
+                let index = wall_index.get_or_insert_with(|| m.wall_index());
+                body = crate::view3d::own_meshes(&m, host, Some(index));
+                last_wall = Some(host);
+            }
+            let (face, forms) = match wall_cut(&r, opening, &m, host, &body) {
+                Ok(cut) => cut,
+                Err(why) => {
+                    leave(&mut skipped, &mut seen, id, why);
+                    continue;
+                }
+            };
+            let Some((at, offset)) = m.hosted_at(&face, wall.level) else {
+                leave(&mut skipped, &mut seen, id, "the opening couldn't be placed on its wall");
+                continue;
+            };
+            (host, Some(face), wall.level, at, offset, forms)
         };
-        let frame = r.frame(opening);
-        let at = r.flat(frame.o);
-        let level = level_for(id, frame.o[2]);
-        let forms: Vec<Form> = r
-            .body_items(opening)
-            .into_iter()
-            .map(|(_, faces)| {
-                let mesh = faces.iter().flat_map(|face| triangles(face)).map(|t| t.map(|p| sub(frame.at(p), frame.o))).collect();
-                Form { mesh: Arc::new(mesh), void: true, ..Form::default() }
-            })
-            .collect();
         let family = Family {
             forms,
-            cut_with_voids_when_loaded: true,
+            work_plane_based: !explicit,
+            always_vertical: explicit,
+            cut_with_voids_when_loaded: explicit,
             types: BTreeMap::from([("Opening".into(), BTreeMap::new())]),
             ..Family::default()
         };
-        if family.forms.is_empty() || family.forms.iter().any(|f| crate::project_geometry::occupied(&f.mesh).is_none()) {
-            leave(&mut skipped, &mut seen, id, "the explicit opening has no complete closed cutting shape");
-            continue;
-        }
-        if let Err(why) = family.check(&|_| true) {
-            leave(&mut skipped, &mut seen, id, &why);
-            continue;
-        }
-        let name = fresh(&mut family_names, &format!("Opening {id}"));
-        m.families.insert(name.clone(), family);
+        // A run of identical openings needs only one family. Each keeps its own placement and GUID.
+        let key = shape_key(&family.forms);
+        let name = if let Some(name) =
+            cutters.get(&key).filter(|name| !explicit && m.families.get(*name).is_some_and(|f| f.forms == family.forms))
+        {
+            name.clone()
+        } else {
+            if let Err(why) = family.check(&|_| true) {
+                leave(&mut skipped, &mut seen, id, &why);
+                continue;
+            }
+            let name = fresh(&mut family_names, &format!("Opening {id}"));
+            m.families.insert(name.clone(), family);
+            if !explicit {
+                cutters.insert(key, name.clone());
+            }
+            name
+        };
         let by = m.insert(Element::Component(Component {
             adaptive: None,
             family: name,
             type_name: "Opening".into(),
             level,
             at,
-            offset: frame.o[2] - elevation(level),
+            offset,
             angle: 0.0,
             mirrored: false,
             tilt: None,
             params: BTreeMap::new(),
-            host: None,
+            host: face,
             panel: None,
             void_cuts: Vec::new(),
             top_level: None,
@@ -5986,11 +6363,13 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             face_paint: Vec::new(),
             fitting: None,
             in_box: None,
+            hangs: None,
         }));
-        if let Some(cuts) = m.elements.get_mut(host).and_then(Element::void_cuts_mut) {
+        if explicit && let Some(cuts) = m.elements.get_mut(host).and_then(Element::void_cuts_mut) {
             cuts.push(Guid::of_id(by));
         }
-        if let Some(&whole) = l.whole.get(&target)
+        if explicit
+            && let Some(&whole) = l.whole.get(&target)
             && e(whole).is_some_and(|p| !SPATIAL.contains(&p.name.as_str()))
             && reported_aggregates.insert(whole)
         {
@@ -6213,14 +6592,18 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         skipped.extend(crate::classification::onto_types(&mut m, number, title.as_deref()));
     }
     stage(ui_msg!("Checking the model"), 0);
-    // What breaks a rule is left out, with the rule; a wall takes its doors and windows along. What an element breaks of its own
+    // A wall that breaks a rule takes its doors, windows and unfilled openings along. What an element breaks of its own
     // rules is found for every element at once (`Model::element_errors`) and all of it left out together; then what is wrong
     // between them, one thing at a time, as `Model::check` says it. Checking the whole model again for each element left out
     // took the 324 doors a tower's walls don't fit (of 97,000 elements) nearly three minutes.
     let mut openings_of: HashMap<Guid, Vec<Id>> = HashMap::new();
     for (k, x) in m.elements.iter() {
-        if let Element::Door(o) | Element::Window(o) = x {
-            openings_of.entry(o.host).or_default().push(*k);
+        match x {
+            Element::Door(o) | Element::Window(o) => openings_of.entry(o.host).or_default().push(*k),
+            Element::Component(Component { host: Some(Hosted { host: HostRef::Face { element, .. }, .. }), .. }) => {
+                openings_of.entry(*element).or_default().push(*k);
+            }
+            _ => {}
         }
     }
     let leave_out = |m: &mut Model, skipped: &mut Vec<String>, id: Id, error: &str| {
@@ -6391,6 +6774,7 @@ fn ceiling_from(m: &Model, faces: &[Vec<P3>]) -> Option<Result<CeilingRead, &'st
             flat_at: flat,
             pattern_origin: None,
             pattern_angle: 0.0,
+            pattern_scale: Default::default(),
             pattern_lock: None,
             joined_by: Vec::new(),
             void_cuts: Vec::new(),

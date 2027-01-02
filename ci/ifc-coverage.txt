@@ -122,6 +122,31 @@ frame {"id":"@rafted"}
 # A planting area of two plants, one at an age: an element made of its plants, their shapes mapped.
 planting_area {"name": "Grove", "boundary": [[30000,0],[45000,0],[45000,10000],[30000,10000]], "density": 0.1, "mix": [{"family": "Plant", "type": "Generic Tree", "share": 40, "age": 8}, {"family": "Plant", "type": "Generic Shrub", "share": 60}]}
 hedge {"name": "East Hedge", "line": [[30000,-3000],[45000,-3000]], "plant": {"family": "Plant", "type": "Generic Shrub"}, "spacing": 1000, "rows": 2, "stagger": true}
+creeper {"name": "East Creeper", "boundary": [[30000,-5000,0],[33000,-5000,0],[33000,-5000,2000],[30000,-5000,2000]]}
 # A vault that goes flat, open through its ridge, and a level ceiling: a shell round each slope, and an extrusion.
 ceiling {"boundary":[[0,60000],[8000,60000],[8000,66000],[0,66000]],"offset":2400,"slopes":[30,0,30,0],"flat_at":3400,"openings":[[[3000,62000],[4000,62000],[4000,64000],[3000,64000]]]}
 ceiling {"boundary":[[10000,60000],[18000,60000],[18000,66000],[10000,66000]],"offset":2400}
+# Stacked columns and beams: a product each, with a solid for each segment, plain, round and steel, in a finish and held to a level.
+type {"category": "structural_column", "name": "Stacked", "segments": [{"width": 500, "depth": 400, "material": "Concrete", "finish": {"thickness": 25}, "length": 2000}, {"width": 350, "round": true, "material": "Concrete"}, {"profile": "HEB 300"}]}
+type {"category": "beam", "name": "Stacked", "segments": [{"width": 300, "depth": 600, "length": 2500, "material": "Concrete"}, {"profile": "IPE 400"}]}
+structural_column {"at": [0, 80000], "type": "Stacked", "height": 7000}
+beam {"points": [[3000, 80000], [9000, 81000]], "type": "Stacked", "offset": 3000}
+# Columns that lean and beams that bow, arch and climb, their ends cut level, square and at an angle: faces of their solids.
+structural_column {"at": [0, 85000], "type": "Stacked", "height": 6000, "slant": {"angle": 20, "toward": 30}}
+structural_column {"at": [6000, 85000], "type": "Stacked", "height": 6000, "slant": {"angle": 35, "toward": 90, "base": "square", "top": {"turn": 10, "tilt": 20}}}
+beam {"points": [[0, 95000], [7000, 95000]], "type": "Stacked", "offset": 3000, "curve": {"bow": 90}}
+beam {"points": [[10000, 95000], [17000, 95000]], "type": "Stacked", "offset": 3000, "end_offset": 4000, "curve": {"bow": {"turn": 120, "upright": true}}}
+beam {"points": [[20000, 95000], [27000, 95000]], "type": "Stacked", "offset": 1000, "end_offset": 4000, "curve": {"start": "square", "end": {"turn": 30}}}
+# A unit that says its capacity and airflow: a power and an airflow with their units.
+family {"name": "Coverage Fan Coil", "category": "mechanical", "parameters": [{"name": "Cooling Capacity", "kind": "power", "value": 5000}, {"name": "Airflow", "kind": "airflow", "value": 900, "instance": true}], "types": {"5 kW": {}}, "forms": [{"profile": [[-500,-300],[500,-300],[500,300],[-500,300]], "from": 0, "to": 300}]}
+@coil = component {"family": "Coverage Fan Coil", "at": [32000,22000], "offset": 2600}
+# It and a duct, hung from the slab over them: each hanger an IfcDiscreteAccessory.
+@hung = duct {"points": [[30000,20000],[36000,20000]], "offset": 2500, "system": "Supply air"}
+floor {"boundary":[[29000,19000],[37000,19000],[37000,23000],[29000,23000]],"offset":3500}
+hanger {"ids": ["@hung.ids.0"], "spacing": 2000}
+hanger {"ids": ["@coil"]}
+# Trusses: one that follows its roof, and a gable of three plies on none; each an assembly with a member for each piece.
+roof {"boundary":[[0,80000],[8000,80000],[8000,86000],[0,86000]],"gables":[1,3],"slope":30,"level":100000,"offset":2700,"overhang":500}
+truss {"start":[4000,80000],"end":[4000,86000],"level":100000,"offset":2700}
+type {"category":"truss","name":"Howe 2x6","family":"Howe Truss","top_chord":{"width":38,"depth":140,"size":"2x6"}}
+truss {"start":[12000,80000],"end":[12000,92000],"level":100000,"offset":2700,"attach_top":null,"height":3000,"overhang_start":600,"overhang_end":600,"plies":3,"type":"Howe 2x6"}

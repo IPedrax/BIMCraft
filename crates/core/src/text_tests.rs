@@ -351,6 +351,141 @@ fn leader_line(s: &Session, id: Id) -> (render::Drawing, Vec<(f32, f32)>) {
     (d, pts)
 }
 
+#[test]
+fn one_note_keeps_its_leaders_and_their_elbows_as_the_text_moves() {
+    let (mut s, id) = with_note("Seal", "2.5mm", json!({"at": [50, 100], "leaders": [[0, 0], [400, 0]], "leader_kind": "two_segment"}));
+    let ends = |s: &Session| crate::commands::element_json(&s.model, id)["leaders"].clone();
+    assert_eq!(ends(&s), json!([[0.0, 0.0], [400.0, 0.0]]));
+    let leaders = json!([{"end": [0.0, 0.0], "elbow": [20.0, 90.0]}, {"end": [400.0, 0.0], "elbow": [350.0, 80.0]}]);
+    run(&mut s, "modify", json!({"id": id, "leaders": leaders}));
+    run(&mut s, "modify", json!({"id": id, "text": "Seal both ends"}));
+    run(&mut s, "move", json!({"ids": [id], "by": [20, 10]}));
+    assert_eq!(note(&s, id).at, P2(70.0, 110.0));
+    assert_eq!(ends(&s), leaders);
+    let model = Model::from_json(&s.model.to_json().unwrap()).unwrap();
+    assert_eq!(crate::commands::element_json(&model, id)["leaders"], leaders);
+    // Both paths are owned by the same editable note, each with its own shoulder and arrowhead.
+    let view = View { scale: 1.0, cx: 200.0, cy: 50.0, width: 800, height: 600, angle: 0.0 };
+    let d = render::draw(&model, 100000, view);
+    let paths: Vec<_> = d
+        .prims
+        .iter()
+        .zip(&d.owners)
+        .filter_map(|(prim, who)| match prim {
+            Prim::Line { pts, closed: false, .. } if *who == Some(id) && pts.len() == 3 => Some((pts[1], pts[2])),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(paths, [(view.px(P2(20.0, 90.0)), view.px(P2(0.0, 0.0))), (view.px(P2(350.0, 80.0)), view.px(P2(400.0, 0.0)))]);
+    let (fills, _) = heads(&s, id);
+    let (drawn, _) = leader_line(&s, id);
+    let tips: Vec<_> = fills.iter().rev().take(2).map(|ring| (ring.len(), ring[0])).collect();
+    assert_eq!(tips, [(3, drawn.view.px(P2(400.0, 0.0))), (3, drawn.view.px(P2(0.0, 0.0)))]);
+    let copy = run(&mut s, "copy", json!({"ids": [id], "by": [5, 15]}))["ids"][0].as_u64().unwrap();
+    let moved = crate::commands::element_json(&s.model, copy);
+    assert_eq!(moved["leaders"], json!([{"end": [5.0, 15.0], "elbow": [25.0, 105.0]}, {"end": [405.0, 15.0], "elbow": [355.0, 95.0]}]));
+    assert_eq!(ends(&s), leaders);
+    run(&mut s, "undo", json!({}));
+    assert!(s.model.elements.get(copy).is_none());
+    run(&mut s, "undo", json!({}));
+    assert_eq!(note(&s, id).at, P2(50.0, 100.0));
+}
+
+/// A note's text moved on its own leaves the tip of its leader on what it points to, whichever way the leader runs. What is
+/// copied, turned or moved with others goes whole.
+#[test]
+fn a_notes_single_leader_stays_on_its_target_as_the_text_moves() {
+    for kind in ["straight", "two_segment", "curved"] {
+        let (mut s, id) = with_note("Seal", "2.5mm", json!({"at": [80, 100], "leader": [400, 0], "leader_kind": kind}));
+        run(&mut s, "move", json!({"ids": [id], "by": [20, 10]}));
+        assert_eq!((note(&s, id).at, note(&s, id).leader), (P2(100.0, 110.0), Some(P2(400.0, 0.0))), "{kind}");
+        run(&mut s, "undo", json!({}));
+        assert_eq!((note(&s, id).at, note(&s, id).leader), (P2(80.0, 100.0), Some(P2(400.0, 0.0))), "{kind}");
+        let copy = run(&mut s, "copy", json!({"ids": [id], "by": [5, 15]}))["ids"][0].as_u64().unwrap();
+        assert_eq!(note(&s, copy).leader, Some(P2(405.0, 15.0)), "{kind}");
+        run(&mut s, "move", json!({"ids": [id, copy], "by": [1, 2]}));
+        assert_eq!(note(&s, id).leader, Some(P2(401.0, 2.0)), "{kind}");
+        run(&mut s, "rotate", json!({"ids": [id], "about": [0, 0], "angle": 180}));
+        assert!(note(&s, id).leader.unwrap().dist(P2(-401.0, -2.0)) < 0.01, "{kind}");
+    }
+}
+
+/// A straight leader given an elbow runs straight to it and straight on to its target, the note's others staying as they are.
+/// A note whose leaders are made straight loses the elbows they had.
+#[test]
+fn a_straight_leader_bends_at_its_elbow() {
+    let (mut s, id) = with_note("Seal", "2.5mm", json!({"leader": [3000, 1500]}));
+    let (_, straight) = leader_line(&s, id);
+    assert_eq!(straight.len(), 2);
+    run(&mut s, "modify", json!({"id": id, "leaders": [{"end": [3000, 1500], "elbow": [1000, 200]}]}));
+    assert_eq!(note(&s, id).leader_kind, LeaderKind::Straight);
+    let (d, bent) = leader_line(&s, id);
+    assert_eq!(bent[1..], [d.view.px(P2(1000.0, 200.0)), d.view.px(P2(3000.0, 1500.0))]);
+    run(&mut s, "modify", json!({"id": id, "leaders": [{"end": [3000, 1500], "elbow": [1000, 200]}, [3000, -1500]]}));
+    let (d, other) = leader_line(&s, id);
+    assert_eq!((other.len(), other[1]), (2, d.view.px(P2(3000.0, -1500.0))));
+    // Saying it is straight again changes nothing, nor does another way to run.
+    run(&mut s, "modify", json!({"id": id, "leader_kind": "straight", "text": "Seals"}));
+    assert_eq!(note(&s, id).leaders[0].elbow(), Some(P2(1000.0, 200.0)));
+    run(&mut s, "modify", json!({"id": id, "leader_kind": "curved"}));
+    assert_eq!(note(&s, id).leaders[0].elbow(), Some(P2(1000.0, 200.0)));
+    run(&mut s, "modify", json!({"id": id, "leader_kind": "straight"}));
+    let n = note(&s, id);
+    assert_eq!(
+        n.leaders.iter().map(|l| (l.end(), l.elbow())).collect::<Vec<_>>(),
+        [(P2(3000.0, 1500.0), None), (P2(3000.0, -1500.0), None)]
+    );
+}
+
+/// A curved leader given an elbow is an arc through it, which stays there as the text moves.
+#[test]
+fn a_curved_leader_passes_through_its_elbow() {
+    let leaders = json!([{"end": [3000, 1500], "elbow": [1500, -800]}]);
+    let (mut s, id) = with_note("Seal", "2.5mm", json!({"leaders": leaders, "leader_kind": "curved"}));
+    for _ in 0..2 {
+        let (d, arc) = leader_line(&s, id);
+        let at = d.view.px(P2(1500.0, -800.0));
+        let middle = arc[arc.len() / 2];
+        assert!((middle.0 - at.0).hypot(middle.1 - at.1) < 0.01, "{middle:?}, not {at:?}");
+        assert_eq!(arc.last(), Some(&d.view.px(P2(3000.0, 1500.0))));
+        run(&mut s, "move", json!({"ids": [id], "by": [-400, 900]}));
+    }
+}
+
+#[test]
+fn note_leaders_accept_old_files_and_reject_ambiguous_or_bad_geometry() {
+    let (mut s, id) = with_note("Seal", "2.5mm", json!({"leader": [5, 20]}));
+    let mut old = serde_json::to_value(&*s.model).unwrap();
+    old["format"] = json!(77);
+    let (reopened, skipped) = Model::read(&old.to_string()).unwrap();
+    assert!(skipped.is_empty(), "{skipped:?}");
+    assert_eq!(crate::commands::element_json(&reopened, id)["leader"], json!([5.0, 20.0]));
+    assert!(!reopened.to_json().unwrap().contains("\"leaders\""));
+    let before = s.model.clone();
+    for bad in [
+        json!({"leader": [5, 20], "leaders": [[10, 0]]}),
+        json!({"leaders": [[1, 2], [3]]}),
+        json!({"leaders": [{"end": [1, 2], "elbow": [0, 1e30]}]}),
+        json!({"leaders": [[0, 1e30]]}),
+        json!({"leaders": [{"end": [1, 2], "elbow": [2, 3], "extra": 4}]}),
+        json!({"leaders": vec![[0, 1]; crate::model::MAX_POINTS + 1]}),
+    ] {
+        let mut p = bad.clone();
+        p["id"] = json!(id);
+        err(&mut s, "modify", p);
+        let mut p = bad;
+        p["text"] = json!("Test");
+        p["at"] = json!([0, 0]);
+        err(&mut s, "text", p);
+        assert_eq!(*s.model, *before);
+    }
+    run(&mut s, "modify", json!({"id": id, "leaders": [[0, 0], [1, 1]]}));
+    assert!(note(&s, id).leader.is_none());
+    run(&mut s, "modify", json!({"id": id, "leader": [20, 30]}));
+    assert_eq!(note(&s, id).leader, Some(P2(20.0, 30.0)));
+    assert!(note(&s, id).leaders.is_empty());
+}
+
 /// #381: a note's leader is straight, in two segments (level out of the note for its lettering's height, then to the
 /// point), or an arc bowing from that shoulder's corner.
 #[test]

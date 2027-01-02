@@ -76,6 +76,116 @@ fn a_section_measures_a_walls_thickness_and_a_floors() {
     assert_eq!(slab, vec![depth]);
 }
 
+/// How low and how high the upright lines of element `of` reach in `view`, mm: a dimension's witness lines.
+fn upright(s: &Session, view: Id, of: Id) -> (f64, f64) {
+    use crate::render::{Part, Prim, section, section_fit};
+    let d = section(&s.model, view, section_fit(&s.model, view, 1600, 1200));
+    let mut out = (f64::MAX, f64::MIN);
+    for (i, p) in d.prims.iter().enumerate() {
+        if d.owners[i] != Some(of) || d.parts[i] == Part::Text {
+            continue;
+        }
+        let Prim::Line { pts, .. } = p else { continue };
+        let &[a, b] = pts.as_slice() else { continue };
+        if (a.0 - b.0).abs() < 0.05 && (a.1 - b.1).abs() > 0.5 {
+            for y in [a, b].map(|q| d.view.mm(q).1) {
+                out = (out.0.min(y), out.1.max(y));
+            }
+        }
+    }
+    assert!(out.0 <= out.1, "dimension {of} has no upright witness line");
+    out
+}
+
+/// Grids A and B, 3 m apart, and a section across them along x, cropped from 29 m to 32 m up.
+fn high_section(s: &mut Session) -> (Id, Id, Id) {
+    let a = id(&run(s, "grid", json!({"start": [500, -1000], "end": [500, 1000], "name": "A"})));
+    let b = id(&run(s, "grid", json!({"start": [3500, -1000], "end": [3500, 1000], "name": "B"})));
+    let view = id(&run(s, "section", json!({"start": [0, 0], "end": [4000, 0], "depth": 50, "name": "Cut"})));
+    (a, b, view)
+}
+
+/// What a witness line runs past the dimension line, its gap and the picture's rounding, mm at most.
+const SHORT: f64 = 200.0;
+
+/// Issue 1415: the witness lines of two grids ran from elevation 0, through the sheet under a section high up.
+#[test]
+fn a_dimension_between_grids_starts_at_their_ends_in_the_view() {
+    let mut s = Session::new();
+    let (a, b, view) = high_section(&mut s);
+    run(&mut s, "crop", json!({"view": view, "region": [[0, 29000], [4000, 32000]]}));
+    let refs = json!([{"id": a}, {"id": b}]);
+    let place = |s: &mut Session, view: Id, y: f64| {
+        let r = run(s, "dimension", json!({"view": view, "refs": refs, "at": [2000, y], "kind": "linear", "orient": "horizontal"}));
+        assert_eq!(values(&r), [3000.0]);
+        let (lo, hi) = upright(s, view, id(&r));
+        (lo, hi, id(&r))
+    };
+    // Across the grids, a tick's length each way.
+    let (lo, hi, _) = place(&mut s, view, 32100.0);
+    assert!(lo > 32100.0 - SHORT && hi < 32100.0 + SHORT, "{lo} to {hi}");
+    // Over their tops, 600 past the crop, and under their feet: from there to the dimension line.
+    let (lo, hi, over) = place(&mut s, view, 33500.0);
+    assert!(lo > 32600.0 && lo < 32600.0 + SHORT && hi > 33500.0 && hi < 33500.0 + SHORT, "{lo} to {hi}");
+    let (lo, hi, _) = place(&mut s, view, 27500.0);
+    assert!(hi < 28400.0 && hi > 28400.0 - SHORT && lo < 27500.0 && lo > 27500.0 - SHORT, "{lo} to {hi}");
+    // A gap of its own is from the grid's end, and one as long as the whole way leaves what crosses the dimension line.
+    run(&mut s, "dimension", json!({"id": over, "gaps": [{"ref": 0, "gap": 500}, {"ref": 1, "gap": 500}]}));
+    let (lo, _) = upright(&s, view, over);
+    assert!((lo - 33100.0).abs() < 20.0, "{lo}");
+    run(&mut s, "dimension", json!({"id": over, "gaps": [{"ref": 0, "gap": 33430}, {"ref": 1, "gap": 33430}]}));
+    let (lo, _) = upright(&s, view, over);
+    assert!(lo > 33500.0 - SHORT, "{lo}");
+}
+
+// A detail keeps its parent's horizontal coordinates and uses its own crop for grid heights.
+#[test]
+fn grid_references_in_a_section_detail_use_its_own_region() {
+    let mut s = Session::new();
+    let (a, b, view) = high_section(&mut s);
+    run(&mut s, "crop", json!({"view": view, "region": [[0, 29000], [4000, 32000]]}));
+    let detail = id(&run(&mut s, "detail_view", json!({"parent": view, "region": [[250, 30000], [3750, 31000]], "name": "Callout"})));
+    for (grid, x) in [(a, 500.0), (b, 3500.0)] {
+        let r = Reference::line(s.model.guid(grid), Face::Centre);
+        let line = reference(&s.model, Some(s.model.guid(detail)), &r).unwrap_or_default();
+        assert_eq!(line, (P2(x, 29400.0), P2(x, 31600.0)));
+    }
+}
+
+#[test]
+fn a_dimension_between_grids_starts_at_their_ends_in_a_view_not_cropped_and_on_a_scope_box() {
+    let mut s = Session::new();
+    let (a, b, view) = high_section(&mut s);
+    run(&mut s, "wall", json!({"points": [[0, 20], [4000, 20]], "height": 4200}));
+    let refs = json!([{"id": a}, {"id": b}]);
+    let place = |s: &mut Session, y: f64| {
+        let r = run(s, "dimension", json!({"view": view, "refs": refs, "at": [2000, y]}));
+        upright(s, view, id(&r))
+    };
+    // The wall is the highest thing it shows: its grids end 600 over it.
+    let (lo, hi) = place(&mut s, 6500.0);
+    assert!(lo > 4800.0 && lo < 4800.0 + SHORT && hi < 6500.0 + SHORT, "{lo} to {hi}");
+    let (lo, hi) = place(&mut s, 4500.0);
+    assert!(lo > 4500.0 - SHORT && hi < 4500.0 + SHORT, "{lo} to {hi}");
+    // On a scope box, they stand from its bottom to its top.
+    let scope = run(&mut s, "scope_box", json!({"min": [-500, -900], "max": [4500, 900], "bottom": -200, "top": 5200}));
+    run(&mut s, "modify", json!({"ids": [a, b], "scope_box": scope["id"]}));
+    let (lo, hi) = place(&mut s, 6500.0);
+    assert!(lo > 5200.0 && lo < 5200.0 + SHORT && hi < 6500.0 + SHORT, "{lo} to {hi}");
+}
+
+#[test]
+fn a_baseline_string_under_a_high_section_steps_away_from_it() {
+    let mut s = Session::new();
+    let (a, b, view) = high_section(&mut s);
+    let c = id(&run(&mut s, "grid", json!({"start": [2000, -1000], "end": [2000, 1000], "name": "C"})));
+    run(&mut s, "crop", json!({"view": view, "region": [[0, 29000], [4000, 32000]]}));
+    run(&mut s, "dimension_type", json!({"name": "Base", "string": "baseline"}));
+    let r = run(&mut s, "dimension", json!({"view": view, "refs": [{"id": a}, {"id": c}, {"id": b}], "at": [2000, 28000], "type": "Base"}));
+    let (lo, hi) = upright(&s, view, id(&r));
+    assert!(lo < 28000.0 - SHORT && hi < 28400.0, "its second line is under its first: {lo} to {hi}");
+}
+
 #[test]
 fn a_face_the_view_doesnt_see_edge_on_is_refused_with_what_to_measure_instead() {
     let mut s = Session::new();

@@ -39,6 +39,31 @@ fn two_plans() -> (Harness<'static, BimApp>, Sheet, Sheet) {
 }
 
 #[test]
+fn the_right_dock_keeps_both_headers_clear_of_the_3d_view() {
+    // A plan row wider than half the window used to push both palettes under the view (#1393).
+    let name = "West wing - ".repeat(9) + "Roof";
+    let mut h = super::titlebar::own(&format!("{BOX}\nlevel {{\"name\":\"{name}\",\"elevation\":6000}}"));
+    h.state_mut().profile = crate::style::Profile::Rev;
+    h.state_mut().open_sheet(Sheet::View3D);
+    for width in [1440.0, 2560.0, 1433.0] {
+        h.set_size(vec2(width, 900.0));
+        h.run();
+        let view = h.state().pane;
+        for palette in [Palette::Properties, Palette::Browser] {
+            let (_, header, _) = h.state().drop_headers.iter().find(|(p, _, _)| *p == palette).unwrap();
+            assert!(header.left() >= view.right(), "{palette:?} at {header:?} overlaps {view:?}");
+        }
+    }
+    // Home reveals the first matching row. Its icon and the beginning of the name must stay visible.
+    h.state_mut().browser_find = "West wing".into();
+    h.run();
+    assert!(h.state_mut().browser_edge(false));
+    h.run();
+    let row = browser_row_node(&h, &name).rect();
+    assert!(row.left() >= h.state().browser_rect.left(), "the start of the name is hidden: {row:?}");
+}
+
+#[test]
 fn the_project_browser_scrolls_from_anywhere_across_its_palette() {
     let mut h = app(BOX);
     let panel = panel_rect(&h, "left");

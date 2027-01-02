@@ -17,6 +17,7 @@ use bimcraft_core::view3d::{Camera, Caps, MAX_SIDE, PlaneMark, SOFT_PLANE};
 use eframe::egui_wgpu::{RenderState, wgpu};
 use egui::TextureId;
 
+pub(crate) mod owner_bounds;
 #[cfg(test)]
 mod patch_tests;
 mod raster;
@@ -25,8 +26,6 @@ pub use raster::{features_for, points_drawn_by};
 const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// The plane a pixel shows and its element.
 const IDS: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Uint;
-/// The element seen through at a pixel.
-const CLEAR_IDS: wgpu::TextureFormat = wgpu::TextureFormat::R32Uint;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// A vertex (see [`Vertex`]) as the card takes it: its position as three floats, its two normals as four 16-bit signed fractions
 /// each (the fourth 0), and three words: its colour or its texture ([`look`]), its owner and its plane. 40 bytes, not the 52
@@ -51,6 +50,8 @@ type Cut = Option<([f64; 3], [f64; 3])>;
 /// An owner's edge, tint and pattern frame, a skin's parts and a segment's ends and colour: 3, 3 and 3 vec4s.
 const OWNER: u64 = 48;
 const SKIN: u64 = 48;
+/// How a curved surface's picture is laid (`bimcraft_core::view3d::gpu::Lay`): six vec4s.
+const LAY: u64 = 96;
 const SEGMENT: u64 = 48;
 /// A copy of a shape (see `Instance`): where it is as three floats, its turn as two, its owner, where its planes are, and its
 /// owner seen through.
@@ -276,6 +277,8 @@ struct Uploaded {
     planes: wgpu::Buffer,
     owners: wgpu::Buffer,
     skins: wgpu::Buffer,
+    /// How the curved textured surfaces are laid, the mesh's then its patch's: none until written, which is once for each.
+    lays: Option<wgpu::Buffer>,
     texels: wgpu::Buffer,
     /// The tints the owners were written with (none yet), and the textures' lookups.
     tints: Option<Vec<(Id, Rgb)>>,
@@ -766,6 +769,8 @@ pub struct Gpu {
     /// A mesh sent up beside the one drawn, which goes on being drawn until this one is ([`preload`](Self::preload)).
     preloaded: Option<Uploaded>,
     targets: Option<Targets>,
+    has_seen_through: bool,
+    owner_bounds: Option<Result<wgpu::ComputePipeline, String>>,
     texture: Option<TextureId>,
     adapter: String,
     /// The most bytes of vertices in one buffer.
@@ -1351,7 +1356,8 @@ impl Gpu {
     pub(crate) fn from_device(device: wgpu::Device, queue: wgpu::Queue, loss: DeviceLoss) -> Result<Gpu, String> {
         loss.alive()?;
         let limits = device.limits();
-        if limits.max_storage_buffers_per_shader_stage < 3 || limits.max_color_attachment_bytes_per_sample < 20 {
+        // A surface's pixels read five: its owner, its texture and texels, how it is laid, and the shadow map.
+        if limits.max_storage_buffers_per_shader_stage < 5 || limits.max_color_attachment_bytes_per_sample < 20 {
             return Err("it can't read buffers in its shaders".into());
         }
         let guard = scopes(&device);
@@ -1377,6 +1383,7 @@ impl Gpu {
                 buffer(storage, 3, fragment),
                 buffer(storage, 4, fragment),
                 buffer(storage, 5, vertex),
+                buffer(storage, 6, fragment),
             ],
         });
         let texture = |binding: u32, sample_type| wgpu::BindGroupLayoutEntry {
@@ -1393,7 +1400,7 @@ impl Gpu {
         });
         let group2 = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("bimcraft-3d-clear-targets"),
-            entries: &[texture(0, float), texture(1, uint)],
+            entries: &[texture(0, float), texture(1, uint), texture(4, wgpu::TextureSampleType::Depth)],
         });
         let layout = |label, groups: &[Option<&wgpu::BindGroupLayout>]| {
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -1480,7 +1487,7 @@ impl Gpu {
             "vs_instanced_clear",
             "fs_clear",
             &[Some(vertex_layout.clone()), Some(instance_layout)],
-            &[target(COLOR), target(CLEAR_IDS)],
+            &[target(COLOR), target(IDS)],
             true,
         );
         let scene = pipeline(
@@ -1498,7 +1505,7 @@ impl Gpu {
             "vs_scene",
             "fs_clear",
             &[Some(vertex_layout)],
-            &[target(COLOR), target(CLEAR_IDS)],
+            &[target(COLOR), target(IDS)],
             true,
         );
         let marking = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -1561,7 +1568,7 @@ impl Gpu {
             "vs_dot",
             "fs_dot_clear",
             &[Some(dot_layout)],
-            &[target(COLOR), target(CLEAR_IDS)],
+            &[target(COLOR), target(IDS)],
             true,
         );
         // The nodes of scans' indexes: a point in 12 bytes, and the node's numbers bound at its slot for each draw.
@@ -1598,7 +1605,7 @@ impl Gpu {
             "vs_node_clear",
             "fs_dot_clear",
             &[Some(node_vertices)],
-            &[target(COLOR), target(CLEAR_IDS)],
+            &[target(COLOR), target(IDS)],
             true,
         );
         let align = u64::from(limits.min_uniform_buffer_offset_alignment.max(1));
@@ -1689,6 +1696,8 @@ impl Gpu {
             upload_requested: None,
             preloaded: None,
             targets: None,
+            has_seen_through: false,
+            owner_bounds: None,
             texture: None,
             adapter: String::new(),
             vertex_bytes: VERTEX_BUFFER,
@@ -1821,6 +1830,7 @@ impl Gpu {
         // The owners are written again, the patch's after the mesh's, and the picture made again.
         if let Some(up) = &mut self.mesh {
             up.tints = None;
+            up.lays = None;
             up.progress = None;
         }
     }
@@ -2370,6 +2380,20 @@ impl Gpu {
             write(&up.owners, &owners);
             up.tints = Some(tints.to_vec());
         }
+        // How its curved surfaces are laid, and its patch's: once for the mesh and once for each patch, never as the camera turns.
+        let lays = up.lays.take().unwrap_or_else(|| {
+            up.bind = None;
+            let mut words = Words::new();
+            match patch {
+                Some(p) => p.patched.lays().for_each(|l| put_words(&mut words, &l.words())),
+                None => mesh.lays.iter().for_each(|l| put_words(&mut words, &l.words())),
+            }
+            // An array in a shader is at least one element long.
+            let buffer = Gpu::storage(device, (words.len() as u64).max(LAY));
+            write(&buffer, &words);
+            buffer
+        });
+        up.lays = Some(lays.clone());
         // Each skin as the zoom looks it up: written again only when a level changes.
         let lookups = mesh.lookups(cam);
         if lookups != up.lookups {
@@ -2424,6 +2448,7 @@ impl Gpu {
             || patch.is_some_and(|p| p.clear_from < p.count)
             || mesh.shapes.iter().any(|s| s.clear_from < s.vertices.end && !s.instances.is_empty())
             || !mesh.clear_owners.is_empty();
+        self.has_seen_through = through;
         let mut globals = Words::new();
         // In perspective, a mm a mm in front of the eye: the focal length.
         let across = view.perspective.map_or(view.scale, |p| p.focal);
@@ -2640,6 +2665,7 @@ impl Gpu {
                         entry(3, &up.skins),
                         entry(4, &up.texels),
                         entry(5, &up.planes),
+                        entry(6, &lays),
                     ],
                 })
             })
@@ -3082,6 +3108,7 @@ impl Gpu {
         let binding = device.limits().max_storage_buffer_binding_size;
         if mesh.texels.len() as u64 * 4 > binding
             || mesh.owners.len() as u64 * OWNER > binding
+            || mesh.lays.len() as u64 * LAY > binding
             || mesh.instance_planes.len() as u64 * 4 > binding
         {
             return Err("the model is bigger than the card holds".into());
@@ -3200,6 +3227,7 @@ impl Gpu {
             progress: None,
             planes,
             tints: None,
+            lays: None,
             lookups: Vec::new(),
             bind: None,
             // An array in a shader is at least one element long.
@@ -3238,8 +3266,8 @@ impl Gpu {
         let (color, ids, depth) = (view(&color_texture), view(&ids_texture), view(&texture("bimcraft-3d-depth", DEPTH, render | sampled)));
         let (clear_color, clear_ids, clear_depth) = (
             view(&texture("bimcraft-3d-clear-color", COLOR, render | sampled)),
-            view(&texture("bimcraft-3d-clear-ids", CLEAR_IDS, render | sampled)),
-            view(&texture("bimcraft-3d-clear-depth", DEPTH, render)),
+            view(&texture("bimcraft-3d-clear-ids", IDS, render | sampled)),
+            view(&texture("bimcraft-3d-clear-depth", DEPTH, render | sampled)),
         );
         let picture =
             texture("bimcraft-3d-picture", COLOR, render | sampled | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST);
@@ -3259,6 +3287,7 @@ impl Gpu {
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&clear_color) },
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&clear_ids) },
+                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&clear_depth) },
             ],
         });
         if let Some(state) = &self.state {
@@ -3768,6 +3797,41 @@ mod tests {
         s
     }
 
+    #[test]
+    fn visible_bounds_on_the_card_match_its_visible_owner_pixels() {
+        use bimcraft_core::geom::P2;
+        let Some(mut gpu) = headless() else { return };
+        let mut s = Session::new();
+        s.script(
+            r#"wall {"points": [[-1600,0],[1600,0]]}
+               wall {"points": [[-1600,600],[1600,600]]}
+               wall {"points": [[1000,1200],[1900,1200]]}"#,
+        )
+        .unwrap();
+        let walls: Vec<_> = s.model.elements.iter().filter(|(_, e)| e.category() == "wall").map(|(id, _)| *id).collect();
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
+        let cam = Camera::parallel_at([0.0, -5000.0, 1500.0], [0.0, 0.0, 1500.0], 0.08, 385, 213);
+        assert!(gpu.draw_capped(&mesh, &cam, &[], PAPER, None, None).unwrap());
+        assert!(!gpu.has_seen_through);
+        let ids = mesh.owners.iter().map(|o| o.id).collect();
+        let pending = gpu.visible_owner_bounds(&egui::Context::default(), &ids).unwrap().unwrap();
+        gpu.wait();
+        let bounds = pending.poll(&gpu).unwrap().unwrap();
+        let mut pixels = BTreeMap::<Id, (P2, P2)>::new();
+        for (i, [_, owner]) in read_ids(&gpu).into_iter().enumerate() {
+            let Some(id) = owner.checked_sub(1).and_then(|o| mesh.owners.get(o as usize)).map(|o| o.id) else { continue };
+            let x = (i % cam.width as usize) as f64;
+            let y = (i / cam.width as usize) as f64;
+            let (lo, hi) = pixels.entry(id).or_insert((P2(x, y), P2(x + 1.0, y + 1.0)));
+            (*lo, *hi) = (P2(lo.0.min(x), lo.1.min(y)), P2(hi.0.max(x + 1.0), hi.1.max(y + 1.0)));
+        }
+        assert!(pixels.contains_key(&walls[0]));
+        assert!(!pixels.contains_key(&walls[1]), "the wall behind is completely occluded");
+        assert!(pixels.contains_key(&walls[2]));
+        assert_eq!(bounds, pixels);
+    }
+
     /// A section's and an elevation's pictures drawn on the card, from one scene each through its fitted view, turned to look
     /// along the model's x axis and cut to a box for each framing, are the processor's at every framing: no more than one pixel
     /// in 200 further than six levels of a channel from it, the same elements picked from all but one pixel in 100, and tinted
@@ -4275,6 +4339,97 @@ mod tests {
         let level = s.model.levels().first().unwrap().0;
         let wall = s.model.elements.iter().find(|(_, e)| e.category() == "wall").unwrap().0;
         draws_as_the_processor(&mut gpu, &s, &[(level, Rgb(0, 120, 215)), (*wall, Rgb(255, 160, 0))]);
+    }
+
+    /// Curved surfaces with a picture on them: a curved wall and one that leans, round columns turned every way (drawn from one
+    /// shape), a dome and a vault. The card rolls the picture round each where the processor does, close up as well, where a
+    /// brick is many pixels; and so it does over an edit's patch, whose surfaces' lays are numbered on from the mesh's.
+    #[test]
+    fn the_card_rolls_a_picture_round_a_curved_surface_as_the_processor_does() {
+        use bimcraft_core::view3d::Patched as Edited;
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's picture is not compared");
+            return;
+        };
+        let mut s = Session::new();
+        s.script(
+            r##"type {"category": "wall", "name": "Brick wall", "layers": [{"function": "finish", "material": "Brick", "thickness": 100}]}
+               wall {"points": [[0, 0], [4000, 0]], "type": "Brick wall", "height": 3000}
+               wall {"points": [[4000, 0], [7000, 3000]], "arc": 90, "type": "Brick wall", "height": 3000}
+               wall {"points": [[9000, 0], [14000, 0]], "arc": 120, "slant": 15, "type": "Brick wall", "height": 3000}
+               family {"name": "Column", "category": "generic", "types": {"A": {}}, "forms": [{"circle": {"centre": [0, 0], "radius": 600}, "from": 0, "to": 3000, "material": "Brick"}]}
+               family {"name": "Dome", "category": "generic", "types": {"A": {}}, "forms": [{"plane": "xz", "sketch": [{"start": [0, 0], "end": [1500, 0]}, {"start": [1500, 0], "end": [0, 1500], "turn": 90}, {"start": [0, 1500], "end": [0, 0]}, {"start": [0, -100], "end": [0, 1600], "axis": true}], "from": 0, "to": 360, "material": "Brick"}]}
+               component {"family": "Column", "at": [1500, -3500]}
+               component {"family": "Column", "at": [4500, -3500], "angle": 40}
+               component {"family": "Column", "at": [7500, -3500], "angle": 200}
+               component {"family": "Dome", "at": [11000, -4000], "angle": 75}"##,
+        )
+        .unwrap();
+        draws_as_the_processor(&mut gpu, &s, &[]);
+        let look = Look::of_3d(&s.model);
+        let scene = Scene::new(&s.model);
+        let whole = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+        for target in [[5500.0, 500.0, 1500.0], [4500.0, -4100.0, 1500.0], [11_000.0, -5000.0, 900.0], [11_500.0, -1000.0, 1500.0]] {
+            draws_through(&mut gpu, &s, &[], Camera { target, scale: 0.2, ..whole });
+        }
+        // An edit's patch over the mesh, against the scene made whole.
+        let before = s.model.clone();
+        for k in 0..12 {
+            s.execute("wall", &serde_json::json!({"points": [[0, 20_000 + k * 3000], [4000, 20_000 + k * 3000]]})).unwrap();
+        }
+        let base_model = s.model.clone();
+        assert_ne!(before.elements.len(), base_model.elements.len());
+        let scene = Scene::new(&s.model);
+        let base = Arc::new(Mesh::new(&scene, &look).unwrap());
+        let curved =
+            s.model.elements.iter().find(|(_, e)| matches!(e, bimcraft_core::model::Element::Wall(w) if w.slant != 0.0)).unwrap().0;
+        let curved = *curved;
+        s.execute("modify", &serde_json::json!({"id": curved, "arc": 90})).unwrap();
+        let Edited::Some(patch) = scene.patch(&base_model, &s.model, &|| false) else { panic!("an edit of one wall is a patch") };
+        let mesh = Arc::new(Mesh::patch(&base, &patch, &look, &|| false).unwrap().unwrap());
+        assert!(!mesh.lays.is_empty() && !base.lays.is_empty());
+        gpu.set_patch(Some(&Arc::new(Patched::new(Arc::clone(&base), mesh, patch.gone.clone()))));
+        let cam = Camera { target: [11_500.0, -1000.0, 1500.0], scale: 0.1, ..whole };
+        gpu.draw(&base, &cam, &[], PAPER).unwrap();
+        let (card, cpu) = (read(&gpu), Scene::new(&s.model).render_in(&cam, &[], &look));
+        let far = |a: &[u8], b: &[u8]| a[..3].iter().zip(&b[..3]).any(|(x, y)| x.abs_diff(*y) > 6);
+        let wrong = card.as_chunks::<4>().0.iter().zip(cpu.rgba.as_chunks::<4>().0).filter(|(a, b)| far(*a, *b)).count();
+        assert!(wrong * 200 < card.len() / 4, "{wrong} pixels of the patched picture differ");
+    }
+
+    /// Faces told where their picture starts, how far it is turned and how big it is (Align Material), flat and round, of an
+    /// element of its own triangles and of one of many copies: the card draws them as the processor does, each at the level of the
+    /// picture's pixels its size asks for, close up and from afar.
+    #[test]
+    fn the_card_draws_an_aligned_face_as_the_processor_does() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the card's picture is not compared");
+            return;
+        };
+        let mut s = Session::new();
+        s.script(
+            r##"type {"category": "wall", "name": "Brick wall", "layers": [{"function": "finish", "material": "Brick", "thickness": 100}]}
+               type {"category": "floor", "name": "Brick floor", "layers": [{"material": "Brick", "thickness": 200}]}
+               @a = wall {"points": [[0, 0], [4000, 0]], "type": "Brick wall", "height": 3000}
+               @b = wall {"points": [[4000, 0], [7000, 3000]], "arc": 90, "type": "Brick wall", "height": 3000}
+               @f = floor {"boundary": [[0, -6000], [7000, -6000], [7000, -1500], [0, -1500]], "type": "Brick floor"}
+               family {"name": "Crate", "category": "generic", "types": {"A": {}}, "forms": [{"profile": [[-500, -400], [500, -400], [500, 400], [-500, 400]], "from": 0, "to": 1000, "material": "Brick"}]}
+               @c = component {"family": "Crate", "at": [9000, -2000], "angle": 20}
+               component {"family": "Crate", "at": [11000, -2000], "angle": 20}
+               component {"family": "Crate", "at": [13000, -2000]}
+               align_material {"id": "@a.ids.0", "at": [2000, -50, 1500], "normal": [0, -1, 0], "origin": [4000, -50, 0], "angle": 30, "scale": 4}
+               align_material {"id": "@b.ids.0", "at": [4000, -50, 1500], "normal": [0, -1, 0], "origin": [4000, -50, 0], "scale": 0.3}
+               align_material {"id": "@f.id", "at": [3000, -3000, 0], "normal": [0, 0, 1], "origin": [1234, -3000, 0], "angle": 45, "scale": 2.5}
+               align_material {"id": "@c.id", "at": [9137, -2376, 500], "normal": [0.34, -0.94, 0], "angle": 90, "scale": 0.5}"##,
+        )
+        .unwrap();
+        draws_as_the_processor(&mut gpu, &s, &[]);
+        let whole = Scene::new(&s.model).fit_in(AZIMUTH, ELEVATION, 640, 480, &Look::of_3d(&s.model));
+        for target in [[3500.0, -50.0, 1500.0], [3000.0, -3000.0, 0.0], [9137.0, -2376.0, 500.0]] {
+            for scale in [0.2, 0.02] {
+                draws_through(&mut gpu, &s, &[], Camera { target, scale, ..whole });
+            }
+        }
     }
 
     /// The work plane through the box's walls (half way up them, and on Level 1, where a floor's top is) and a patch of it:
@@ -5145,6 +5300,34 @@ floor {}"#,
         s.execute("mass", &serde_json::json!({"level": "Level 1", "boundary": [[-3000, -3000], [3000, -3000], [3000, 3000], [-3000, 3000]], "height": 9000}))
             .unwrap();
         draws_as_the_processor(&mut gpu, &s, &[]);
+    }
+
+    #[test]
+    fn the_card_draws_a_translucent_roofs_hips_and_silhouette_as_the_processor_does() {
+        let Some(mut gpu) = headless() else {
+            eprintln!("no graphics adapter here: the roof's strokes are not compared");
+            return;
+        };
+        let mut s = Session::new();
+        let id = s
+            .execute("roof", &serde_json::json!({"level":"Level 2","boundary":[[0,0],[8000,0],[8000,5400],[0,5400]],"slope":30}))
+            .unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        s.execute("graphics", &serde_json::json!({"view":"{3D}","hide":["level","grid"],"categories":{"roof":{"transparency":1,"projection":{"fill":[235,190,120],"color":[177,14,38]}}}})).unwrap();
+        let cam = Scene::new(&s.model).fit_in(-55.0, 28.0, 760, 450, &Look::of_3d(&s.model));
+        for (edges, silhouette) in [(true, 2), (true, 0), (false, 5), (false, 0)] {
+            s.execute(
+                "graphic_display_options",
+                &serde_json::json!({"view":"{3D}","edges":edges,"silhouette":silhouette,"ambient_shadows":false}),
+            )
+            .unwrap();
+            draws_through(&mut gpu, &s, &[], cam);
+        }
+        s.execute("graphic_display_options", &serde_json::json!({"view":"{3D}","edges":true,"silhouette":4})).unwrap();
+        s.execute("graphics", &serde_json::json!({"view":"{3D}","categories":{"roof":{"transparency":100}}})).unwrap();
+        draws_through(&mut gpu, &s, &[], cam);
+        draws_through(&mut gpu, &s, &[(id, Rgb(255, 160, 0))], cam);
     }
 
     #[test]

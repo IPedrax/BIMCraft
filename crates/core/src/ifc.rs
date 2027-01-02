@@ -15,6 +15,8 @@ use std::borrow::Cow;
 pub mod classes;
 mod coverings;
 mod family_metadata;
+mod hvac;
+pub(crate) mod members;
 pub(crate) use family_metadata::FAMILY_PARAMETERS;
 mod v2x3;
 
@@ -107,6 +109,9 @@ const AREA_DEFINES: u64 = 121;
 const PLANTS_MATERIALS: u64 = 122;
 const PLANTS_PROPERTIES: u64 = 123;
 const PLANTS_DEFINES: u64 = 124;
+/// What a placed family says of its capacity, its airflow and how it hangs (`ifc/hvac.rs`).
+const HVAC_PSET: u64 = 138;
+const HVAC_DEFINES: u64 = 139;
 const DISTRIBUTION_SERVES: u64 = 81;
 const CIRCUIT_MEMBERS: u64 = 82;
 const CLASSIFIED: u64 = 83;
@@ -130,6 +135,12 @@ const CODES_CLASSIFIED: u64 = 101;
 /// A framed wall's, floor's or roof's members, and their material.
 const FRAMING_MEMBER: u64 = 102;
 const FRAMING_MATERIALS: u64 = 103;
+/// A truss's pieces, and what they are made of.
+const TRUSS_PIECE: u64 = 140;
+const TRUSS_MATERIALS: u64 = 141;
+/// Each truss of a run past the first, which is the element's own, and its pieces in it.
+const TRUSS_PLACE: u64 = 142;
+const TRUSS_PARTS: u64 = 143;
 /// A railing's parts, each a product of its own; the railing made of them; and each one's material.
 const RAILING_PART: u64 = 104;
 const RAILING_PARTS: u64 = 105;
@@ -156,6 +167,8 @@ const STAIR_TRIM_MATERIALS: u64 = 131;
 const PORT: u64 = 132;
 const PORT_NESTS: u64 = 133;
 const PORT_JOINS: u64 = 134;
+/// The reinforcing bars of one steel, each steel's a relation of its own.
+const REBAR_MATERIALS: u64 = 144;
 
 /// Site footprint metadata in curve order: Names, Guids and Levels (native GUIDs).
 pub const PROPERTY_LINES: &str = "BIMCraft_PropertyLines";
@@ -228,6 +241,8 @@ pub const PLANTING: &str = "BIMCraft_Planting";
 pub const PLANTING_AREA: &str = "BIMCraft_PlantingArea";
 /// A hedge's own: how many plants it has, in how many rows, how far apart, and how long it is.
 pub const HEDGE: &str = "BIMCraft_Hedge";
+/// A creeper's own: how many leaves it is drawn with, how thick they grow and the area it covers.
+pub const CREEPER: &str = "BIMCraft_Creeper";
 
 /// The property set a circuit's own data goes in, on its `IfcDistributionCircuit`: `Number`, `Rating` (the breaker, amperes), `Poles`,
 /// `Voltage` (the name, when it names one), `Classification`, `DemandFactor`, `Panel` (the GlobalId of its board, which is the
@@ -1297,7 +1312,7 @@ impl Step {
         written
     }
 
-    /// Quantity set `name` of `(name, kind, value)` for `ent`: kind `LENGTH` in mm, `AREA` in m², `VOLUME` in m³.
+    /// Quantity set `name` of `(name, kind, value)` for `ent`: kind `LENGTH` in mm, `AREA` in m², `VOLUME` in m³, `WEIGHT` in kg.
     fn quantities(&mut self, ent: u64, name: &str, values: &[(&str, &str, f64)], key: u64) {
         let qs: Vec<u64> = values.iter().map(|(n, kind, v)| self.add(format!("IFCQUANTITY{kind}({},$,$,{},$)", s(n), real(*v)))).collect();
         let set = self.add(format!("IFCELEMENTQUANTITY({},$,{},$,$,({}))", self.guid(QUANTITIES, key), s(name), refs(&qs)));
@@ -1579,6 +1594,7 @@ impl Step {
         let at = self.add(format!("IFCAXIS2PLACEMENT2D(#{c},{x})"));
         let name = if name.is_empty() { "$".to_string() } else { s(name) };
         let radius = if p.radius > 0.0 { real(p.radius) } else { "$".into() };
+        let slope = if p.slope > 0.0 { real(p.slope.atan()) } else { "$".into() };
         let (w, d) = (real(width), real(depth));
         // A curb's section has no parameterized profile in IFC4: its outline.
         if p.shape.curb() {
@@ -1588,14 +1604,18 @@ impl Step {
         }
         self.add(match p.shape {
             Shape::I => {
-                format!("IFCISHAPEPROFILEDEF(.AREA.,{name},#{at},{w},{d},{},{},{radius},$,$)", real(p.web), real(p.flange))
+                format!("IFCISHAPEPROFILEDEF(.AREA.,{name},#{at},{w},{d},{},{},{radius},$,{slope})", real(p.web), real(p.flange))
             }
             Shape::U => {
-                format!("IFCUSHAPEPROFILEDEF(.AREA.,{name},#{at},{d},{w},{},{},{radius},$,$)", real(p.web), real(p.flange))
+                format!("IFCUSHAPEPROFILEDEF(.AREA.,{name},#{at},{d},{w},{},{},{radius},$,{slope})", real(p.web), real(p.flange))
             }
             Shape::L => format!("IFCLSHAPEPROFILEDEF(.AREA.,{name},#{at},{d},{w},{},{radius},$,$)", real(p.thickness)),
             Shape::T => {
                 format!("IFCTSHAPEPROFILEDEF(.AREA.,{name},#{at},{d},{w},{},{},{radius},$,$,$,$)", real(p.web), real(p.flange))
+            }
+            Shape::Rhs if p.radius > 0.0 => {
+                let inner = real((p.radius - p.thickness).max(0.0));
+                format!("IFCRECTANGLEHOLLOWPROFILEDEF(.AREA.,{name},#{at},{w},{d},{},{inner},{radius})", real(p.thickness))
             }
             Shape::Rhs => format!("IFCRECTANGLEHOLLOWPROFILEDEF(.AREA.,{name},#{at},{w},{d},{},$,$)", real(p.thickness)),
             Shape::Chs => format!("IFCCIRCLEHOLLOWPROFILEDEF(.AREA.,{name},#{at},{},{})", real(width / 2.0), real(p.thickness)),
@@ -1703,6 +1723,75 @@ impl Step {
         self.shell(&b, &t)
     }
 
+    /// What the GlobalIds of truss `id`'s number `n`, of its run, are made from: of the first the truss's own GUID, of another that and
+    /// its number, so they stay when the run grows.
+    fn truss_key(&self, id: Id, n: u32) -> u64 {
+        let own = self.own.get(&id).map_or(id, |g| fold(*g));
+        if n <= 1 { own } else { mix(own ^ u64::from(n).wrapping_mul(0x9E37_79B9_7F4A_7C15)) }
+    }
+
+    /// A truss's pieces, one of each for each of its plies, in the truss's placement `at` (its start, along its line, at
+    /// `base`): each an `IfcMember`, a chord a CHORD, an end post a POST and a web a MEMBER, its outline as it is cut swept
+    /// across it. Each has its role for its name, its size for its object type and its key for its tag, and its GlobalId from
+    /// the truss's `host` key ([`Self::truss_key`]), its ply and its key, so it stays while the piece does.
+    fn truss_pieces(
+        &mut self,
+        m: &Model,
+        host: u64,
+        (ty, t, shape): (&crate::truss::TrussType, &crate::truss::Truss, &crate::truss::Shape),
+        at: u64,
+        base: f64,
+    ) -> Vec<u64> {
+        use crate::framing::Role;
+        let hashed = |t: &str| t.bytes().fold(0xCBF2_9CE4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3));
+        let mut out = Vec::new();
+        let mut made: BTreeMap<&str, Vec<u64>> = BTreeMap::new();
+        for (ply, middle) in crate::truss::plies(t, crate::truss::ply_width(ty)).enumerate() {
+            // A web's key is its GUID, which a tag is no place for: its number in the truss.
+            let mut webs = 0;
+            for piece in &shape.pieces {
+                let tag = if piece.key.starts_with("web/") {
+                    webs += 1;
+                    format!("web {webs}")
+                } else {
+                    piece.key.clone()
+                };
+                let x = ty.section(piece.role);
+                // Its outline, along the truss and up, swept across it: the profile's x is along, its y up, so it goes to the right.
+                let ring: Vec<P2> = piece.ring.iter().map(|q| P2(q.0, q.1 - base)).collect();
+                let profile = self.profile(&ring, &[]);
+                let from = self.aim([0.0, -1.0, 0.0], [1.0, 0.0, 0.0]);
+                let body = self.body_along(profile, from, x.width);
+                let kind = match piece.role {
+                    Role::TopChord | Role::BottomChord => "CHORD",
+                    Role::EndPost => "POST",
+                    _ => "MEMBER",
+                };
+                let place = self.place(Some(at), (0.0, middle + x.width / 2.0, 0.0), None);
+                let key = format!("{ply}/{}", piece.key);
+                // Named by its size, as every product by its type: a name of its own would be read back as its mark.
+                let size = s(&x.called());
+                let ent = self.add(format!(
+                    "IFCMEMBER({},$,{size},{},{size},#{place},#{body},{},.{kind}.)",
+                    self.guid(TRUSS_PIECE, mix(host ^ hashed(&key))),
+                    s(piece.role.name()),
+                    s(&tag),
+                ));
+                made.entry(x.material.as_str()).or_default().push(ent);
+                out.push(ent);
+            }
+        }
+        for (material, ents) in made {
+            if material.is_empty() {
+                continue;
+            }
+            let of = self.material(m, material);
+            let key = mix(host ^ hashed(material));
+            self.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,({}),#{of})", self.guid(TRUSS_MATERIALS, key), refs(&ents)));
+        }
+        out
+    }
+
     /// Framing `f`'s members, wall, floor or roof `id`'s, each placed in the placement `at` of the framing's frame (its origin,
     /// its `s` axis, at `base`), or a member's own frame in that: a box swept up, or a bevelled or sloped one's closed shell. A
     /// wall's are each an `IfcMember`, a stud, a king, a jack or a cripple a STUD, a plate or a sill a PLATE, a header or
@@ -1737,7 +1826,16 @@ impl Step {
                 Role::Rafter => ("IFCMEMBER", "RAFTER"),
                 Role::Stud | Role::King | Role::Jack | Role::Cripple => ("IFCMEMBER", "STUD"),
                 Role::BottomPlate | Role::TopPlate | Role::Sill => ("IFCMEMBER", "PLATE"),
-                Role::Header | Role::Blocking | Role::Joist | Role::Rim | Role::Trimmer | Role::Ridge => ("IFCMEMBER", "MEMBER"),
+                Role::Header
+                | Role::Blocking
+                | Role::Joist
+                | Role::Rim
+                | Role::Trimmer
+                | Role::Ridge
+                | Role::TopChord
+                | Role::BottomChord
+                | Role::Web
+                | Role::EndPost => ("IFCMEMBER", "MEMBER"),
             };
             // A wall's in its wall's placement, which is the framing's frame. A floor's or a roof's in its own placement,
             // which is in plan: the member's own frame, or the framing's, placed there directly, since IFC2x3 lets a
@@ -1766,16 +1864,17 @@ impl Step {
         out
     }
 
-    /// Landings: each a slab from `base` up to its top, placed in `at`; and the treads that are no run's (a curved
-    /// flight's, winders, a spiral's, one level with a floor), each a flight of one tread, of the kind `treads` says.
-    fn landings(&mut self, l: &stairs::Layout, at: u64, base: f64, id: Id, treads: &str) -> Vec<u64> {
+    /// Landings: each a slab from `below` under `base` up to its top, placed in `at`, whose heights are from `base`; and the
+    /// treads that are no run's (a curved flight's, winders, a spiral's, one level with a floor), each a flight of one tread, of
+    /// the kind `treads` says.
+    fn landings(&mut self, l: &stairs::Layout, at: u64, (base, below): (f64, f64), id: Id, treads: &str) -> Vec<u64> {
         l.pads
             .iter()
             .enumerate()
             .map(|(i, p)| {
                 let pat = self.place(Some(at), (0.0, 0.0, 0.0), None);
                 let profile = self.profile(&p.ring, &[]);
-                let shape = self.body(profile, 0.0, p.z - base, &[]);
+                let shape = self.body(profile, -below, p.z - base + below, &[]);
                 if p.tread {
                     let guid = self.guid(FLIGHT, self.part(id, 10_000 + i));
                     return self.add(format!("IFCSTAIRFLIGHT({guid},$,'Tread',$,$,#{pat},#{shape},$,1,1,$,$,.{treads}.)"));
@@ -1802,7 +1901,8 @@ impl Step {
     /// context); heights from `base`.
     fn railing(&mut self, m: &Model, id: Id, rl: &Railing, at: u64, base: f64, axis: u64) -> u64 {
         let height = m.types.railing.get(&rl.type_name).map_or(0.0, |t| crate::railings::built_height(m, t));
-        let pts: Vec<u64> = stairs::railing_along(m, rl)
+        let along = stairs::railing_along(m, rl);
+        let pts: Vec<u64> = along
             .iter()
             .map(|(p, z)| self.add(format!("IFCCARTESIANPOINT(({},{},{}))", real(p.0), real(p.1), real(z + height - base))))
             .collect();
@@ -1812,6 +1912,9 @@ impl Step {
         let rat = self.place(Some(at), (0.0, 0.0, 0.0), None);
         let name = s(&rl.type_name);
         let whole = self.add(format!("IFCRAILING({},$,{name},$,{name},#{rat},#{shape},'{id}',.GUARDRAIL.)", self.guid(ELEMENT, id)));
+        // What it measures: its length along the line it is written with as its axis, up a stair's slope.
+        let length: f64 = along.windows(2).map(|w| w[0].0.dist(w[1].0).hypot(w[1].1 - w[0].1)).sum();
+        self.quantities(whole, "Qto_RailingBaseQuantities", &[("Length", "LENGTH", length)], id);
         // Its parts, the pieces of one part (a panel's along a bend) one product.
         let mut parts: Vec<(crate::model::PartAt, String, Vec<u64>, bool)> = Vec::new();
         let guards: Vec<&str> = m
@@ -2103,6 +2206,40 @@ fn member_quantities(
     values
 }
 
+/// The base quantities of a pipe, a duct, a conduit, a tray, a wire or a cable, by the segment class it is written as: the
+/// class, its set's name, the name the area of its section has there, and whether the set has its outer surface. A pipe's, a
+/// duct's, a conduit's and a tray's section is the one they are drawn with, the whole of it: the model has no wall
+/// thickness, so no net section. A wire's and a cable's section as drawn is not its conductors', so only its length is
+/// given. A class that is not here has no such set (a curb's member).
+const SEGMENT_QUANTITIES: &[(&str, &str, Option<&str>, bool)] = &[
+    ("IFCPIPESEGMENT", "Qto_PipeSegmentBaseQuantities", Some("GrossCrossSectionArea"), true),
+    ("IFCDUCTSEGMENT", "Qto_DuctSegmentBaseQuantities", Some("GrossCrossSectionArea"), true),
+    ("IFCCABLECARRIERSEGMENT", "Qto_CableCarrierSegmentBaseQuantities", Some("CrossSectionArea"), false),
+    ("IFCCABLESEGMENT", "Qto_CableSegmentBaseQuantities", None, false),
+];
+
+/// What a segment measures, for its set of [`SEGMENT_QUANTITIES`]: its `length` along its centre line as it is drawn, between
+/// the connectors of its fittings, as IFC defines it for these sets; the area of its section (m²) as `section`, where the set
+/// names one; and, where `surface`, its outer surface (m²), the sides only, perimeter by length, as IFC defines it.
+fn segment_quantities(
+    section: Option<&'static str>,
+    surface: bool,
+    (width, depth, round): (f64, f64, bool),
+    length: f64,
+) -> Vec<(&'static str, &'static str, f64)> {
+    let (area, perimeter) = if round {
+        (std::f64::consts::PI * width * width / 4.0, std::f64::consts::PI * width)
+    } else {
+        (width * depth, 2.0 * (width + depth))
+    };
+    let mut values = vec![("Length", "LENGTH", length)];
+    values.extend(section.map(|name| (name, "AREA", area / 1e6)));
+    if surface {
+        values.push(("OuterSurfaceArea", "AREA", perimeter * length / 1e6));
+    }
+    values
+}
+
 /// What a wall measures, for its `Qto_WallBaseQuantities`: its length along its axis, its thickness and height, its side
 /// (length by height, m²) and that less its doors, windows and the voids their families cut (`Model::quantities`), and
 /// both through its thickness (m³), its joins aside. An attached wall has no single height; its volumes follow its
@@ -2317,8 +2454,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         "IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.)",
         "IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.)",
         "IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)",
+        // What a weight quantity is in: a framing member's, a reinforcing bar's.
+        "IFCSIUNIT(*,.MASSUNIT.,.KILO.,.GRAM.)",
     ]
     .map(|u| w.add(u));
+    let units: Vec<u64> = units.into_iter().chain(w.hvac_units(m)).collect();
     let units = w.add(format!("IFCUNITASSIGNMENT(({}))", refs(&units)));
     // The project's information: its status is the project's phase, and its building's name and address the building's.
     let info = m.project_info();
@@ -2452,6 +2592,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     let mut wholes: BTreeMap<Id, (u64, u64, f64, Vec<u64>)> = BTreeMap::new();
     // Reinforcing bars as (level, host, entity): aggregated to their host, else in their level.
     let mut bars: Vec<(Guid, Option<Id>, u64)> = Vec::new();
+    // And by the steel they are of.
+    let mut steels: BTreeMap<&str, Vec<u64>> = BTreeMap::new();
     // Each component's shared nested instances (T6b), written as elements of their own: its parts, aggregated into it.
     // Embedded definitions may differ from the project library in older files. Use their content
     // only when needed to distinguish same-named types; visiting another placement reuses the key.
@@ -2782,6 +2924,40 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let values = [("Length", "LENGTH", shape.length()), ("GrossCrossSectionArea", "AREA", shape.area() / 1e6)];
                 w.quantities(ent, "Qto_PipeSegmentBaseQuantities", &values, id);
             }
+            // A truss, and each of a run of them: an assembly of its pieces, each a member swept across it from its outline.
+            Element::Truss(t) => {
+                let Some(ty) = m.types.truss.get(&t.type_name) else { continue };
+                let (Some(&(_, storey)), Some(worked)) = (storeys.get(&t.level), crate::truss::worked(m, id)) else { continue };
+                let Ok(laid) = worked.as_ref() else { continue };
+                let base = m.elevation(t.level);
+                for (i, crate::truss::Placed { number, truss: t, shape }) in laid.places.iter().enumerate() {
+                    let at = w.place(Some(storey), (t.start.0, t.start.1, 0.0), Some(t.along()));
+                    let key = w.truss_key(id, *number);
+                    let (own, tag) = if *number == 1 {
+                        (w.guid(ELEMENT, id), id.to_string())
+                    } else {
+                        (w.guid(TRUSS_PLACE, key), format!("{id}-{number}"))
+                    };
+                    let ent = w.add(format!(
+                        "IFCELEMENTASSEMBLY({own},$,{},$,{},#{at},$,{},.FACTORY.,.TRUSS.)",
+                        s(&t.type_name),
+                        s(&t.type_name),
+                        s(&tag)
+                    ));
+                    contained.entry(t.level).or_default().push(ent);
+                    w.typed("IFCELEMENTASSEMBLYTYPE", ".TRUSS.", &t.type_name, ent);
+                    let pieces = w.truss_pieces(m, key, (ty, t, shape), at, base);
+                    let values = [("Length", "LENGTH", t.span()), ("Height", "LENGTH", shape.outline.height())];
+                    if i == 0 {
+                        products.insert(id, ent);
+                        framed.push((id, pieces));
+                        w.quantities(ent, "BaseQuantities", &values, id);
+                    } else {
+                        w.add(format!("IFCRELAGGREGATES({},$,$,$,#{ent},({}))", w.guid(TRUSS_PARTS, key), refs(&pieces)));
+                        w.quantities(ent, "BaseQuantities", &values, key);
+                    }
+                }
+            }
             Element::Ceiling(c) => {
                 let Some(&(_, storey)) = storeys.get(&c.level) else { continue };
                 let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
@@ -2911,6 +3087,12 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             // structural says it carries load.
             Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => {
                 let (Some(&(_, storey)), Some(t)) = (storeys.get(&col.level), m.column_type(e)) else { continue };
+                if let Some(ent) = w.built_up(m, id, e, storey, net_of(id, e)) {
+                    w.member_set(m, id, e, ent);
+                    contained.entry(col.level).or_default().push(ent);
+                    products.insert(id, ent);
+                    continue;
+                }
                 let (bottom, top) = m.column_span(e);
                 // Its body starts where the column does: on what it is attached to, else at its level and offset.
                 let at = w.place(Some(storey), (col.at.0, col.at.1, bottom - m.elevation(col.level)), Some(heading(col.angle)));
@@ -2928,6 +3110,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 ));
                 contained.entry(col.level).or_default().push(ent);
                 products.insert(id, ent);
+                w.member_set(m, id, e, ent);
                 match e {
                     Element::StructuralColumn(_) => w.load_bearing(ent, "Pset_ColumnCommon", id),
                     Element::Footing(_) => w.load_bearing(ent, "Pset_FootingCommon", id),
@@ -2970,7 +3153,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     Role::Ridge => ("IFCBEAM", ".BEAM.", Some("Ridge")),
                     Role::Stud | Role::King | Role::Jack | Role::Cripple => ("IFCMEMBER", ".STUD.", None),
                     Role::BottomPlate | Role::TopPlate | Role::Sill => ("IFCMEMBER", ".PLATE.", None),
-                    Role::Header | Role::Blocking => ("IFCMEMBER", ".MEMBER.", None),
+                    Role::Header | Role::Blocking | Role::Web | Role::EndPost => ("IFCMEMBER", ".MEMBER.", None),
+                    Role::TopChord | Role::BottomChord => ("IFCMEMBER", ".CHORD.", None),
                 };
                 let role = s(mb.role.name());
                 let object = s(object.unwrap_or(mb.role.name()));
@@ -3050,6 +3234,19 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 else {
                     continue;
                 };
+                if matches!(e, Element::Beam(_))
+                    && let Some(ent) = w.built_up(m, id, e, storey, net_of(id, e))
+                {
+                    w.member_set(m, id, e, ent);
+                    contained.entry(r.level).or_default().push(ent);
+                    products.insert(id, ent);
+                    if !r.system.is_empty() {
+                        systems.entry(r.system.as_str()).or_default().push(ent);
+                    }
+                    let props = [w.text_property("Justification", None, r.justify.word()), w.text_property("Category", None, e.category())];
+                    w.define(ent, RUN, &props, (RUN_PROPERTIES, RUN_DEFINES), id);
+                    continue;
+                }
                 // A routed run's body runs between its fittings' connectors (`routing::fitting`), as it is drawn.
                 let mut g = crate::routing::fitting::drawn(m, id, &g).0;
                 // One that follows the ground is a disk swept along each stretch of it.
@@ -3094,6 +3291,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 products.insert(id, ent);
                 match e {
                     Element::Beam(_) => {
+                        w.member_set(m, id, e, ent);
                         w.load_bearing(ent, "Pset_BeamCommon", id);
                         // Placed by the line its heights are on, the top, the middle or the bottom of its section.
                         let cardinal = cardinal_point(r.justify, g.vertical());
@@ -3115,8 +3313,16 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         ];
                         w.quantities(ent, "Qto_FootingBaseQuantities", &values, id);
                     }
-                    // A pipe, duct, conduit, tray, wire or cable: its type is of the segment class it is written as.
-                    _ => w.typed(&format!("{class}TYPE"), kind, &r.type_name, ent),
+                    // A pipe, duct, conduit, tray, wire or cable: its type is of the segment class it is written as, and it
+                    // has that class's base quantities, its length along the ground where it follows it.
+                    _ => {
+                        w.typed(&format!("{class}TYPE"), kind, &r.type_name, ent);
+                        let length = path.as_deref().map_or_else(|| g.length(), crate::rebar::length);
+                        if let Some(&(_, set, section, surface)) = SEGMENT_QUANTITIES.iter().find(|(c, ..)| *c == class) {
+                            let values = segment_quantities(section, surface, (g.width, g.depth, g.round), length);
+                            w.quantities(ent, set, &values, id);
+                        }
+                    }
                 }
                 // A beam's material is in its type's material profile set; the others' is the material itself.
                 if !t.material.is_empty() && !matches!(e, Element::Beam(_)) {
@@ -3242,6 +3448,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     }
                 }
                 w.family_type(f, &cp.family, &cp.type_name, ent, false, None);
+                w.hvac_component(ent, id, f, m.component_values(f, cp).ok().as_ref());
                 // What it's made of: its material, or the set of them.
                 let relating = match made_of.as_slice() {
                     [] => None,
@@ -3281,6 +3488,45 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     if !props.is_empty() {
                         w.define(ent, PLANTING, &props, (PLANT_PROPERTIES, PLANT_DEFINES), id);
                     }
+                }
+            }
+            // A creeper: a geographic element whose body is its leaves, an open surface, with its plant's parameters.
+            Element::Creeper(x) => {
+                let Some(&(_, storey)) = storeys.get(&x.level) else { continue };
+                let base = m.elevation(x.level);
+                let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
+                let tris: Vec<[P3; 3]> =
+                    crate::site::creeper::mesh(m, id, false).0.into_iter().map(|t| t.map(|p| [p[0], p[1], p[2] - base])).collect();
+                let item = w.surface(&tris);
+                let kind = if w.schema == Schema::Ifc2x3 { "'SurfaceModel'" } else { "'Tessellation'" };
+                let made = crate::site::creeper::tones(m, x).1.map(|name| w.material_style(m, name));
+                if let Some((_, Some(style))) = made {
+                    w.add(format!("IFCSTYLEDITEM(#{item},(#{style}),$)"));
+                }
+                let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body',{kind},(#{item}))", w.body));
+                let shape = w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))"));
+                let Some(t) = x.kind(m) else { continue };
+                let ent = w.add(format!(
+                    "IFCGEOGRAPHICELEMENT({},$,{},$,'Creeper',#{at},#{shape},'{id}',.USERDEFINED.)",
+                    w.guid(ELEMENT, id),
+                    s(if x.name.is_empty() { &x.type_name } else { &x.name }),
+                ));
+                contained.entry(x.level).or_default().push(ent);
+                products.insert(id, ent);
+                if let Some((material, _)) = made {
+                    let guid = w.guid(PLANTS_MATERIALS, id);
+                    w.add(format!("IFCRELASSOCIATESMATERIAL({guid},$,$,$,(#{ent}),#{material})"));
+                }
+                let props = [
+                    w.typed_property("LeafCount", "IFCINTEGER", &x.count(m).to_string()),
+                    w.typed_property("LeavesPerSquareMetre", "IFCREAL", &real(t.density)),
+                    w.typed_property("AreaInSquareMetres", "IFCREAL", &real(x.area() / 1e6)),
+                ];
+                w.define(ent, CREEPER, &props, (AREA_PROPERTIES, AREA_DEFINES), id);
+                let params = m.families.get(&t.family).and_then(|f| crate::plants::params::parameters(m, f, &t.type_name));
+                let props = w.plant_properties(&params.unwrap_or_default());
+                if !props.is_empty() {
+                    w.define(ent, PLANTING, &props, (PLANT_PROPERTIES, PLANT_DEFINES), id);
                 }
             }
             // A planting area or a hedge: a geographic element that is made of its plants, each one too, with a GlobalId of its own that is
@@ -3485,8 +3731,9 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                             );
                         }
                     }
-                    // A stair of no type: each tread a block from the floor up to it, as in 3D; its landings.
+                    // A stair of no type: each tread a block from the stair's foot (or where it goes on to below it) up to it, as in 3D; its landings.
                     None => {
+                        let foot = m.stair_span(st).0 - st.extend_below;
                         for (i, run) in l.runs.iter().enumerate() {
                             let each = if run.risers > 0 { (run.z.1 - run.z.0) / f64::from(run.risers) } else { 0.0 };
                             let fat = w.place(Some(at), (run.start.0, run.start.1, run.z.0 - base), Some(run.u));
@@ -3495,8 +3742,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                                     let k = f64::from(k);
                                     (
                                         w.rectangle(P2((k - 0.5) * run.going(), 0.0), P2(run.going(), run.width)),
-                                        base - run.z.0,
-                                        run.z.0 - base + k * each,
+                                        foot - run.z.0,
+                                        run.z.0 - foot + k * each,
                                     )
                                 })
                                 .collect();
@@ -3514,7 +3761,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                             flights.push((f, run.risers, each, going, run.length, w.part(id, i)));
                             parts.push(f);
                         }
-                        parts.extend(w.landings(&l, at, base, id, treads));
+                        parts.extend(w.landings(&l, at, (base, base - foot), id, treads));
                     }
                 }
                 // The finishes its type lays over its treads, risers and landings: a covering, one of its parts.
@@ -3634,7 +3881,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         w.add(format!("IFCRAMPFLIGHT({},$,'Flight',$,$,#{fat},#{shape},$,.STRAIGHT.)", w.guid(FLIGHT, w.part(id, i)))),
                     );
                 }
-                parts.extend(w.landings(&l, at, base, id, "STRAIGHT"));
+                parts.extend(w.landings(&l, at, (base, 0.0), id, "STRAIGHT"));
                 wholes.insert(id, (ent, at, base, parts));
             }
             // On a stair or a ramp, it's one of its parts; see below.
@@ -3662,16 +3909,31 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
                 let shape = w.disks_along(&rb.path, rb.diameter / 2.0);
                 let area = std::f64::consts::PI * rb.diameter * rb.diameter / 4.0;
+                let length = crate::rebar::length(&rb.path);
+                // Its surface is its steel's, as the project's structural code has it for the bar's anchorage. IFC tells a
+                // plain bar from a textured one, which a ribbed and an indented one both are; a code with no bond rules
+                // says neither.
+                let surface = match crate::reinforce::bar_surface(m, &rb.grade).as_deref() {
+                    Some("plain") => ".PLAIN.",
+                    Some("ribbed" | "indented") => ".TEXTURED.",
+                    _ => "$",
+                };
                 let ent = w.add(format!(
-                    "IFCREINFORCINGBAR({},$,{},$,$,#{at},#{shape},'{id}',{},{},{},{},.NOTDEFINED.,.PLAIN.)",
+                    "IFCREINFORCINGBAR({},$,{},$,$,#{at},#{shape},'{id}',{},{},{},{},.NOTDEFINED.,{surface})",
                     w.guid(ELEMENT, id),
                     s(&format!("Bar {}", rb.diameter)),
                     s(&rb.grade),
                     real(rb.diameter),
                     // In the file's square metres, to twelve places: a bar's section is a ten-thousandth of one.
                     ratio(area / 1e6),
-                    real(crate::rebar::length(&rb.path))
+                    real(length)
                 ));
+                // What it measures: its length along its path and its weight, as its schedule and the steel list have them.
+                let values = [("Length", "LENGTH", length), ("Weight", "WEIGHT", crate::rebar::weight_kg(rb.diameter, length))];
+                w.quantities(ent, "Qto_ReinforcingElementBaseQuantities", &values, id);
+                if !rb.grade.trim().is_empty() {
+                    steels.entry(rb.grade.as_str()).or_default().push(ent);
+                }
                 bars.push((rb.level, rb.host.and_then(|h| m.elements.id(h)), ent));
                 products.insert(id, ent);
             }
@@ -3800,6 +4062,13 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             Some(h) => reinforced.entry(h).or_default().push(ent),
             None => contained.entry(level).or_default().push(ent),
         }
+    }
+    // The bars of a steel are of a material of its name. IFC4 has a bar's `SteelGrade` deprecated for a material association,
+    // which it expects at the bar's type; no bar type is written, so it is the bars' own.
+    for (grade, ents) in &steels {
+        let material = w.material(m, grade);
+        let key = grade.bytes().fold(0xCBF2_9CE4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3));
+        w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,({}),#{material})", w.guid(REBAR_MATERIALS, mix(key)), refs(ents)));
     }
     for (host, parts) in &reinforced {
         if let Some(ent) = products.get(host) {
@@ -4454,7 +4723,10 @@ mod tests {
         // Two roles of one number give two things written for one element (a wall's property set and a distribution
         // system keyed to the same number) one GlobalId, which a reader takes for one object.
         let mut seen: BTreeMap<u64, &str> = BTreeMap::new();
-        for line in include_str!("ifc.rs").lines() {
+        // The modules under it write with the same numbers.
+        let sources =
+            [include_str!("ifc.rs"), include_str!("ifc/members.rs"), include_str!("ifc/hvac.rs"), include_str!("ifc/coverings.rs")];
+        for line in sources.iter().flat_map(|s| s.lines()) {
             let Some((name, value)) = line.strip_prefix("const ").and_then(|rest| rest.split_once(": u64 = ")) else { continue };
             let n: u64 = value.trim_end_matches(';').parse().unwrap_or_else(|_| panic!("{line}"));
             if let Some(other) = seen.insert(n, name) {
@@ -5405,7 +5677,8 @@ mod tests {
                 assert!(p.contains(r#""Show All":"#), "all of them, the usual ones too");
             }
             if let Some(p) = project.iter().find(|p| p.contains("'Phase Overrides'")) {
-                assert!(p.contains(r#""new":{"cut":{"color":[0,0,200]}}"#), "{p}");
+                // The cut's own colour, beside the red a new project draws new work in.
+                assert!(p.contains(r#""new":{"projection":{"color":[200,40,30]},"cut":{"color":[0,0,200]}}"#), "{p}");
             }
             dangling(&f);
         }
@@ -5745,5 +6018,114 @@ mod tests {
             assert!(new.contains("'RatedCurrent'") && new.contains("'RatedVoltage'"), "{schema:?}");
             assert!(!new.contains("'NominalCurrent'") && !new.contains("'NominalVoltage'"), "{schema:?}");
         }
+    }
+
+    #[test]
+    fn a_pipe_a_duct_a_conduit_a_tray_and_a_wire_carry_their_segment_s_base_quantities() {
+        use crate::graphics::testing::run;
+        let mut s = Session::new();
+        // A section of the test's own each: a pipe and a conduit 100 across, a duct and a tray 100 by 60, each 6 m long.
+        for (category, round) in [("pipe", true), ("duct", false), ("conduit", true), ("cabletray", false)] {
+            run(&mut s, "type", json!({"category": category, "name": "Measured", "width": 100, "depth": 60, "round": round}));
+        }
+        run(&mut s, "pipe", json!({"type": "Measured", "points": [[0, 6000], [6000, 6000]], "offset": 500}));
+        run(&mut s, "duct", json!({"type": "Measured", "points": [[0, 7000], [6000, 7000]], "offset": 2500}));
+        run(&mut s, "conduit", json!({"type": "Measured", "points": [[0, 8000], [6000, 8000]], "offset": 2500}));
+        run(&mut s, "cable_tray", json!({"type": "Measured", "points": [[0, 9000], [6000, 9000]], "offset": 2700}));
+        run(&mut s, "wire", json!({"points": [[0, 10000], [6000, 10000]], "offset": 2500}));
+        let f = export(&s.model);
+        dangling(&f);
+        let circle = std::f64::consts::PI * 0.1 * 0.1 / 4.0;
+        // The one segment of `class` named `name` has exactly `wants` in its set `set`, to the file's millionth.
+        let check = |class: &str, name: &str, set: &str, wants: &[(&str, f64)]| {
+            let ents: Vec<u64> = of_kind(&f, class).into_iter().filter(|n| attributes(&line(&f, *n))[2] == format!("'{name}'")).collect();
+            assert_eq!(ents.len(), 1, "{class} {name}");
+            let has = quantities_of(&f, ents[0], set);
+            assert_eq!(has.keys().map(String::as_str).collect::<Vec<_>>(), wants.iter().map(|w| w.0).collect::<Vec<_>>(), "{class} {name}");
+            for (key, want) in wants {
+                assert!((has[*key] - want).abs() < 2e-6, "{class} {name} {key}: {} is not {want}", has[*key]);
+            }
+        };
+        // A pipe and a duct: the whole of the section they are drawn with, and their sides (perimeter by length).
+        let pipe = [("GrossCrossSectionArea", circle), ("Length", 6000.0), ("OuterSurfaceArea", std::f64::consts::PI * 0.1 * 6.0)];
+        check("IFCPIPESEGMENT", "Measured", "Qto_PipeSegmentBaseQuantities", &pipe);
+        let duct = [("GrossCrossSectionArea", 0.006), ("Length", 6000.0), ("OuterSurfaceArea", 1.92)];
+        check("IFCDUCTSEGMENT", "Measured", "Qto_DuctSegmentBaseQuantities", &duct);
+        // A conduit and a tray, both cable carriers: their section and their length.
+        let carriers: Vec<u64> = of_kind(&f, "IFCCABLECARRIERSEGMENT");
+        assert_eq!(carriers.len(), 2);
+        let mut sections: Vec<f64> = Vec::new();
+        for carrier in carriers {
+            let has = quantities_of(&f, carrier, "Qto_CableCarrierSegmentBaseQuantities");
+            assert_eq!(has.keys().map(String::as_str).collect::<Vec<_>>(), ["CrossSectionArea", "Length"]);
+            assert!((has["Length"] - 6000.0).abs() < 2e-6, "{has:?}");
+            sections.push(has["CrossSectionArea"]);
+        }
+        sections.sort_by(f64::total_cmp);
+        assert!((sections[0] - 0.006).abs() < 2e-6 && (sections[1] - circle).abs() < 2e-6, "{sections:?}");
+        // A wire's section as drawn is not its conductors': its length alone.
+        let wires = of_kind(&f, "IFCCABLESEGMENT");
+        assert_eq!(wires.len(), 1);
+        let has = quantities_of(&f, wires[0], "Qto_CableSegmentBaseQuantities");
+        assert_eq!(has.keys().map(String::as_str).collect::<Vec<_>>(), ["Length"]);
+        assert!((has["Length"] - 6000.0).abs() < 2e-6, "{has:?}");
+    }
+
+    #[test]
+    fn a_bar_is_of_its_steel_and_carries_its_length_its_weight_and_its_surface() {
+        use crate::graphics::testing::run;
+        let mut s = Session::new();
+        // NBR 6118 has CA-25 plain and CA-60 indented, and any other steel, CA-50, ribbed.
+        run(&mut s, "building_code", json!({"discipline": "structural", "set": "nbr-6118"}));
+        let steels = [("CA-25", ".PLAIN."), ("CA-50", ".TEXTURED."), ("CA-60", ".TEXTURED.")];
+        for (k, (grade, _)) in steels.iter().enumerate() {
+            let y = 200 * k;
+            run(&mut s, "rebar", json!({"points": [[0, y, 0], [3000, y, 0]], "diameter": 20, "grade": grade}));
+        }
+        let f = export(&s.model);
+        dangling(&f);
+        let bars = of_kind(&f, "IFCREINFORCINGBAR");
+        assert_eq!(bars.len(), steels.len());
+        for (bar, (grade, surface)) in bars.iter().zip(steels) {
+            // IFC tells a plain bar from a textured one: a ribbed and an indented one are both textured.
+            assert_eq!(attributes(&line(&f, *bar)).last().map(String::as_str), Some(surface), "{grade}");
+            // Its material is its steel, by its grade's name.
+            let material = line(&f, material_of(&f, *bar));
+            assert!(material.contains(&format!("=IFCMATERIAL('{grade}',")), "{grade}: {material}");
+            // Its length along its path, and its weight as its schedule has it.
+            let has = quantities_of(&f, *bar, "Qto_ReinforcingElementBaseQuantities");
+            assert_eq!(has.keys().map(String::as_str).collect::<Vec<_>>(), ["Length", "Weight"], "{grade}");
+            assert!((has["Length"] - 3000.0).abs() < 2e-6, "{grade}: {has:?}");
+            assert!((has["Weight"] - crate::rebar::weight_kg(20.0, 3000.0)).abs() < 2e-6, "{grade}: {has:?}");
+        }
+        // Each steel's bars share one relation to their material: here, a bar each.
+        assert_eq!(entities(&f, "IFCRELASSOCIATESMATERIAL").len(), steels.len());
+    }
+
+    #[test]
+    fn a_weight_is_in_the_file_s_mass_unit_the_kilogram() {
+        let f = export(&Session::new().model);
+        let units = of_kind(&f, "IFCSIUNIT");
+        let mass: Vec<u64> = units.iter().copied().filter(|n| line(&f, *n).contains("(*,.MASSUNIT.,.KILO.,.GRAM.)")).collect();
+        assert_eq!(mass.len(), 1, "one mass unit");
+        let assigned = entities(&f, "IFCUNITASSIGNMENT");
+        assert_eq!(assigned.len(), 1);
+        assert!(assigned[0].contains(&format!("#{})", mass[0])) || assigned[0].contains(&format!("#{},", mass[0])), "{}", assigned[0]);
+    }
+
+    #[test]
+    fn a_railing_carries_its_length_along_its_axis() {
+        use crate::graphics::testing::run;
+        let mut s = Session::new();
+        run(&mut s, "railing", json!({"path": [[0, 0], [4000, 0], [4000, 3000]]}));
+        let f = export(&s.model);
+        dangling(&f);
+        // The railing itself is written before its parts. A rail is an `IfcRailing` too, and has no length of its own written.
+        let railings = of_kind(&f, "IFCRAILING");
+        assert!(!railings.is_empty());
+        let has = quantities_of(&f, railings[0], "Qto_RailingBaseQuantities");
+        assert_eq!(has.keys().map(String::as_str).collect::<Vec<_>>(), ["Length"]);
+        assert!((has["Length"] - 7000.0).abs() < 2e-6, "{has:?}");
+        assert!(railings[1..].iter().all(|r| quantities_of(&f, *r, "Qto_RailingBaseQuantities").is_empty()), "the railing's alone");
     }
 }

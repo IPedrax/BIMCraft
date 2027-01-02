@@ -432,6 +432,7 @@ const TOOL_COMMANDS: &[&str] = &[
     "pipe",
     "irrigation_pipe",
     "duct",
+    "hanger",
     "conduit",
     "cable_tray",
     "wire",
@@ -584,6 +585,7 @@ const UI_ACTIONS: &[(&str, &str, Category, ActionKind, &str)] = &[
     ("ui.view.templates", "View Templates", Category::View, ActionKind::Dialog, "View Templates"),
     ("ui.view.revisions", "Revisions", Category::View, ActionKind::Dialog, "Revisions"),
     ("ui.tool.revision_cloud", "Revision Cloud", Category::Annotate, ActionKind::Tool, "Revision Cloud"),
+    ("ui.tool.revision_region", msg!("3D Revision Cloud"), Category::Annotate, ActionKind::Tool, "3D Revision Cloud"),
     ("ui.manage.phasing", "Phasing", Category::Manage, ActionKind::Dialog, "Phasing"),
     ("ui.manage.design_options", "Design Options", Category::Manage, ActionKind::Dialog, "Design Options"),
     ("ui.manage.run_script", msg!("Run Script"), Category::Manage, ActionKind::Dialog, "Run Script"),
@@ -925,6 +927,7 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         "pipe"
         | "irrigation_pipe"
         | "duct"
+        | "hanger"
         | "conduit"
         | "cable_tray"
         | "wire"
@@ -1052,6 +1055,7 @@ pub const ACTIONS: &[&str] = &[
     "View Templates",
     "Revisions",
     "Revision Cloud",
+    "3D Revision Cloud",
     "Phasing",
     "Design Options",
     "Wireframe",
@@ -1073,6 +1077,7 @@ pub const ACTIONS: &[&str] = &[
     "Plumbing Fixture",
     "Pipe Fitting",
     "Pipe Accessory",
+    "Hanger",
     "Electrical Equipment",
     "Device",
     "Lighting Fixture",
@@ -3179,6 +3184,7 @@ impl BimApp {
             "View Templates" => self.open_templates(),
             "Revisions" => self.open_revisions(),
             "Revision Cloud" => self.revision_cloud_tool(),
+            "3D Revision Cloud" => self.set_tool(Tool::RevisionRegion(None)),
             "Phasing" => self.phasing_dialog = Some(phasing::PhasingDialog::default()),
             "Design Options" => self.options_dialog = Some(phasing::OptionsDialog::default()),
             "Section Box" => self.toggle_section_box(),
@@ -3290,6 +3296,7 @@ impl BimApp {
             "Plumbing Fixture" => self.set_tool(Tool::Fixture("plumbing")),
             "Pipe Fitting" => self.set_tool(Tool::Fixture("fitting")),
             "Pipe Accessory" => self.set_tool(Tool::Fixture("accessory")),
+            "Hanger" => self.set_tool(Tool::Fixture("hanger")),
             "Electrical Equipment" => self.set_tool(Tool::Fixture("equipment")),
             "Device" => self.set_tool(Tool::Fixture("device")),
             "Lighting Fixture" => self.set_tool(Tool::Fixture("lighting")),

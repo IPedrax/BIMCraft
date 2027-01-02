@@ -106,7 +106,8 @@ pub fn system_types(m: &Model) -> Vec<String> {
 pub fn start_rule(m: &Model, type_name: Option<&str>) -> FramingRule {
     if let Some(t) = type_name.and_then(|n| m.types.framing_system.get(n)) {
         let rule = t.rule(m);
-        if rule.framing_type.is_some() || rule.spacing.is_some() {
+        // One that lays beams gives a system no rule: what the system says is its own, over its type's.
+        if t.lays_beams() || rule.framing_type.is_some() || rule.spacing.is_some() {
             return rule;
         }
     }
@@ -124,6 +125,11 @@ pub fn start_rule(m: &Model, type_name: Option<&str>) -> FramingRule {
             length: None,
             material: t.material.clone(),
             density: None,
+            beam_type: None,
+            layout: None,
+            spacing_rule: None,
+            start: None,
+            end: None,
         },
         None => FramingRule {
             framing_type: None,
@@ -137,6 +143,11 @@ pub fn start_rule(m: &Model, type_name: Option<&str>) -> FramingRule {
             length: None,
             material: None,
             density: None,
+            beam_type: None,
+            layout: None,
+            spacing_rule: None,
+            start: None,
+            end: None,
         },
     }
 }

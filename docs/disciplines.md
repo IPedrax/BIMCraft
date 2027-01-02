@@ -47,7 +47,8 @@ Run { type, level, start, end, offset, end_offset?, justify, system, params }
 In plan, a run or a footing is drawn from the level it hangs under: its top is flush with that level, so a beam placed at
 the level is seen by that level's plan, which an element whose top is that low would not otherwise be (a plan sees down to
 its view depth, which is the level by default); its centre line is dashed, to pick it by; one whose underside is over the cut plane and under the view range's top is
-dashed, as a roof's eaves are; one that crosses the cut plane is cut, in poché. A section cuts a rectangular run across its
+dashed, as a roof's eaves are; one that crosses the cut plane is cut, in poché. At Coarse a beam is one line along its centre
+instead, solid, or dashed over the cut plane. A section cuts a rectangular run across its
 section, and the 3D view draws it as a sloped prism, or a round one as a tube.
 
 A run is one Rust type serialized under several categories, as `Door` and `Window` share `Opening`. The category is the
@@ -147,7 +148,8 @@ no Autodesk shortcut, and take free letters.
 
 The network connectors join, auto-routing, sizing, flow and load calculations, panel schedules (a family's electrical
 connectors and the plumbing fixtures' pipe connectors are in, and give a device its load, and so are the settings, a board's data and circuits), analytical
-models, rebar, beam systems and trusses. Each is large, none changes the model above, and they come after the five
+models, rebar, beam systems and trusses laid out by themselves (one wood truss at a time is in:
+[trusses](areas/structure-and-mep.md#trusses)). Each is large, none changes the model above, and they come after the five
 tabs can draw and schedule their systems (ROADMAP 2.x).
 
 ## What a tab adds

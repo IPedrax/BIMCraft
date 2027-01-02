@@ -18,6 +18,7 @@ use serde_json::{Map, Value, json};
 use crate::BimApp;
 
 pub(crate) mod catalog;
+mod steel;
 pub(crate) mod tree;
 use crate::lang::{t, tf};
 use crate::popup::{self, Modal};
@@ -461,6 +462,8 @@ pub(crate) struct CodesDialog {
     pub(crate) amendment: String,
     /// The name typed for a catalogue's new, copied or renamed entry (routing's segments and systems).
     pub(crate) entry: String,
+    /// The row of the project's own steel sections that is drawn.
+    pub(crate) steel: usize,
     /// Manage > Electrical Settings, which the Electrical tab holds: the voltages, distribution systems and wire types.
     pub(crate) electrical: crate::electrical::ElectricalDialog,
 }
@@ -489,6 +492,7 @@ impl CodesDialog {
             outside,
             amendment: String::new(),
             entry: String::new(),
+            steel: 0,
             electrical: crate::electrical::ElectricalDialog::new(m),
         }
     }
@@ -1261,7 +1265,9 @@ fn discipline_tab(ui: &mut Ui, m: &Model, d: &mut CodesDialog, actions: &mut Act
                 }
                 ui.add_space(4.0);
             }
-            if let Some((carrier, true)) = catalog {
+            if (disc, key.as_str()) == (Discipline::Structural, "steel") {
+                steel::show(ui, m, rules, &layered, &mut d.steel);
+            } else if let Some((carrier, true)) = catalog {
                 catalog::systems(ui, &key, carrier, rules, &layered, tab_target.as_deref(), &mut d.card);
             } else {
             Grid::new(("building-code-rules", disc.key(), key.as_str())).striped(true).num_columns(4).min_col_width(110.0).show(ui, |ui| {
