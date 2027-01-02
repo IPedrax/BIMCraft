@@ -64,7 +64,7 @@ pub(crate) fn drag_area(ui: &Ui, rect: Rect) {
     if r.double_clicked() {
         ctx.send_viewport_cmd(ViewportCommand::Maximized(!maximized(ctx)));
     } else if r.drag_started_by(PointerButton::Primary) && ctx.data(|d| d.get_temp(r.id).unwrap_or(false)) {
-        ctx.send_viewport_cmd(ViewportCommand::StartDrag);
+        crate::own_window::hand_over(ctx, ViewportCommand::StartDrag);
     }
 }
 
@@ -174,7 +174,7 @@ pub(crate) fn frame(ui: &mut Ui) {
     for (i, (r, dir, cursor)) in zones(w, EDGE, captions).into_iter().enumerate() {
         let resp = top.interact(r, Id::unique(("window-edge", i)), Sense::DRAG).on_hover_cursor(cursor);
         if resp.drag_started_by(PointerButton::Primary) {
-            ctx.send_viewport_cmd(ViewportCommand::BeginResize(dir));
+            crate::own_window::hand_over(&ctx, ViewportCommand::BeginResize(dir));
         }
     }
 }
