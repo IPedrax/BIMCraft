@@ -158,6 +158,35 @@ fn delete_type_of_a_family_type_names_only_instances_of_that_type() {
 }
 
 #[test]
+fn a_family_a_sheet_types_title_block_or_an_unplaced_groups_member_is_of_is_kept_by_its_own_command() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Our Block", "category": "title_block", "types": {"A3": {}}, "parameters": [
+            {"name": "Sheet Width", "kind": "length", "value": 420}, {"name": "Sheet Height", "kind": "length", "value": 297}]}),
+    );
+    run(&mut s, "type", json!({"category": "sheet", "name": "Big", "title_block": "Our Block: A3"}));
+    chair(&mut s);
+    let id = run(&mut s, "component", json!({"family": "Chair", "type": "Small", "at": [1000, 1000]}))["id"].as_u64().unwrap();
+    let group = run(&mut s, "create_group", json!({"ids": [id], "name": "Seats"}))["id"].as_u64().unwrap();
+    run(&mut s, "delete", json!({"ids": [group]}));
+    for (family, who) in [("Our Block", "sheet type Big"), ("Chair", "Seats")] {
+        for dry in [true, false] {
+            let was = s.model.clone();
+            let e = refused(&mut s, "family", json!({"name": family, "delete": true, "dry_run": dry}));
+            assert!(e.starts_with(&format!("family: family `{family}` is used by ")) && e.contains(who), "{e}");
+            assert!(e.ends_with(": change or delete what uses it first"), "{e}");
+            assert!(s.model == was, "{family}");
+        }
+    }
+    // The group can still be placed; once nothing names the title block it goes.
+    run(&mut s, "model_group", json!({"type": "Seats", "at": [0, 0]}));
+    run(&mut s, "delete_type", json!({"category": "sheet", "type": "Big"}));
+    run(&mut s, "family", json!({"name": "Our Block", "delete": true}));
+}
+
+#[test]
 fn delete_type_of_an_ordinary_type_names_the_elements_that_use_it() {
     let mut s = Session::new();
     run(&mut s, "type", json!({"category": "wall", "name": "Spare 100", "thickness": 100}));

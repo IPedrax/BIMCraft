@@ -728,7 +728,7 @@ msgstr "Elektrische voeding"
 
 #: crates/core/src/commands.rs:31031
 #: crates/core/src/commands.rs:31063
-#: crates/core/src/commands.rs:40405
+#: crates/core/src/commands.rs:40409
 #: crates/core/src/schedule/lists.rs:23
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
@@ -1396,7 +1396,7 @@ msgid "Membrane"
 msgstr "Membraan"
 
 #: crates/core/src/commands.rs:9320
-#: crates/core/src/commands.rs:37401
+#: crates/core/src/commands.rs:37405
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5778
 #: crates/core/src/model.rs:14376
@@ -2182,7 +2182,7 @@ msgstr "Zithoogte"
 
 #: crates/core/src/commands.rs:30865
 #: crates/core/src/commands.rs:30909
-#: crates/core/src/commands.rs:40404
+#: crates/core/src/commands.rs:40408
 #: crates/core/src/model.rs:5037
 #: crates/core/src/schedule/lists.rs:22
 #: crates/core/src/schedule.rs:2116
