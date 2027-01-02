@@ -12,6 +12,8 @@
 //! - `{"token": T, "op": "context"}` reads the desktop selection and active view, answered by the window in its frame;
 //! - `{"token": T, "op": "show", "view": "Level 1", "ids": [100005]}` moves what the window shows ([`Show`]): it opens a view, goes to
 //!   elements or to a place and selects, where the user lets agents do so ([`LET_SHOW`]). It is answered as `context` is.
+//! - `{"token": T, "op": "close", "views": ["Level 2", "A101"]}` closes the tabs and windows of these views, or with `"inactive": true`
+//!   every one but the view on screen ([`Close`]), under the same leave. The reply is the context, with `open_views` beside it.
 //!
 //! `execute` and `script` may say `"read_only": true`: the agent's side asks to only read (`bimcraft-cli mcp --connect
 //! --read-only`). The reply is `{"ok": value}` or `{"error": text}`. The token is made when the window starts and kept in a file
@@ -71,6 +73,8 @@ pub enum Request {
     Context,
     /// Move what the window shows; only a window can do this. It changes no model, so it may be asked by who may only read.
     Show(Show),
+    /// Close views the window has open; only a window can do this, and it changes no model either.
+    Close(Close),
     /// `read_only`: the agent's side asks to only read, whatever the window lets.
     Execute {
         command: String,
@@ -127,23 +131,67 @@ pub enum Place {
     Box([P3; 2]),
 }
 
+/// The views an agent asks the window to close: their tabs and windows, never the views themselves.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Close {
+    /// These, each by its name (a sheet's number too), its id or its GUID.
+    Views(Vec<Value>),
+    /// Every view but the one on screen.
+    Inactive,
+}
+
+impl Close {
+    /// What a `close` request may say, for a side that checks before it asks.
+    pub const KEYS: [&str; 2] = ["views", "inactive"];
+
+    fn read(o: &Map<String, Value>) -> Result<Close, String> {
+        only(o, "close", &Close::KEYS)?;
+        let views = match o.get("views") {
+            None | Some(Value::Null) => None,
+            Some(Value::Array(a)) if a.len() > MAX_NAMES => return Err(format!("`views` names at most {MAX_NAMES} views")),
+            Some(Value::Array(a)) if !a.is_empty() && a.iter().all(names_a_view) => Some(a.clone()),
+            Some(_) => return Err("`views` is a list of views' names, ids or GUIDs".into()),
+        };
+        match (views, flag(o, "inactive", false)?) {
+            (Some(views), false) => Ok(Close::Views(views)),
+            (None, true) => Ok(Close::Inactive),
+            (Some(_), true) => Err("`views` closes these views and `inactive` all but the one on screen: ask for one".into()),
+            (None, false) => Err("`close` needs the `views` to close, or `inactive`".into()),
+        }
+    }
+}
+
+/// Refuses what `op` does not take.
+fn only(o: &Map<String, Value>, op: &str, keys: &[&str]) -> Result<(), String> {
+    match o.keys().find(|k| !keys.contains(&k.as_str()) && !["token", "op", "read_only"].contains(&k.as_str())) {
+        Some(key) => Err(format!("`{op}` has no `{key}`; it takes {}", keys.join(", "))),
+        None => Ok(()),
+    }
+}
+
+/// A true or false `key`, `or` where it is not said.
+fn flag(o: &Map<String, Value>, key: &str, or: bool) -> Result<bool, String> {
+    match o.get(key) {
+        None | Some(Value::Null) => Ok(or),
+        Some(Value::Bool(b)) => Ok(*b),
+        Some(_) => Err(format!("`{key}` is true or false")),
+    }
+}
+
+/// Whether `v` can name a view: a name or a GUID, or an id.
+fn names_a_view(v: &Value) -> bool {
+    v.as_str().is_some_and(|s| !s.is_empty()) || v.is_u64()
+}
+
 impl Show {
     /// What a `show` request may say, for a side that checks before it asks.
     pub const KEYS: [&str; 7] = ["view", "ceiling", "ids", "select", "extent", "fit", "margin"];
 
     fn read(o: &Map<String, Value>) -> Result<Show, String> {
-        if let Some(key) = o.keys().find(|k| !Show::KEYS.contains(&k.as_str()) && !["token", "op", "read_only"].contains(&k.as_str())) {
-            return Err(format!("`show` has no `{key}`; it takes {}", Show::KEYS.join(", ")));
-        }
-        let flag = |key: &str, or: bool| match o.get(key) {
-            None | Some(Value::Null) => Ok(or),
-            Some(Value::Bool(b)) => Ok(*b),
-            Some(_) => Err(format!("`{key}` is true or false")),
-        };
+        only(o, "show", &Show::KEYS)?;
         let view = match o.get("view") {
             None | Some(Value::Null) => None,
-            Some(v @ Value::String(s)) if !s.is_empty() => Some(v.clone()),
-            Some(v @ Value::Number(n)) if n.is_u64() => Some(v.clone()),
+            Some(v) if names_a_view(v) => Some(v.clone()),
             Some(_) => return Err("`view` is a view's name, id or GUID".into()),
         };
         let ids = match o.get("ids") {
@@ -160,7 +208,7 @@ impl Show {
             ),
             Some(_) => return Err("`ids` is a list of ids, GUIDs or IFC GlobalIds".into()),
         };
-        let place = match (o.get("extent").filter(|v| !v.is_null()), flag("fit", false)?) {
+        let place = match (o.get("extent").filter(|v| !v.is_null()), flag(o, "fit", false)?) {
             (Some(_), true) => return Err("`extent` goes to a place and `fit` to all of the view: ask for one".into()),
             (Some(v), false) => Some(Place::read(v)?),
             (None, true) => Some(Place::Fit),
@@ -170,7 +218,7 @@ impl Show {
             None | Some(Value::Null) => 0.0,
             Some(v) => v.as_f64().filter(|x| (0.0..=MAX_COORD).contains(x)).ok_or("`margin` is a length in mm, 0 or more")?,
         };
-        let show = Show { view, ceiling: flag("ceiling", false)?, ids, keep_selection: !flag("select", true)?, place, margin };
+        let show = Show { view, ceiling: flag(o, "ceiling", false)?, ids, keep_selection: !flag(o, "select", true)?, place, margin };
         if show.view.is_none() && show.ids.is_none() && show.place.is_none() {
             return Err("`show` needs a `view`, `ids`, an `extent` or `fit`".into());
         }
@@ -243,6 +291,7 @@ pub fn parse(line: &str, token: &str) -> Result<Request, Error> {
         Some("hello") => Ok(Request::Hello),
         Some("context") => Ok(Request::Context),
         Some("show") => Show::read(o).map(Request::Show).map_err(Error::Request),
+        Some("close") => Close::read(o).map(Request::Close).map_err(Error::Request),
         Some("execute") => {
             let command = o.get("command").and_then(Value::as_str).ok_or_else(|| bad("`execute` needs a `command`, a string"))?;
             let params = match o.get("params") {
@@ -340,7 +389,7 @@ pub fn run(session: &mut Session, request: &Request, access: Access) -> Result<V
 
 fn answer(session: &mut Session, request: &Request, access: Access) -> Result<Value, String> {
     match request {
-        Request::Context | Request::Show(_) => Err(NO_CONTEXT.into()),
+        Request::Context | Request::Show(_) | Request::Close(_) => Err(NO_CONTEXT.into()),
         Request::Hello => Ok(json!({
             "app": "bimcraft",
             "version": env!("CARGO_PKG_VERSION"),
@@ -554,6 +603,37 @@ mod tests {
         let mut session = Session::new();
         let kept = std::sync::Arc::clone(&session.model);
         assert_eq!(run(&mut session, &Request::Show(Show::default()), Access::Edit), Err(NO_CONTEXT.into()));
+        assert!(std::sync::Arc::ptr_eq(&kept, &session.model) && session.history().is_empty());
+    }
+
+    #[test]
+    fn a_close_request_names_views_or_asks_for_all_but_the_one_on_screen() {
+        let close = |mut body: Value| {
+            body["op"] = json!("close");
+            body["token"] = json!(T);
+            parse(&line(body), T)
+        };
+        let views = vec![json!("Level 1"), json!(100005)];
+        assert_eq!(close(json!({"views": views, "read_only": true})), Ok(Request::Close(Close::Views(views))));
+        assert_eq!(close(json!({"inactive": true})), Ok(Request::Close(Close::Inactive)));
+        for (body, word) in [
+            (json!({}), "needs the `views`"),
+            (json!({"inactive": false}), "needs the `views`"),
+            (json!({"views": ["Level 1"], "inactive": true}), "ask for one"),
+            (json!({"views": []}), "`views` is a list"),
+            (json!({"views": "Level 1"}), "`views` is a list"),
+            (json!({"views": ["Level 1", ""]}), "`views` is a list"),
+            (json!({"views": [-1]}), "`views` is a list"),
+            (json!({"views": vec![100005; MAX_NAMES + 1]}), "at most"),
+            (json!({"inactive": "yes"}), "`inactive`"),
+            (json!({"view": "Level 1"}), "no `view`"),
+        ] {
+            assert!(matches!(close(body.clone()), Err(Error::Request(why)) if why.contains(word)), "{word}");
+        }
+        assert_eq!(parse(&line(json!({"op": "close", "inactive": true})), T), Err(Error::Token));
+        let mut session = Session::new();
+        let kept = std::sync::Arc::clone(&session.model);
+        assert_eq!(run(&mut session, &Request::Close(Close::Inactive), Access::Edit), Err(NO_CONTEXT.into()));
         assert!(std::sync::Arc::ptr_eq(&kept, &session.model) && session.history().is_empty());
     }
 

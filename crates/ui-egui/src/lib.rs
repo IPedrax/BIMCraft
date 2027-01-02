@@ -7150,6 +7150,21 @@ impl BimApp {
         out
     }
 
+    /// Close every view but the one on screen.
+    fn close_inactive_views(&mut self) {
+        let active = self.tab_sheet();
+        self.views.retain(|v| *v == active);
+        self.floating.retain(|f| f.sheet == active);
+        let active_owner = self.project_seq;
+        let views = self.views.clone();
+        self.tabs.retain(|t| match t.owner {
+            projects::TabOwner::Project(id) if id == active_owner => t.sheet == active,
+            projects::TabOwner::Family(_) => views.contains(&t.sheet),
+            _ => true,
+        });
+        self.arrange = dock::Arrange::Tabs;
+    }
+
     /// Close a view's tab; the last one stays open.
     fn close_view(&mut self, sheet: Sheet) {
         if matches!(sheet, Sheet::Family(..)) {
@@ -9497,17 +9512,7 @@ impl BimApp {
         });
         panel(ui, "Windows", |ui| {
             if big_button(ui, Icon::CloseInactive, "Close Inactive", false, "Close every view but this one").clicked() {
-                let active = self.tab_sheet();
-                self.views.retain(|v| *v == active);
-                self.floating.retain(|f| f.sheet == active);
-                let active_owner = self.project_seq;
-                let views = self.views.clone();
-                self.tabs.retain(|t| match t.owner {
-                    projects::TabOwner::Project(id) if id == active_owner => t.sheet == active,
-                    projects::TabOwner::Family(_) => views.contains(&t.sheet),
-                    _ => true,
-                });
-                self.arrange = dock::Arrange::Tabs;
+                self.close_inactive_views();
             }
             let tiled = self.arrange == dock::Arrange::Tile;
             let tip = msg!("Tile Views: every open view in an equal cell, four of them in the four corners");

@@ -269,6 +269,12 @@ changes no model and no undo history, so who may only read may ask it too: where
 one an agent left (`Orbit::lent`) is on screen only, and is written back once the user's hand moves on from it. The Rune window
 does not do it yet and answers as a headless session does.
 
+It closes views too, under the same rules: the MCP tool `desktop_close`, the bridge request `{"token": T, "op": "close", ...}`
+(`bridge::Close`, done by `agent_show.rs`). `views` is a list of views named as `desktop_show` names one, `inactive: true` is every
+view but the one on screen, as the ribbon's Close Inactive. One that isn't open is skipped, the last one stays, and one that names no
+view refuses the whole request. The reply is the context with `open_views`, the names of those still open. Only tabs and windows
+close: the project's views are untouched.
+
 File > Settings > Agents opens the same port without `--control`: Let agents work on this project, and its Port (0 for any free one),
 both kept in `settings.json` (`agents`), so the window opens it again at its next start once `--control` has had its say
 (`listen_as_kept`), with the same bridge file and the same rules. Unticked, the port is closed: a `Control` dropped stops listening

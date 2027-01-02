@@ -759,6 +759,61 @@ fn an_agent_moves_nothing_without_the_users_leave_or_while_their_hand_is_in_some
     assert!(replies[0]["error"].as_str().unwrap().contains("token"));
 }
 
+/// What the window answers to `body`, a `close` request.
+fn close(h: &mut Harness<BimApp>, mut body: Value) -> Value {
+    body["op"] = json!("close");
+    let line = request(h, body);
+    let reply = ask(h, vec![line]).remove(0);
+    h.run_steps(4);
+    reply
+}
+
+#[test]
+fn an_agent_closes_the_views_it_opened_and_the_last_one_stays() {
+    let (mut h, _) = shown_window("close-views");
+    for view in ["Level 2", "{3D}", "Level 1"] {
+        assert!(show(&mut h, json!({"view": view}))["error"].is_null(), "{view}");
+    }
+    let (model, undo) = (Arc::clone(&h.state().session.model), h.state().session.history().len());
+    let open = |reply: &Value| -> Vec<String> {
+        reply["ok"]["open_views"].as_array().unwrap_or_else(|| panic!("{reply}")).iter().map(|v| v.as_str().unwrap().to_string()).collect()
+    };
+    // One that isn't on screen goes, and the view on screen stays; asked again, there is nothing left to do.
+    for _ in 0..2 {
+        let reply = close(&mut h, json!({"views": ["Level 2"], "read_only": true}));
+        assert_eq!(reply["ok"]["active_view"]["name"], "Level 1", "{reply}");
+        assert!(!open(&reply).contains(&"Level 2".to_string()) && open(&reply).contains(&"{3D}".to_string()), "{reply}");
+    }
+    // One that names nothing is refused whole: the view named beside it stays open.
+    let refused = close(&mut h, json!({"views": ["{3D}", "Level 9"]}));
+    assert!(refused["error"].as_str().is_some_and(|e| e.contains("Level 9")), "{refused}");
+    assert!(h.state().views.contains(&Sheet::View3D));
+    // The one on screen gives way to another.
+    let reply = close(&mut h, json!({"views": ["Level 1"]}));
+    assert_ne!(reply["ok"]["active_view"]["name"], "Level 1", "{reply}");
+    assert!(!open(&reply).contains(&"Level 1".to_string()), "{reply}");
+    // All but the one on screen, then that one: it stays.
+    show(&mut h, json!({"view": "Level 2"}));
+    show(&mut h, json!({"view": "Level 1"}));
+    for body in [json!({"inactive": true}), json!({"views": ["Level 1"]})] {
+        assert_eq!(open(&close(&mut h, body)), ["Level 1"]);
+    }
+    assert!(Arc::ptr_eq(&model, &h.state().session.model) && undo == h.state().session.history().len(), "the project is as it was");
+}
+
+#[test]
+fn an_agent_closes_nothing_without_the_users_leave_or_while_their_hand_is_in_something() {
+    let (mut h, _) = shown_window("close-refused");
+    show(&mut h, json!({"view": "Level 2"}));
+    let was = h.state().views.clone();
+    h.state_mut().agents.show = false;
+    assert!(close(&mut h, json!({"inactive": true}))["error"].as_str().unwrap().contains("Let agents move my view"));
+    h.state_mut().agents.show = true;
+    h.state_mut().set_tool(Tool::Wall(vec![P2(1000.0, 1000.0)]));
+    assert!(close(&mut h, json!({"inactive": true}))["error"].as_str().unwrap().contains("tool in hand"));
+    assert_eq!(h.state().views, was);
+}
+
 #[test]
 fn an_agent_that_may_only_read_still_shows() {
     let (mut h, walls) = shown_window("show-read-only");
