@@ -5,10 +5,11 @@
 //!
 //! The key is FNV-1a over what decides the element's geometry, written as JSON: the element itself (its imported shape and its
 //! parameters' values left out: a value of its own is no edit of its shape), its type, each element it points at (its levels, the
-//! roof or floor it is attached to: their own geometry, so a level moved up changes it) and each door and window set in it, with
-//! their types. What only says something of it (a tag, a dimension) points at it and does not change it.
+//! roof or floor it is attached to: their own geometry, so a level moved up changes it, while its plan view, which only shows what
+//! stands on it, is left out) and each door and window set in it, with their types. What only says something of it (a tag, a
+//! dimension) points at it and does not change it.
 
-use crate::model::{Element, Id, ImportedShape, Model};
+use crate::model::{Element, Id, ImportedShape, Level, Model};
 
 /// FNV-1a, 64 bits: the same in every build and on every machine.
 struct Fnv(u64);
@@ -38,6 +39,18 @@ fn geometry(e: &Element) -> Vec<u8> {
     if let Element::Roof(r) = &mut e {
         r.fascias.clear();
         r.gutters.clear();
+    }
+    // A level's plan view (its range, its crop, what it hides and shows under it) says how its floor is drawn, not what stands on it.
+    if let Element::Level(l) = &mut e {
+        let plain = Level::new("", 0.0);
+        l.view_range = plain.view_range;
+        l.crop = plain.crop;
+        l.crop_visible = plain.crop_visible;
+        l.annotation_crop = plain.annotation_crop;
+        l.graphics = plain.graphics;
+        l.section_box = plain.section_box;
+        l.underlay = plain.underlay;
+        l.view_scope_box = plain.view_scope_box;
     }
     // A door's, a window's or a component's values may be its family's sizes; anything else's are values said of it.
     if !matches!(e, Element::Door(_) | Element::Window(_) | Element::Component(_))

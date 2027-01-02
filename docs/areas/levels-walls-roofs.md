@@ -559,8 +559,8 @@ A wall, a floor, a roof, a ceiling, a column, a structural column, a beam, a pip
 `MAX_IMPORTED_TRIANGLES` triangles; the Revit import gives each its Revit geometry: a wall's corners and lean, a roof's and a
 floor's slopes, a column's and a run's section). The 3D view draws that in place of the element's own geometry (`view3d::imported_solids`, each
 part in its material's colour) while the element is the one it was drawn for: the shape holds a key (`imported::key`, FNV-1a over
-the element's JSON without the shape and its parameters' values, its type, what it points at (its levels, what it is attached
-to) and each door and window set in it, with their types), and once an edit changes any of them, the element is drawn from its
+the element's JSON without the shape and its parameters' values, its type, what it points at (its levels, but
+for their plan views' range, crop, graphics and underlay, and what it is attached to) and each door and window set in it, with their types), and once an edit changes any of them, the element is drawn from its
 own geometry again. A tag or a dimension on it, or a value of a project parameter, changes nothing. Sections and elevations,
 which cut the 3D scene, draw the shape too, cut in one piece (`view3d::layered_with` gives it no layers); plans and IFC draw the
 element from its own geometry always. `Model::check` holds a shape to its caps, its corners finite within `MAX_COORD`, and its
