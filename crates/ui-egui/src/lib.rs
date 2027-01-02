@@ -219,6 +219,7 @@ mod title_block_labels;
 mod titlebar;
 mod tool_tab;
 mod tool_views;
+mod transfer;
 mod triad;
 mod truss_ui;
 mod typeprops;
@@ -1239,6 +1240,8 @@ pub struct BimApp {
     /// The Column tool's top, as `wall_top` and `wall_height` are the Wall tool's.
     column_top: Option<Option<Id>>,
     column_height: String,
+    /// What the eyedropper holds: the reply of `pick_up_settings` (`transfer.rs`).
+    transfer_held: Option<Value>,
     /// The Floor tool makes structural floors; the Beam tool's justification and height over the level; the footing tools'
     /// thickness and the height of their tops.
     floor_structural: bool,
@@ -3109,6 +3112,7 @@ impl BimApp {
             opening_families: BTreeMap::new(),
             wall_top: None,
             wall_height: units.length(3000.0),
+            transfer_held: None,
             column_top: None,
             column_height: units.length(3000.0),
             floor_structural: false,
@@ -5550,12 +5554,20 @@ impl BimApp {
 
     /// Create Similar (CS): the tool that makes what's selected, one element, with its type picked.
     fn create_similar(&mut self) {
-        let m = Arc::clone(&self.session.model);
-        let picked = match self.selection.as_slice() {
-            &[id] => m.elements.get(id).map(|e| (id, e)),
-            _ => None,
+        let made = match self.selection.as_slice() {
+            &[id] => self.take_tool_like(id),
+            _ => false,
         };
-        let tool = match picked.map(|(_, e)| e) {
+        if !made {
+            self.status = Status { text: t("select one element to create one like it first").into(), error: true, folders: Vec::new() };
+        }
+    }
+
+    /// Takes up the tool that makes what `id` is, with its type picked; false where no tool does.
+    pub(crate) fn take_tool_like(&mut self, id: Id) -> bool {
+        let m = Arc::clone(&self.session.model);
+        let e = m.elements.get(id);
+        let tool = match e {
             Some(Element::Wall(_)) => Tool::Wall(Vec::new()),
             Some(Element::Door(_)) => Tool::Door,
             Some(Element::Window(_)) => Tool::Window,
@@ -5576,10 +5588,14 @@ impl BimApp {
             Some(Element::Railing(_)) => Tool::Railing(Vec::new()),
             Some(Element::Room(_)) => Tool::Room,
             Some(Element::RoomSeparator(_)) => Tool::RoomSeparator(None),
-            Some(Element::AreaLine(_)) => return self.area_line_tool(),
+            Some(Element::AreaLine(_)) => {
+                self.area_line_tool();
+                return true;
+            }
             Some(Element::Area(a)) => {
                 (self.areas.name, _) = (a.name.clone(), self.types.insert("area", a.type_name.clone()));
-                return self.area_tool();
+                self.area_tool();
+                return true;
             }
             Some(Element::Level(_)) => Tool::Level,
             Some(Element::Grid(_)) => Tool::Grid(None),
@@ -5607,13 +5623,10 @@ impl BimApp {
             Some(Element::Tag(_)) => Tool::Tag,
             Some(Element::Section(_)) => Tool::Section(None),
             Some(Element::Elevation(_)) => Tool::Elevation,
-            // Nothing, several, or a sheet's viewport: nothing to place one like.
-            _ => {
-                self.status = Status { text: t("select one element to create one like it first").into(), error: true, folders: Vec::new() };
-                return;
-            }
+            // A sheet's viewport: nothing to place one like.
+            _ => return false,
         };
-        if let Some((id, e)) = picked
+        if let Some(e) = e
             && let Some(name) = element_json(&m, id)["type"].as_str()
         {
             if matches!(e, Element::Column(_)) {
@@ -5623,7 +5636,8 @@ impl BimApp {
         }
         self.set_tool(tool);
         // A structural floor's likeness is structural.
-        self.floor_structural = matches!(picked.map(|(_, e)| e), Some(Element::Floor(f)) if f.structural);
+        self.floor_structural = matches!(e, Some(Element::Floor(f)) if f.structural);
+        true
     }
 
     /// SA retains the visible-in-view scope; the menus also offer the entire project.

@@ -205,6 +205,11 @@ const RUN_LINE: Color32 = Color32::from_rgb(0x70, 0x70, 0x70);
 const GRIP: f32 = 8.0;
 
 impl Sketch {
+    /// A contour just opened from nothing: no line of it, and nothing picked for one.
+    pub(crate) fn untouched(&self) -> bool {
+        matches!(self.of, Of::Contour(_)) && self.lines.is_empty() && self.arrow.is_none() && self.drag.is_none()
+    }
+
     /// What the contextual tab calls it.
     pub fn title(&self) -> &'static str {
         match self.of {

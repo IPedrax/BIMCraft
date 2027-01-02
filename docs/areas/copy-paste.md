@@ -105,7 +105,18 @@ element it is or where.
 - A top linked to a level is `top_storeys`, a count of levels up, so a wall on another storey reaches its own next level; where there are
   not so many it stands at the same `height`.
 
-Tests: `transfer_tests.rs`, and the hostile sweep's payloads.
+In the window (`transfer.rs` in `crates/ui-egui`), the same in every profile and in every view, a sheet's own among them:
+
+- **Alt+click** (Option on a Mac) picks up from the element clicked and takes up the tool that makes its like, as Create Similar does,
+  set to what was picked up: type and family, a wall's top, height and location line, a column's top and height, a detail line's style.
+  The element drawn next takes those, not its parameters' values, which the syringe gives.
+- **Ctrl+Alt+click** (⌘+Option+click) gives what is held to the element clicked. What is held stays held, for as many as wanted.
+- The pointer shows the eyedropper or the syringe while the keys are held (`BimApp::transfer_keys`). They answer with Modify, or with a
+  tool that has nothing down yet; in the middle of a wall, a sketch with lines or a pick a question waits for, the keys are that tool's.
+  Alt and a drag is still the pan, or the orbit in 3D.
+- Modify > Clipboard has both as buttons, for the selection, and so has the Archicad profile's toolbar. Neither button changes the tool.
+
+Tests: `transfer_tests.rs`, and the hostile sweep's payloads; `crates/ui-egui/src/tests/transfer.rs` for the window.
 
 ## Where the code lives
 

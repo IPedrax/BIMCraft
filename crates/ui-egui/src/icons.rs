@@ -302,6 +302,8 @@ icon_names! {
     Polyline,
     PickLines,
     OtherFace,
+    Eyedropper,
+    Syringe,
     JoinPolyline,
     ExplodePolyline,
     CurtainGridVertical,
@@ -3428,6 +3430,23 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(5.0, 13.0), (5.0, 8.0), (10.0, 8.0), (10.0, 13.0)]);
             g.line(&[(13.0, 4.0), (18.0, 6.0), (20.0, 12.0)]);
             g.line(&[(17.0, 10.0), (20.0, 12.5), (21.5, 9.0)]);
+        }
+        Icon::Eyedropper => {
+            // A dropper held aslant: its bulb at the top, its collar, its glass down to the tip, and a drop.
+            g.closed(&[(15.5, 5.0), (18.0, 2.5), (21.5, 6.0), (19.0, 8.5)]);
+            g.line(&[(12.5, 5.0), (19.0, 11.5)]);
+            g.line(&[(14.0, 6.5), (5.5, 15.0), (4.0, 20.0), (9.0, 18.5), (17.5, 10.0)]);
+        }
+        Icon::Syringe => {
+            // A syringe the same way: its plunger at the top, its barrel, and the needle.
+            g.line(&[(17.0, 2.5), (21.5, 7.0)]);
+            g.line(&[(19.2, 4.8), (16.0, 8.0)]);
+            g.closed(&[(13.0, 5.0), (19.0, 11.0), (11.0, 19.0), (5.0, 13.0)]);
+            g.line(&[(8.0, 16.0), (2.5, 21.5)]);
+            if !compact {
+                g.line(&[(10.5, 7.5), (12.5, 9.5)]);
+                g.line(&[(8.0, 10.0), (10.0, 12.0)]);
+            }
         }
         Icon::JoinPolyline => {
             // Two lines meeting at one grip: one line now.

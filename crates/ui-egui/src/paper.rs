@@ -699,6 +699,13 @@ impl BimApp {
         {
             self.run("move", serde_json::json!({"ids": self.selection, "by": [by.0, by.1]}));
         }
+        // The eyedropper's or the syringe's click is its own, whatever tool is in hand.
+        if let (Some(transfer), Some(q)) = (self.transfer_keys(click_modifiers(ui)), self.clicked_at(&response)) {
+            let found = pick(q);
+            self.transfer_click(transfer, found);
+            self.nav_bar(ui, rect, id);
+            return;
+        }
         // A double click on a view goes into it, or opens it; a click selects.
         if response.double_clicked()
             && let Some(note) = hovered.filter(|h| crate::notes::is_note(&model, *h))

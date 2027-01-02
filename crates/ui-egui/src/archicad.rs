@@ -162,6 +162,8 @@ impl BimApp {
                         (Icon::MirrorDraw, "Mirror Draw Axis"),
                         (Icon::Offset, "Offset"),
                         (Icon::Split, "Split"),
+                        (Icon::Eyedropper, "Pick Up Parameters"),
+                        (Icon::Syringe, "Inject Parameters"),
                     ] {
                         if button(ui, icon, label) {
                             if label == "Mirror Draw Axis" {

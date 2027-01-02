@@ -3070,6 +3070,8 @@ impl BimApp {
             active.is_some_and(|v| self.session.model.section_box(v).is_some()) && self.temporary().is_none_or(|t| t.section_box.is_none());
         // Paste from Clipboard: the view's work plane it is put on, and the box of what's pasted, in plan.
         let pasting = self.tool == Tool::Paste && sketch_z.is_none() && !picking;
+        // The eyedropper or the syringe, while its keys are held: a click is its own, whatever tool is in hand.
+        let transfer = self.transfer_keys(click_modifiers(ui));
         let paste_plane = pasting.then(|| model.work_plane(active).resolve(&model).ok()).flatten();
         let paste_box = paste_plane.and_then(|_| self.paste_extent(&bimcraft_core::clipboard::Frame::ThreeD));
         let current_built = built_key(&model, active);
@@ -3610,6 +3612,7 @@ impl BimApp {
         // On the frame of the section box, the box is what a click takes, not what stands behind it.
         let on_frame = |at: Pos2| {
             modify
+                && transfer.is_none()
                 && own_box
                 && sketch_z.is_none()
                 && !picking
@@ -3640,14 +3643,14 @@ impl BimApp {
         let hovered = hover
             .filter(|_| {
                 overlay.is_none()
-                    && (modify || demolish || paint || unpaint || attaching || joining.is_some() || trimming || digging.is_some())
+                    && (transfer.is_some() || modify || demolish || paint || unpaint || attaching || joining.is_some() || trimming || digging.is_some())
                     && o.drag.is_none()
                     // Under a selection box nothing lies under the pointer: the box lights what it takes.
                     && o.select.is_none()
                     && o.hot_grip.is_none()
                     && o.hot_handle.is_none()
                     && !hot_frame
-                    && sketch_z.is_none()
+                    && (transfer.is_some() || sketch_z.is_none())
                     && !picking
             })
             .and_then(|at| pick(&o.picker, at))
@@ -4518,6 +4521,8 @@ impl BimApp {
         let shape_reach = 8.0 * f64::from(ppp);
         let landed = shape_click.map(|at| (landing(at), px(at)));
         let click = click.filter(|_| shaping.is_none());
+        let transferred = click.filter(|_| transfer.is_some()).map(|at| dim_at(at).or_else(|| pick(&o.picker, at).map(|h| h.id)));
+        let click = click.filter(|_| transfer.is_none());
         // While sketching here a click is the sketch's, with what's under it for Pick Walls and Pick Lines.
         let under = click.filter(|_| sketch_z.is_some()).and_then(|at| pick(&o.picker, at)).map(|h| h.id);
         // A dimension's lines and revision annotations are picked before what the picture shows under them.
@@ -4594,6 +4599,9 @@ impl BimApp {
         // What Array's point snaps to: a corner or an edge seen near the cursor, as Measure's does.
         let array_snap = array_at.and_then(|at| measure_point(scene, &cam, at, None, ppp, &look3)).map(|r| (r.at, r.edge));
         let array_click = arraying && clicked.is_some();
+        if let (Some(transfer), Some(found)) = (transfer, transferred) {
+            self.transfer_click(transfer, found);
+        }
         if on_box {
             self.pick_up(Vec::new(), egui::Modifiers::NONE);
             self.section_box_sel = active;

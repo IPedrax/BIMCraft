@@ -269,6 +269,28 @@ impl BimApp {
                 Some(Command::Copy) => self.copy_to_clipboard(ui.ctx(), false),
                 None => {}
             }
+            // Settings alone, copied from the selection and given to it (`transfer.rs`).
+            ui.vertical(|ui| {
+                let tip = msg!(
+                    "Pick Up Parameters: take the settings of the selected element. Alt+click takes them from the element clicked, with the tool that draws its like"
+                );
+                let pick = ui.add_enabled_ui(some, |ui| {
+                    crate::small_button(ui, crate::icons::Icon::Eyedropper, msg!("Pick Up Parameters"), false, tip)
+                });
+                if pick.inner.clicked() {
+                    self.pick_up_parameters(self.selection.first().copied(), false);
+                }
+                let tip = msg!(
+                    "Inject Parameters: give the settings picked up to the selection. Ctrl+Alt+click gives them to the element clicked"
+                );
+                let on = some && self.transfer_held.is_some();
+                let give = ui.add_enabled_ui(on, |ui| {
+                    crate::small_button(ui, crate::icons::Icon::Syringe, msg!("Inject Parameters"), false, tip)
+                });
+                if give.inner.clicked() {
+                    self.inject_parameters(&self.selection.clone());
+                }
+            });
         });
     }
 

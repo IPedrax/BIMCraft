@@ -1033,10 +1033,16 @@ impl BimApp {
             }
             P2((p.0 / 10.0).round() * 10.0, (p.1 / 10.0).round() * 10.0)
         };
+        // The eyedropper's or the syringe's click is its own, whatever tool is in hand.
+        let transfer = self.transfer_keys(click_modifiers(ui));
+        if let (Some(transfer), Some(q)) = (transfer, clicked) {
+            let found = pick(&self.cut, &d, q);
+            self.transfer_click(transfer, found);
+        }
+        let clicked = clicked.filter(|_| transfer.is_none());
+        let twice = transfer.is_none() && response.double_clicked();
         // A double click on a detail's callout opens the detail; a reference callout opens the drafting view it refers to.
-        if response.double_clicked()
-            && let Some(id) = hovered.filter(|id| matches!(model.elements.get(*id), Some(Element::DetailView(_))))
-        {
+        if twice && let Some(id) = hovered.filter(|id| matches!(model.elements.get(*id), Some(Element::DetailView(_)))) {
             let sheet = match model.elements.get(id) {
                 Some(Element::DetailView(v)) if v.target.is_some() => {
                     v.target.and_then(|t| model.elements.id(t)).map_or(Sheet::Section(id), Sheet::Drafting)
@@ -1048,7 +1054,7 @@ impl BimApp {
             return;
         }
         // On a keynote, its number.
-        if response.double_clicked()
+        if twice
             && self.tool == Tool::Modify
             && let Some(on) = hovered.filter(|h| matches!(model.elements.get(*h), Some(Element::Tag(t)) if model.tags_keynote(t)))
         {
@@ -1056,9 +1062,7 @@ impl BimApp {
             return;
         }
         // A double click on a note writes in it.
-        if response.double_clicked()
-            && let Some(note) = hovered.filter(|h| crate::notes::is_note(&model, *h))
-        {
+        if twice && let Some(note) = hovered.filter(|h| crate::notes::is_note(&model, *h)) {
             self.edit_note(note);
             return;
         }

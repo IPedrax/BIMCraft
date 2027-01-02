@@ -525,6 +525,8 @@ const IMMEDIATE_COMMANDS: &[&str] = &[
     "ungroup",
     "delete",
     "match_properties",
+    "pick_up_settings",
+    "inject_settings",
     "select_by_id",
     "ids_of",
     "purge",
@@ -855,10 +857,10 @@ fn command_category(id: &str, menu: Option<&str>) -> Category {
         | "reload_cad"
         | "point_cloud" => Category::File,
         "undo" | "redo" | "modify" | "move" | "copy" | "rotate" | "array" | "edit_array" | "mirror" | "align" | "offset" | "corner"
-        | "split" | "trim_extend" | "delete" | "paint" | "linework" | "match_properties" | "fillet" | "join_polyline" | "explode"
-        | "vertex" | "convert_spline" | "create_group" | "ungroup" | "detail_line" | "detail_group" | "repeating_detail" | "flip"
-        | "select_by_id" | "ids_of" | "filter_selection" | "cut_geometry" | "uncut_geometry" | "join_geometry" | "switch_join_order"
-        | "unjoin_geometry" => Category::Edit,
+        | "split" | "trim_extend" | "delete" | "paint" | "linework" | "match_properties" | "pick_up_settings" | "inject_settings"
+        | "fillet" | "join_polyline" | "explode" | "vertex" | "convert_spline" | "create_group" | "ungroup" | "detail_line"
+        | "detail_group" | "repeating_detail" | "flip" | "select_by_id" | "ids_of" | "filter_selection" | "cut_geometry"
+        | "uncut_geometry" | "join_geometry" | "switch_join_order" | "unjoin_geometry" => Category::Edit,
         "wall" | "door" | "window" | "floor" | "ceiling" | "roof" | "stair" | "ramp" | "railing" | "room" | "room_separator" | "shaft"
         | "area" | "area_line" | "area_type" | "area_set" | "mass" | "show_mass" | "mass_floors" | "wall_by_face" | "floor_by_face"
         | "roof_by_face" | "update_by_face" | "component" | "dormer" | "dormer_cut" | "sketch" => Category::Architecture,
@@ -3281,6 +3283,8 @@ impl BimApp {
             "Roof by Face" => self.by_mass("roof_by_face"),
             "Update to Face" => self.by_mass("update_by_face"),
             "Match Properties" => self.match_properties(),
+            "Pick Up Parameters" => self.pick_up_parameters(self.selection.first().copied(), false),
+            "Inject Parameters" => self.inject_parameters(&self.selection.clone()),
             "Beam" => self.set_tool(Tool::Run("beam", None)),
             "Pipe" => self.set_tool(Tool::Run("pipe", None)),
             "Irrigation Pipe" => self.set_tool(Tool::Run("irrigationpipe", None)),
