@@ -4,9 +4,13 @@
  "name": "Building Standards Law of Japan",
  "region": "Japan",
  "references": [
-  "Building Standards Law Enforcement Order, articles 23 to 25 (stairs, landings, handrails)"
+  "Building Standards Act Enforcement Order, articles 19, 21, 23 to 27, 107 to 112, 119 and 126 (stairs, handrails, guards, ramps, doors, rooms, fire, egress)",
+  "Building Standards Act, articles 52 to 54 (zoning districts: floor area ratio, building coverage ratio and exterior wall setback)",
+  "Act on Promotion of Smooth Traffic of the Elderly and Disabled (barrier-free), Enforcement Order article 19 (accessibility)",
+  "Ministerial Ordinance on the Standards for Energy Consumption Performance of Buildings, tables 1 and 2 (envelope UA values by climate region)"
  ],
- "note": "The row for buildings not otherwise listed; schools, theatres and large shops have stricter rows, a dwelling a looser one. A winder's going is measured 300 from its narrow end. The order gives no riser minimum, going maximum, step rule, headroom, riser count or uniformity: those are forgiving numbers.",
+ "checked": "Checked against the text of the Building Standards Act Enforcement Order (articles 19, 21, 23 to 27, including the table of article 23, 107 to 112, 119 and 126), articles 52 to 54 of the Building Standards Act (zoning districts) and the Ministerial Ordinance on the Standards for Energy Consumption Performance of Buildings (tables 1 and 2) on e-Gov, by Daii1414. The new reference sections (stairs_table and zoning_districts) are included.",
+ "note": "Stairs: the row for buildings not otherwise listed (row (4) of article 23's table); schools, theatres, shops and rooms with large habitable areas have stricter rows, a dwelling a looser one (riser 230 mm, going 150 mm). A winder's going is measured 300 mm from its narrow end. The order gives no riser minimum, going maximum, step rule, headroom, riser count, nosing, handrail or guard height, or uniformity: those are forgiving numbers. Handrails: a handrail is due (article 25), width over 3 m needs a middle one, and article 25 applies to ramps (article 26). Guards: the 1.1 m guard of article 126 is for roofs and balconies; the stair guard height is the stairs section's guard_min. Ramps: slope 1 in 8 at most (article 26), and articles 23 to 25 apply to ramps except riser and going. Rooms: ceiling 2.1 m (article 21) and light 1/7 for a dwelling's habitable room (article 19). Egress and accessibility are reference sections: shown and kept, checked by nothing yet, but their values are now taken from the Enforcement Order (article 119) and the barrier-free order (article 19). Travel distance in article 120 depends on the building type and is left as a list. Fire is a reference section: fire-resistance hours and the 1500 m2 compartment come from articles 107 to 112. Envelope is a reference section: UA values by climate region come from the Ministerial Ordinance tables 1 and 2. Stairs table is a reference section: rows (1) to (4) of article 23's table, the outdoor widths, the dwelling proviso and the winder measure come from article 23. Zoning districts is a reference section: building coverage, floor area ratio, the front-road width factor and the exterior wall setback come from Building Standards Act articles 52 to 54.",
  "sections": {
   "stairs": {
    "riser": 180,
@@ -34,31 +38,473 @@
    "handrail_min": 750,
    "handrail_max": 1100,
    "guard_min": 1100
+  },
+  "ramps": {
+   "slope": 12.5,
+   "width": 1200,
+   "slope_max": 12.5,
+   "slope_by_rise": [],
+   "run_rise_max": 4000,
+   "width_min": 750,
+   "landing_length_min": 1200
+  },
+  "handrails": {
+   "extension_top": 0,
+   "extension_bottom_treads": 0,
+   "reach": 1500,
+   "wall_clearance": 0,
+   "projection_max": 100,
+   "grip_min": 0,
+   "grip_max": 0,
+   "perimeter_min": 0,
+   "perimeter_max": 0,
+   "across_max": 0,
+   "both_sides": false,
+   "ramp_rise": 0,
+   "returned": false
+  },
+  "guards": {
+   "drop": 762,
+   "drop_within": 914.4,
+   "opening": 110,
+   "opening_above": 0,
+   "opening_from": 0,
+   "triangle": 0
+  },
+  "doors": {
+   "clear_width_min": 800,
+   "clear_height_min": 2000,
+   "leaf_width_max": 0,
+   "frame_allowance": 0,
+   "exempt": []
+  },
+  "rooms": {
+   "area_measure": "unstated",
+   "unit_boundary": "unstated",
+   "kinds": [
+    {
+     "kind": "bathroom",
+     "names": [
+      "bath",
+      "toilet",
+      "wc",
+      "laundry",
+      "storage",
+      "closet",
+      "浴室",
+      "トイレ",
+      "便所",
+      "洗面所",
+      "洗濯",
+      "収納",
+      "物入"
+     ],
+     "area_min": 0,
+     "side_min": 0,
+     "height_min": 0,
+     "light_min": 0
+    },
+    {
+     "kind": "kitchen",
+     "names": [
+      "kitchen",
+      "キッチン",
+      "台所",
+      "調理室"
+     ],
+     "area_min": 0,
+     "side_min": 0,
+     "height_min": 2100,
+     "light_min": 0.142857
+    },
+    {
+     "kind": "corridor",
+     "names": [
+      "corridor",
+      "hall",
+      "廊下",
+      "ホール",
+      "玄関"
+     ],
+     "area_min": 0,
+     "side_min": 0,
+     "height_min": 0,
+     "light_min": 0
+    },
+    {
+     "kind": "habitable",
+     "names": [
+      "bedroom",
+      "living",
+      "dining",
+      "family",
+      "sleeping",
+      "study",
+      "den",
+      "居室",
+      "寝室",
+      "リビング",
+      "ダイニング",
+      "書斎",
+      "子ども部屋"
+     ],
+     "area_min": 0,
+     "side_min": 0,
+     "height_min": 2100,
+     "light_min": 0.142857
+    }
+   ]
+  },
+  "egress": {
+   "corridor_width_min": 1200,
+   "corridor_width_min_large": 1600,
+   "corridor_width_min_school_both": 2300,
+   "corridor_width_min_school_one": 1800,
+   "corridor_width_min_small": 0,
+   "corridor_small_load": 0,
+   "capacity_stairs_per_occupant": 0,
+   "capacity_other_per_occupant": 0,
+   "dead_end_max": 0,
+   "dead_end_max_sprinklered": 0,
+   "exits_by_load": [],
+   "travel_distance": [],
+   "egress_headroom_min": 0
+  },
+  "accessibility": {
+   "turning_diameter": 1500,
+   "clear_floor_space": [
+    0,
+    0
+   ],
+   "reach_high": 0,
+   "reach_low": 0,
+   "door_pull_latch_clearance": 0,
+   "threshold_max": 0,
+   "route_width_min": 1200,
+   "door_width_min": 800,
+   "ramp_slope_max": 12.5,
+   "ramp_width_replacing_stairs_min": 1200,
+   "ramp_width_alongside_stairs_min": 900,
+   "ramp_landing_every_height": 750,
+   "ramp_landing_min": 1500,
+   "turning_space_every": 50000,
+   "passing_space": 0
+  },
+  "fire": {
+   "fire_resistance_wall_min": 1.0,
+   "fire_resistance_column_min": 1.0,
+   "fire_resistance_floor_min": 1.0,
+   "fire_resistance_beam_min": 1.0,
+   "fire_resistance_roof_min": 0.5,
+   "fire_resistance_stair_min": 0.5,
+   "fire_resistance_exterior_wall_min": 0.5,
+   "compartment_area_max": 1500,
+   "compartment_area_max_sprinklered": 3000
+  },
+  "envelope": {
+   "ua_values_table_1": [
+    0.46,
+    0.46,
+    0.56,
+    0.75,
+    0.87,
+    0.87,
+    0.87,
+    null
+   ],
+   "ua_values_table_2": [
+    0.4,
+    0.4,
+    0.5,
+    0.6,
+    0.6,
+    0.6,
+    0.6,
+    null
+   ]
+  },
+  "stairs_table": {
+   "rows": [
+    {
+     "row": "(1)",
+     "use": "elementary school children",
+     "width_min": 1400,
+     "riser_max": 160,
+     "going_min": 260
+    },
+    {
+     "row": "(2)",
+     "use": "middle/high school students, or stores >1500m2, theatres, cinemas, halls",
+     "width_min": 1400,
+     "riser_max": 180,
+     "going_min": 260
+    },
+    {
+     "row": "(3)",
+     "use": "upper floor room area >200m2, or basement/underground >100m2",
+     "width_min": 1200,
+     "riser_max": 200,
+     "going_min": 240
+    },
+    {
+     "row": "(4)",
+     "use": "other",
+     "width_min": 750,
+     "riser_max": 220,
+     "going_min": 210
+    }
+   ],
+   "outdoor_width_min": {
+    "direct_stair_art120_121": 900,
+    "other": 600
+   },
+   "dwelling_non_common": {
+    "riser_max": 230,
+    "going_min": 150
+   },
+   "winder_going_measure": "at 300mm from the narrow end",
+   "handrail_deduction": "handrails up to 500mm high may be deducted, 100mm max width each"
+  },
+  "zoning_districts": {
+   "coverage_pct_by_district": {
+    "first_second_low_rise_residential": [
+     30,
+     40,
+     50,
+     60
+    ],
+    "first_second_mid_high_rise_residential": [
+     50,
+     60,
+     80
+    ],
+    "semi_residential": [
+     50,
+     60,
+     80
+    ],
+    "neighbourhood_commercial": [
+     60,
+     80
+    ],
+    "commercial": [
+     80
+    ],
+    "industrial": [
+     50,
+     60
+    ],
+    "exclusively_industrial": [
+     30,
+     40,
+     50,
+     60
+    ],
+    "quasi_industrial": [
+     50,
+     60,
+     80
+    ],
+    "no_use_zone": [
+     30,
+     40,
+     50,
+     60,
+     70
+    ]
+   },
+   "far_by_district": {
+    "first_second_low_rise_or_rural_residential": [
+     50,
+     60,
+     80,
+     100,
+     150,
+     200
+    ],
+    "first_second_mid_high_rise_or_residential_semi_neighbourhood_quasi_industrial": [
+     100,
+     150,
+     200,
+     300,
+     400,
+     500
+    ],
+    "commercial": [
+     200,
+     300,
+     400,
+     500,
+     600,
+     700,
+     800,
+     900,
+     1000,
+     1100,
+     1200,
+     1300
+    ],
+    "industrial_or_exclusively_industrial": [
+     100,
+     150,
+     200,
+     300,
+     400
+    ],
+    "no_use_zone": [
+     50,
+     80,
+     100,
+     200,
+     300,
+     400
+    ]
+   },
+   "front_road_width_factor": {
+    "low_rise": 0.4,
+    "mid_high_residential": 0.4,
+    "others": 0.6
+   },
+   "setback_min_m": {
+    "low_rise_district": [
+     1.0,
+     1.5
+    ]
+   },
+   "height_note": "height limits set by district urban plan; front-road width factor applies where road < 12m"
   }
  },
  "sources": {
-  "stairs.riser_max": "Enforcement Order article 23, its table (unchecked)",
-  "stairs.going_min": "Enforcement Order article 23, its table (unchecked)",
-  "stairs.width_min": "Enforcement Order article 23, its table (unchecked)",
-  "stairs.winder_narrow_min": "Enforcement Order article 23, its table (unchecked)",
-  "stairs.walk_line_offset": "Enforcement Order article 23, its table (unchecked)",
-  "stairs.flight_rise_max": "Enforcement Order article 24 (unchecked)",
-  "stairs.handrail_min": "Enforcement Order article 25 (unchecked)",
-  "stairs.riser_min": "Not in the code: a forgiving number",
+  "stairs.riser": "Not in the code: a default for a new stair",
+  "stairs.going": "Not in the code: a default for a new stair",
+  "stairs.riser_min": "Not in the code: the Enforcement Order sets no minimum riser (article 23)",
+  "stairs.riser_max": "Building Standards Act Enforcement Order, article 23, table row (4), 22 cm at most",
+  "stairs.going_min": "Building Standards Act Enforcement Order, article 23, table row (4), 21 cm at least",
   "stairs.going_max": "Not in the code: a forgiving number",
-  "stairs.step_min": "Not in the code: a forgiving number",
-  "stairs.step_max": "Not in the code: a forgiving number",
-  "stairs.headroom": "Not in the code: a forgiving number",
+  "stairs.step_min": "Not in the code: Japan has no combined riser-and-going check",
+  "stairs.step_max": "Not in the code: Japan has no combined riser-and-going check",
+  "stairs.width_min": "Building Standards Act Enforcement Order, article 23, table row (4), 75 cm at least (60 cm for other outdoor stairs, 90 cm for direct ones)",
+  "stairs.headroom": "Not in the code: the Enforcement Order sets no headroom over a stair (article 21 covers habitable rooms only)",
+  "stairs.flight_rise_max": "Building Standards Act Enforcement Order, article 24, 4 m between landings (3 m for rows (1) and (2))",
   "stairs.flight_risers_max": "Not in the code: a forgiving number",
-  "stairs.uniformity": "Not in the code: a forgiving number"
+  "stairs.landing_rule": "Building Standards Act Enforcement Order, article 24, a straight stair's landing 1.2 m deep",
+  "stairs.landing_length": "Building Standards Act Enforcement Order, article 24, 1.2 m",
+  "stairs.winders": "Not in the code: the Enforcement Order does not address winders",
+  "stairs.walk_line": "Building Standards Act Enforcement Order, article 23, paragraph 2",
+  "stairs.walk_line_offset": "Building Standards Act Enforcement Order, article 23, paragraph 2, 30 cm",
+  "stairs.winder_going_min": "Building Standards Act Enforcement Order, article 23, table row (4), 21 cm at the walk line",
+  "stairs.winder_narrow_min": "Not in the code: the Enforcement Order sets no minimum at the narrow end",
+  "stairs.nosing_max": "Not in the code: the Enforcement Order sets no nosing",
+  "stairs.open_risers": "Not in the code: the Enforcement Order does not address open risers",
+  "stairs.uniformity": "Not in the code: a forgiving number",
+  "stairs.handrail_min": "Not in the code: the Enforcement Order sets no handrail height (article 25)",
+  "stairs.handrail_max": "Not in the code: the Enforcement Order sets no handrail height (article 25)",
+  "stairs.guard_min": "Not in the code: the Enforcement Order sets no guard height for stairs (article 25); 1.1 m is the balcony guard (article 126)",
+  "ramps.slope": "A new ramp at the steepest slope allowed",
+  "ramps.width": "A new ramp 1.2 m wide: practice",
+  "ramps.slope_max": "Building Standards Act Enforcement Order, article 26, paragraph 1, 1 in 8 at most",
+  "ramps.slope_by_rise": "Not in the code: no slope by rise tiers",
+  "ramps.run_rise_max": "Building Standards Act Enforcement Order, article 24, paragraph 1, applied by article 26, paragraph 2, 4 m",
+  "ramps.width_min": "Building Standards Act Enforcement Order, article 23, table row (4), applied by article 26, paragraph 2, 75 cm",
+  "ramps.landing_length_min": "Building Standards Act Enforcement Order, article 24, paragraph 2, applied by article 26, paragraph 2, 1.2 m",
+  "handrails.extension_top": "Not in the code: the Enforcement Order sets no handrail extension",
+  "handrails.extension_bottom_treads": "Not in the code: the Enforcement Order sets no handrail extension",
+  "handrails.reach": "Building Standards Act Enforcement Order, article 25, paragraph 3 (a middle handrail where the stair is wider than 3 m)",
+  "handrails.wall_clearance": "Not in the code: the Enforcement Order sets no wall clearance",
+  "handrails.projection_max": "Building Standards Act Enforcement Order, article 23, paragraph 3, a handrail 10 cm or less is counted as not there for width",
+  "handrails.grip_min": "Not in the code: the Enforcement Order sets no grip size",
+  "handrails.grip_max": "Not in the code: the Enforcement Order sets no grip size",
+  "handrails.perimeter_min": "Not in the code: the Enforcement Order sets no grip size",
+  "handrails.perimeter_max": "Not in the code: the Enforcement Order sets no grip size",
+  "handrails.across_max": "Not in the code: the Enforcement Order sets no grip size",
+  "handrails.both_sides": "Building Standards Act Enforcement Order, article 25, paragraph 2, the other side may be a side wall or its alternative",
+  "handrails.ramp_rise": "Building Standards Act Enforcement Order, article 26, paragraph 2, article 25 applies to ramps",
+  "handrails.returned": "Not in the code: the Enforcement Order sets no returned end",
+  "guards.drop": "Not in the code: a forgiving number",
+  "guards.drop_within": "Not in the code: a forgiving number",
+  "guards.opening": "Not in the Enforcement Order; 110 mm is the guideline for housing (高齢者が居住する住宅の設計に係る指針)",
+  "guards.opening_above": "Not in the code: a forgiving number",
+  "guards.opening_from": "Not in the code: a forgiving number",
+  "guards.triangle": "Not in the code: a forgiving number",
+  "doors.clear_width_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 2, an accessible route's door 80 cm at least",
+  "doors.clear_height_min": "Not in the code: a forgiving number",
+  "doors.leaf_width_max": "Not in the code: the Enforcement Order sets no leaf width",
+  "doors.frame_allowance": "The project's: what a door type's width loses to its frame and stops",
+  "doors.exempt": "The project's to say: openings not checked",
+  "rooms": "Building Standards Act Enforcement Order, article 21 (ceiling 2.1 m), article 19, paragraph 3 (light 1/7 for a dwelling's habitable room); the Order sets no minimum room area or width",
+  "rooms.area_measure": "The project's: how a room's area is measured",
+  "rooms.unit_boundary": "The project's: a wall shared by two separate units",
+  "egress": "Building Standards Act Enforcement Order, article 119 (corridor width: 2.3 m or 1.8 m for schools, 1.6 m or 1.2 m where the total floor area of habitable rooms exceeds 200 m2, 1.2 m otherwise), article 120 (travel distance to a direct stair); reference section, not checked",
+  "accessibility": "Barrier-free Act, Enforcement Order article 19, paragraph 2 (door 80 cm, corridor 120 cm, ramp slope 1 in 12, ramp width 120 cm replacing a stair or 90 cm beside one, a 150 cm landing every 75 cm of height, a turning space every 50 m); reference section, not checked",
+  "egress.corridor_width_min": "Building Standards Act Enforcement Order, article 119, where habitable rooms total 200 m2 or less: 1.2 m",
+  "egress.corridor_width_min_large": "Building Standards Act Enforcement Order, article 119, where habitable rooms total more than 200 m2: 1.6 m",
+  "egress.corridor_width_min_school_both": "Building Standards Act Enforcement Order, article 119, schools, corridor with rooms on both sides: 2.3 m",
+  "egress.corridor_width_min_school_one": "Building Standards Act Enforcement Order, article 119, schools, corridor with rooms on one side: 1.8 m",
+  "accessibility.turning_diameter": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 3, a wheelchair turning space",
+  "accessibility.route_width_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 3, corridor 120 cm",
+  "accessibility.door_width_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 2, door 80 cm",
+  "accessibility.ramp_slope_max": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 4, slope 1 in 12 (1 in 8 where the rise is 16 cm or less)",
+  "accessibility.ramp_width_replacing_stairs_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 4, a ramp replacing a stair 120 cm",
+  "accessibility.ramp_width_alongside_stairs_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 4, a ramp beside a stair 90 cm",
+  "accessibility.ramp_landing_every_height": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 4, a 150 cm landing every 75 cm of height",
+  "accessibility.ramp_landing_min": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 4, landing 150 cm",
+  "accessibility.turning_space_every": "Barrier-free Act, Enforcement Order article 19, paragraph 2, item 3, a turning space every 50 m",
+  "fire": "Building Standards Act Enforcement Order, articles 107 to 112 (fire resistance, fire prevention, fire compartments); reference section, not checked",
+  "fire.fire_resistance_wall_min": "Building Standards Act Enforcement Order, article 107, table, wall: 1 hour at least (up to 3 hours by storey count)",
+  "fire.fire_resistance_column_min": "Building Standards Act Enforcement Order, article 107, table, column: 1 hour at least (up to 3 hours)",
+  "fire.fire_resistance_floor_min": "Building Standards Act Enforcement Order, article 107, table, floor: 1 hour at least (up to 2 hours)",
+  "fire.fire_resistance_beam_min": "Building Standards Act Enforcement Order, article 107, table, beam: 1 hour at least (up to 3 hours)",
+  "fire.fire_resistance_roof_min": "Building Standards Act Enforcement Order, article 107, table, roof: 30 minutes",
+  "fire.fire_resistance_stair_min": "Building Standards Act Enforcement Order, article 107, table, stair: 30 minutes",
+  "fire.fire_resistance_exterior_wall_min": "Building Standards Act Enforcement Order, article 108, exterior wall: 30 minutes",
+  "fire.compartment_area_max": "Building Standards Act Enforcement Order, article 112, a fire compartment every 1500 m2",
+  "fire.compartment_area_max_sprinklered": "Building Standards Act Enforcement Order, article 112, portions with an automatic sprinkler count as half their area",
+  "envelope": "Ministerial Ordinance on the Standards for Energy Consumption Performance of Buildings, tables 1 and 2 (UA values by climate region 1 to 8); reference section, not checked",
+  "envelope.ua_values_table_1": "Ministerial Ordinance, table 1, first row: UA values by climate region 1 to 8 (region 8 has no limit)",
+  "envelope.ua_values_table_2": "Ministerial Ordinance, table 1, second row: UA values by climate region 1 to 8 (region 8 has no limit)",
+  "stairs_table": "Building Standards Act Enforcement Order, article 23 (table and proviso)",
+  "zoning_districts": "Building Standards Act, articles 52, 53 and 54"
  },
  "kinds": {
+  "stairs.riser": "forgiving",
+  "stairs.going": "forgiving",
   "stairs.riser_min": "forgiving",
   "stairs.going_max": "forgiving",
   "stairs.step_min": "forgiving",
   "stairs.step_max": "forgiving",
   "stairs.headroom": "forgiving",
   "stairs.flight_risers_max": "forgiving",
-  "stairs.uniformity": "forgiving"
+  "stairs.winders": "forgiving",
+  "stairs.winder_narrow_min": "forgiving",
+  "stairs.nosing_max": "forgiving",
+  "stairs.open_risers": "forgiving",
+  "stairs.uniformity": "forgiving",
+  "stairs.handrail_min": "forgiving",
+  "stairs.handrail_max": "forgiving",
+  "stairs.guard_min": "forgiving",
+  "ramps.width": "practice",
+  "ramps.slope_by_rise": "forgiving",
+  "handrails.extension_top": "forgiving",
+  "handrails.extension_bottom_treads": "forgiving",
+  "handrails.wall_clearance": "forgiving",
+  "handrails.grip_min": "forgiving",
+  "handrails.grip_max": "forgiving",
+  "handrails.perimeter_min": "forgiving",
+  "handrails.perimeter_max": "forgiving",
+  "handrails.across_max": "forgiving",
+  "handrails.returned": "forgiving",
+  "guards.drop": "forgiving",
+  "guards.drop_within": "forgiving",
+  "guards.opening": "practice",
+  "guards.opening_above": "forgiving",
+  "guards.opening_from": "forgiving",
+  "guards.triangle": "forgiving",
+  "doors.clear_width_min": "practice",
+  "doors.clear_height_min": "forgiving",
+  "doors.leaf_width_max": "forgiving",
+  "doors.frame_allowance": "assumption",
+  "doors.exempt": "assumption",
+  "rooms.area_measure": "assumption",
+  "rooms.unit_boundary": "assumption"
  }
 }
