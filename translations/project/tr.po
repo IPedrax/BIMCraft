@@ -716,7 +716,7 @@ msgstr "Kuvvet Tesisatı"
 
 #: crates/core/src/commands.rs:30468
 #: crates/core/src/commands.rs:30500
-#: crates/core/src/commands.rs:39477
+#: crates/core/src/commands.rs:39481
 #: crates/core/src/schedule/lists.rs:23
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
@@ -1345,7 +1345,7 @@ msgid "Membrane"
 msgstr "Membran"
 
 #: crates/core/src/commands.rs:9032
-#: crates/core/src/commands.rs:36606
+#: crates/core/src/commands.rs:36610
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5737
 #: crates/core/src/model.rs:13670
@@ -2084,7 +2084,7 @@ msgstr "Oturma Yüksekliği"
 
 #: crates/core/src/commands.rs:30302
 #: crates/core/src/commands.rs:30346
-#: crates/core/src/commands.rs:39476
+#: crates/core/src/commands.rs:39480
 #: crates/core/src/schedule/lists.rs:22
 #: crates/core/src/schedule.rs:2039
 #: crates/core/src/schedule.rs:2067

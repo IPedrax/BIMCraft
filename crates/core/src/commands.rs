@@ -34112,6 +34112,10 @@ fn family_body(s: &mut Session, p: &Value) -> R {
             let ids: Vec<String> = used.iter().map(Id::to_string).collect();
             return Err(bad(c, format!("elements {} are of `{name}`; delete them first", ids.join(", "))));
         }
+        // Nothing placed is of it: a sheet type, a group's member, a tag type or a standard may still name it.
+        if let Some(by) = crate::used_by::refusal(&s.model, &LibKind::Family, &name) {
+            return Err(bad(c, format!("family `{name}` is used by {by}: change or delete what uses it first")));
+        }
         if dry {
             let mut changes = family_changes(None, &Default::default(), &Patches::default(), None);
             changes["deleted"] = json!(true);
