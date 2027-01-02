@@ -1,7 +1,7 @@
 name: Bug report
 description: Something in BIMCraft does not work as it should
 title: "[Bug Report] "
-labels: ["bug"]
+labels: ["bug 🪲"]
 body:
   - type: markdown
     attributes:
