@@ -10386,35 +10386,35 @@ msgid "Current"
 msgstr "Corrente"
 
 #: crates/core/src/family/title_block.rs:188
-#: crates/core/src/revisions.rs:472
+#: crates/core/src/revisions.rs:473
 #: crates/ui-egui/src/properties.rs:793
 #: crates/ui-rune/src/props/table.rs:247
 msgid "Current Revision"
 msgstr ""
 
 #: crates/core/src/family/title_block.rs:189
-#: crates/core/src/revisions.rs:473
+#: crates/core/src/revisions.rs:474
 #: crates/ui-egui/src/properties.rs:794
 #: crates/ui-rune/src/props/table.rs:248
 msgid "Current Revision Date"
 msgstr ""
 
 #: crates/core/src/family/title_block.rs:190
-#: crates/core/src/revisions.rs:474
+#: crates/core/src/revisions.rs:475
 #: crates/ui-egui/src/properties.rs:795
 #: crates/ui-rune/src/props/table.rs:249
 msgid "Current Revision Description"
 msgstr ""
 
 #: crates/core/src/family/title_block.rs:192
-#: crates/core/src/revisions.rs:476
+#: crates/core/src/revisions.rs:477
 #: crates/ui-egui/src/properties.rs:797
 #: crates/ui-rune/src/props/table.rs:251
 msgid "Current Revision Issued By"
 msgstr ""
 
 #: crates/core/src/family/title_block.rs:191
-#: crates/core/src/revisions.rs:475
+#: crates/core/src/revisions.rs:476
 #: crates/ui-egui/src/properties.rs:796
 #: crates/ui-rune/src/props/table.rs:250
 msgid "Current Revision Issued To"
@@ -21133,7 +21133,7 @@ msgstr "Falla entrare solo se il suo schermo mostra queste stesse cifre: chiedil
 msgid "Let this session's chat use your AI key for others who have none? What they ask is billed to your account."
 msgstr "Lasciare che la chat di questa sessione usi la tua chiave IA per gli altri che non ne hanno una? Ciò che chiedono sarà addebitato al tuo account."
 
-#: crates/core/src/revisions.rs:53
+#: crates/core/src/revisions.rs:54
 #: crates/ui-egui/src/revisions.rs:136
 msgid "Letters"
 msgstr ""
@@ -25895,7 +25895,7 @@ msgstr ""
 msgid "Numbering…"
 msgstr ""
 
-#: crates/core/src/revisions.rs:51
+#: crates/core/src/revisions.rs:52
 msgid "Numbers"
 msgstr ""
 
@@ -32323,7 +32323,7 @@ msgstr ""
 msgid "Revision Table: click where its corner stands; on a sheet it lists that sheet's revisions, and grows up or down from there"
 msgstr ""
 
-#: crates/core/src/revisions.rs:339
+#: crates/core/src/revisions.rs:340
 msgid "Revision Tag"
 msgstr ""
 

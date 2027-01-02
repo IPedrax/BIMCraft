@@ -114,6 +114,30 @@ or `discard`. A conflict is never turned into last-writer-wins behind the agent'
 - Session state that is not in the model: the author is set on the scratch session, the phase and option travel with the
   batch, and the clipboard, Edit Group and the undo history are absent or refused.
 
+## Revisions and issue history
+
+Pass the revision GUID to `revision_cloud` or to `detail_line` with `cloud`. A sketched cloud returns
+`revision_guid` when it resolves a row at creation. A replica records that choice, even if the writer used
+the default open row. If a pending line created the row, the replica references its reply so replay can
+assign the definitive GUID. If another writer adds a revision, a conflicting push can be followed by a pull
+and a retry. The pending cloud remains on its own row. A first cloud that starts the row itself records both
+steps together when run alone or first in a script. In a longer script, explicitly create the row and refer to
+its GUID (for example, `@row.guid`) to keep its identity across a refresh. A deleted GUID is refused.
+A typed revision number can still start a new row.
+
+An issue must be based on the model reviewed. A `revision` command with `issued: true` cannot be submitted or
+rebased across another model commit. Borrow and release entries alone are safe. On rejection, undo the pending
+issue, refresh, compare again and issue against the new version. A client with an uncertain submission retries
+that same submission first.
+
+`Folder::issue_history(through)` returns transitions into the issued state, including reissues, through a verified
+journal version. Each record identifies the row, revision system, project number, description, author and version.
+Use `Folder::model_at_version(version)` to read the model and its sheet-specific numbers. Older versions use
+checkpoints and stored deltas, so reading them needs neither command replay nor the original linked files.
+`revisions::compare::changes` matches model elements by GUID. A changed solid can expose the effect of a host or type
+edit. A client can use the results to propose clouds for an open revision. These reads use the existing
+linear journal and add no fields to its entries or the project.
+
 ## Known limits
 
 - **No read-set.** A batch that relied on something another batch changed (a door placed against a wall since moved, a
