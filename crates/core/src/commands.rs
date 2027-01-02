@@ -4251,7 +4251,7 @@ pub static ALL: &[Command] = &[
          surfaces look like in the 3D view, over its colour, a tile of it `size` mm across and up, turned `angle` degrees and \
          moved `offset` mm: a pattern drawn in code, `kind` brick, block, boards, concrete, plaster, tile, roof, fabric, metal \
          or insulation (at its natural size unless `size` says); or `image`, a picture: the PNG, JPEG or WebP file at `path`, taken \
-         into the project (up to 1024 px a side, 24 pictures), or one the project holds (`image`, its id from `inspect`); null \
+         into the project (up to 1024 px a side, 256 pictures), or one the project holds (`image`, its id from `inspect`); null \
          takes the texture away. `cut` and `surface` are the foreground patterns, drawn in `cut_color` and `surface_color` (null, the \
          drawing's ink), `surface` on a floor in plan and, where it names one of the project's fill patterns rather than a built-in word, on walls, \
          roofs, floors and ceilings in elevations and sections; `cut_background` and `surface_background` are the patterns behind them, of the same names (`none` or null \
