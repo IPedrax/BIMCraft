@@ -34,6 +34,17 @@ ceiling plan, a section, an elevation, a 3D view; in this project, or in another
   on (`names::next_like`); a level pasted or inserted gets a ` 2`. Types, materials and families the target
   hasn't come with the elements (the target's own, by name, where it has them).
 
+## With graphic overrides
+
+What is copied keeps the graphic overrides the view it was copied in has of it (`Clip::overrides`, a key of its own in the
+clipboard's text that older versions pass over). `paste {…, overrides: true}` gives them to the pasted elements in the view they
+are pasted into; a fill pattern the project hasn't comes along. Whether an element was hidden doesn't, and a group pasted comes
+without, its members being placed anew after the paste.
+
+While a paste follows the cursor, the Options Bar has two checkboxes, both off until ticked and kept for the session: **Place
+Multiple**, with which each click pastes again until Enter or Esc, and **Copy Overrides**, greyed where nothing copied has any. Each
+paste is one undo step. The Aligned options place at once, without the Options Bar, and give no overrides.
+
 ## Between views of other orientations
 
 What a view-specific element's points mean depends on its view: plan millimetres in a plan, (along, up) in a section or an

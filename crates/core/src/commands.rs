@@ -5501,7 +5501,7 @@ pub static ALL: &[Command] = &[
         "paste",
         msg!("Paste"),
         &[],
-        "{clipboard?, mode?, view?, at?: [x, y], by?: [dx, dy], levels?: [level,…], level?, views?: [view,…]} Revit's Paste \
+        "{clipboard?, mode?, view?, at?: [x, y], by?: [dx, dy], levels?: [level,…], level?, views?: [view,…], overrides?} Revit's Paste \
          (Ctrl+V) of what `copy_to_clipboard` kept (or the text `clipboard` gives, from another BIMCraft), into `view` (the open \
          one: a level's plan, a plan view, a section, an elevation, a sheet or a 3D view). `mode`: `manual` (Paste from \
          Clipboard, the default with `at` or `by`): moved `by`, or with its middle `at`, in the view's terms (a plan's x and y; a \
@@ -5512,7 +5512,9 @@ pub static ALL: &[Command] = &[
          height over the level; `views`: view-specific elements into each of `views`; `picked_level`: model elements onto \
          `level`. `view` `{3D}` is the default 3D view, made if need be. Between views that look the same way (two plans, parallel sections) a view-specific element keeps its place \
          in the model; between others, its place in the view. A door or window copied without its wall goes into a wall there; \
-         a tag, a dimension or a railing without what it names, measures or follows is left out. Returns {ids, left_out}",
+         a tag, a dimension or a railing without what it names, measures or follows is left out. `overrides: true` also gives the \
+         pasted elements the graphic overrides the view they were copied in had of them, in the view they are pasted into (or \
+         `view`); a group's members take none. Returns {ids, left_out, overrides?: how many took one}",
         paste,
     ),
     edit(
@@ -43091,7 +43093,8 @@ fn cut_to_clipboard(s: &mut Session, p: &Value) -> R {
 fn paste(s: &mut Session, p: &Value) -> R {
     use crate::clipboard::Mode;
     let c = "paste";
-    only(c, p, &["clipboard", "mode", "view", "at", "by", "levels", "level", "views"])?;
+    only(c, p, &["clipboard", "mode", "view", "at", "by", "levels", "level", "views", "overrides"])?;
+    let overrides = flag(c, p, "overrides")?;
     let text: Arc<str> = match p.get("clipboard") {
         v if absent(v) => {
             s.clipboard.clone().ok_or_else(|| bad(c, "the clipboard is empty: `copy_to_clipboard` first, or give `clipboard`"))?
@@ -43182,7 +43185,11 @@ fn paste(s: &mut Session, p: &Value) -> R {
             crate::draw_order::placed(e);
         }
     }
-    Ok(json!({"ids": made.ids, "left_out": made.left_out}))
+    let mut reply = json!({"ids": made.ids, "left_out": made.left_out});
+    if overrides {
+        reply["overrides"] = json!(crate::clipboard::override_pasted(s.model_mut(), &clip, &made, view));
+    }
+    Ok(reply)
 }
 
 fn rotate(s: &mut Session, p: &Value) -> R {

@@ -128,5 +128,14 @@ fn view_tools_pictures() {
         h.run();
         open_override(&mut h);
         shot(&mut h, "override");
+        h.key_press(Key::Escape);
+        h.run();
+        h.event(Event::Copy);
+        h.run();
+        let text = h.state().copied.clone().unwrap();
+        h.event(Event::Paste(text));
+        h.hover_at(h.state().screen(P2(4000.0, 3000.0)));
+        h.run();
+        shot(&mut h, "paste");
     }
 }

@@ -1891,6 +1891,9 @@ pub struct BimApp {
     pub(crate) overrides_held: Option<bimcraft_core::graphics::Override>,
     /// The view whose overrides of elements Paste View's Graphic Overrides gives to others.
     pub(crate) view_overrides_held: Option<bimcraft_core::ids::Guid>,
+    /// Paste's options: whether clicks go on pasting, and whether what's pasted takes the overrides it was copied with.
+    pub(crate) paste_multiple: bool,
+    pub(crate) paste_overrides: bool,
     /// Ctrl+V's question in a 3D view, while it's asked: the clipboard it would paste.
     pub(crate) paste_where: Option<clipboard::Pasting>,
     /// Scale's popups: how it scales, the percentage and the length typed.
@@ -3489,6 +3492,8 @@ impl BimApp {
             duplicate_include: bimcraft_core::duplicate::Include::ALL,
             overrides_held: None,
             view_overrides_held: None,
+            paste_multiple: false,
+            paste_overrides: false,
             paste_where: None,
             scaling: scale::Options { percent: "100".into(), ..Default::default() },
             arraying: array::Options::default(),
@@ -5035,6 +5040,12 @@ impl BimApp {
         // Excavate's picking ends with Enter, as with Finish Picking.
         if enter && self.tool == Tool::DormerCut {
             self.dormer_cut_finish();
+            enter = false;
+        }
+        // Place Multiple ends with Enter, as with Esc, what was pasted last staying selected.
+        if enter && self.tool == Tool::Paste && self.paste_multiple {
+            self.set_tool(Tool::Modify);
+            self.status = Status::default();
             enter = false;
         }
         if enter && self.tool == Tool::AlignMaterial {
@@ -10697,13 +10708,13 @@ impl BimApp {
             self.options_rect = if shown.inner { shown.response.rect } else { Rect::NOTHING };
             return;
         }
-        // Nothing to set: Modify, and a paste being placed.
+        // Nothing to set: Modify, and a level being picked for a paste.
         // Edit Group, a railing's Edit Hosts and a view edited on its sheet have their Finish there, whatever the tool.
         let mode = self.editing_group().is_some() || self.railing_hosts.is_some() || self.through.is_some();
         if self.context().is_none()
             && self.pipes_to_slope().is_empty()
             && self.box_selected().is_none()
-            && matches!(self.tool, Tool::Modify | Tool::Paste | Tool::PickLevel)
+            && matches!(self.tool, Tool::Modify | Tool::PickLevel)
             && self.note_edit.is_none()
             && !mode
         {
@@ -10794,6 +10805,7 @@ impl BimApp {
                 return;
             }
             match self.tool {
+                Tool::Paste => self.paste_options(ui),
                 Tool::Wall(_) => self.wall_options(ui),
                 Tool::ReferencePlane(_) | Tool::Grid(_) | Tool::RoomSeparator(_) if self.profile != crate::style::Profile::Rev => {
                     self.datum_offset(ui);
@@ -11734,6 +11746,9 @@ impl BimApp {
                 return msg!(
                     "Click points along what to measure: each length and the total read beside them. Click the first point again to close it and read its area; Enter ends the chain, Esc clears it."
                 );
+            }
+            (_, Tool::Paste) if self.paste_multiple => {
+                return msg!("Click where the pasted elements go, as many times as you need. Enter or Esc finishes.");
             }
             (Sheet::View3D, Tool::Paste) => return msg!("Click on the work plane where the pasted elements go. Esc cancels."),
             (Sheet::View3D | Sheet::Section(_), Tool::WallSweep) => {
