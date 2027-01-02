@@ -52,11 +52,36 @@ pub const MAX_SUMS: u64 = 64 << 10;
 /// What the release workflow calls the file that lists every other file's SHA-256, in `sha256sum`'s format.
 const SUMS_NAME: &str = "SHA256SUMS";
 
-/// The network as the updater needs it: one GET. The desktop's is [`net::Ureq`]; the tests' is a table of answers.
+/// The network as the updater needs it: one GET, and the requests a plugin of ABI 5 makes through its host. The
+/// desktop's is [`net::Ureq`]; the tests' is a table of answers.
 pub trait Net: Send + Sync {
     /// Writes the body of `url` to `out`, and gives up when `out` does (it fails once more than the caller takes has come).
     /// `limit` is that cap, for a network that can refuse early, on a length it was told. `url` is HTTPS and GitHub's.
     fn get(&self, url: &str, limit: u64, out: &mut dyn Write) -> Result<(), String>;
+
+    /// Sends `request`, which the plugin's host already checked against the manifest, and writes at most `limit` bytes of
+    /// the answer's body to `out`. Redirects are not followed: a `3xx` is an answer like any other, and the plugin decides.
+    /// A network that can't send requests — the CLI's, the MCP server's — says so, and the host answers `net_unavailable`.
+    fn request(&self, _request: &HttpRequest, _limit: u64, _out: &mut dyn Write) -> Result<HttpResponse, String> {
+        Err("this network can't send requests".into())
+    }
+}
+
+/// A request a plugin of ABI 5 makes through `bimcraft.http`, as its host checked it: the method the manifest declares,
+/// an HTTPS URL whose host is one of the manifest's, headers of the three the host allows, and a body only for POST.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HttpRequest {
+    pub method: String,
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+/// What a network answered: the status, the headers a plugin may see, and the body it wrote to the caller's sink.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HttpResponse {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
 }
 
 /// A published release.

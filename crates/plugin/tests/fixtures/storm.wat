@@ -1,4 +1,4 @@
-;; A plugin that tries more commands than one call may run; the last reply is returned.
+;; A plugin that tries more commands than one call may run (the default profile's 5000); the last reply is returned.
 (module
   (import "bimcraft" "execute" (func $execute (param i32 i32) (result i64)))
   (memory (export "memory") 256)
@@ -13,7 +13,7 @@
     (local $last i64)
     (block $done
       (loop $again
-        (br_if $done (i32.ge_u (local.get $i) (i32.const 1005)))
+        (br_if $done (i32.ge_u (local.get $i) (i32.const 5005)))
         (local.set $last (call $execute (local.get $params_ptr) (local.get $params_len)))
         (local.set $i (i32.add (local.get $i) (i32.const 1)))
         (br $again)))

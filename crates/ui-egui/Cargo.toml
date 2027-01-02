@@ -23,6 +23,8 @@ serde = { workspace = true }
 log = { workspace = true }
 quick-xml = { version = "0.41", features = ["serialize"] }
 egui = { workspace = true }
+png = { workspace = true }
+base64 = { workspace = true }
 resvg = { version = "0.45.1", default-features = false }
 eframe = { workspace = true }
 egui-winit = { workspace = true }
@@ -40,6 +42,8 @@ hidapi = { version = "2.6.7", default-features = false, features = ["windows-nat
 
 [dev-dependencies]
 tempfile = { workspace = true }
+# A test plugin of ABI 5 is written as WAT: `describe.wat` is the module the sandbox fixtures use.
+wat = "1"
 # `wgpu` lets a test render the window to a picture (looking at the result); `image` names the picture's type.
 egui_kittest = { workspace = true, features = ["wgpu"] }
 image = { version = "0.25", default-features = false }

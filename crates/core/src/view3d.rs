@@ -6084,6 +6084,8 @@ pub(crate) struct Facet {
     pub color: Rgb,
     /// How see-through, percent: as much as its material, or the view makes it.
     pub clearness: u8,
+    /// One more than where its material is in the library; 0 for a triangle with no known material.
+    pub material: u32,
 }
 
 /// A scan as a point cloud places it: its points and colours (shared with the model's), and where they go.
@@ -7864,7 +7866,14 @@ impl Scene {
                 let n = curve.map_or(face, |n| unit(n[k]));
                 if dot(n, n) > 0.5 { n } else { face }
             });
-            Facet { owner: t.owner, corners: t.p, normals, color: t.surface(look), clearness: t.alpha(look).min(100) }
+            Facet {
+                owner: t.owner,
+                corners: t.p,
+                normals,
+                color: t.surface(look),
+                clearness: t.alpha(look).min(100),
+                material: if t.texture() > 0 { t.texture() } else { t.paint },
+            }
         })
     }
 

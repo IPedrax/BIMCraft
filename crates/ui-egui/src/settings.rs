@@ -468,6 +468,7 @@ pub enum Page {
     Hand,
     Performance,
     Graphics,
+    Rendering,
     Files,
     Templates,
     Agents,
@@ -477,11 +478,12 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 10] = [
+    pub const ALL: [Page; 11] = [
         Page::Interface,
         Page::Hand,
         Page::Performance,
         Page::Graphics,
+        Page::Rendering,
         Page::Files,
         Page::Templates,
         Page::Agents,
@@ -496,6 +498,7 @@ impl Page {
             Page::Hand => msg!("Mouse and Trackpad"),
             Page::Performance => msg!("Performance"),
             Page::Graphics => "Graphics",
+            Page::Rendering => msg!("Rendering"),
             Page::Files => msg!("Files"),
             Page::Templates => msg!("Templates"),
             Page::Agents => msg!("Agents"),
@@ -876,6 +879,7 @@ impl BimApp {
                 Page::Hand => self.hand_page(ui),
                 Page::Performance => self.performance_page(ui),
                 Page::Graphics => self.graphics_page(ui),
+                Page::Rendering => self.rendering_page(ui, ctx),
                 Page::Files => self.files_page(ui),
                 Page::Templates => self.templates_page(ui, ctx),
                 Page::Agents => self.agents_page(ui),
@@ -1349,6 +1353,132 @@ fn graphics_later(ui: &mut Ui) {
 }
 
 impl BimApp {
+    fn rendering_page(&mut self, ui: &mut Ui, ctx: &Context) {
+        let previous_path = self.luxcore_path.clone();
+        heading(ui, "LuxCore");
+        ui.label(
+            RichText::new(t("LuxCoreRender is an external renderer. BIMCraft runs luxcoreconsole from this path, or finds it on PATH \
+                 and in the usual installation folders; plugins only start the host's LuxCore job. Choose the luxcoreconsole \
+                 executable (luxcoreconsole.exe on Windows), not a library such as libluxcore.so: BIMCraft starts that file \
+                 with --version and -h to check it."))
+            .small()
+            .color(pal().muted),
+        );
+        ui.horizontal(|ui| {
+            let l = ui.label(t("luxcoreconsole executable"));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.luxcore_path)
+                    .desired_width(300.0)
+                    .hint_text(t("Auto (search PATH and standard folders)")),
+            )
+            .labelled_by(l.id);
+            if ui.button(t("Choose…")).clicked() {
+                let dialog = rfd::AsyncFileDialog::new().set_title(t("Choose luxcoreconsole"));
+                self.ask_file(ctx, dialog, false, |app, path| {
+                    app.luxcore_path = path.to_string_lossy().into_owned();
+                    app.luxcore_test = None;
+                    app.sync_luxcore_settings();
+                });
+            }
+        });
+        let mut test = false;
+        let mut clear = false;
+        let mut forget = false;
+        ui.horizontal(|ui| {
+            if ui.button(t("Test")).clicked() {
+                test = true;
+            }
+            if self.luxcore_test.is_some() && ui.button(t("Clear")).clicked() {
+                clear = true;
+            }
+            if self.luxcore_last_console.is_some() && ui.button(t("Forget path")).clicked() {
+                forget = true;
+            }
+        });
+        if clear {
+            self.luxcore_test = None;
+        }
+        if forget {
+            self.luxcore_path.clear();
+            self.luxcore_last_console = None;
+            self.luxcore_test = None;
+        }
+        if let Some((ok, message)) = &self.luxcore_test {
+            ui.add(egui::Label::new(RichText::new(message).color(if *ok { pal().success } else { pal().error })).selectable(true));
+        }
+        ui.add_space(8.0);
+        ui.checkbox(&mut self.luxcore_keep_temp, t("Keep render temp files"))
+            .on_hover_text(t("Leave the scene, config, mesh and log files of each LuxCore render in its temporary folder for debugging."));
+        ui.horizontal(|ui| {
+            let l = ui.label(t("Render threads"));
+            ui.add(egui::DragValue::new(&mut self.luxcore_threads).range(0..=1024))
+                .labelled_by(l.id)
+                .on_hover_text(t("CPU threads for LuxCore; 0 lets LuxCore choose."));
+            ui.label(t("0 = auto"));
+        });
+        ui.horizontal(|ui| {
+            let l = ui.label(t("Triangle limit"));
+            ui.add(egui::DragValue::new(&mut self.luxcore_max_triangles).range(1..=1_000_000_000).speed(100_000.0))
+                .labelled_by(l.id)
+                .on_hover_text(t("A LuxCore scene with more triangles than this is refused before the render starts."));
+        });
+        heading(ui, "Sun without a project position");
+        ui.horizontal(|ui| {
+            let l = ui.label(t("Latitude"));
+            ui.add(egui::DragValue::new(&mut self.luxcore_sun_latitude).range(-90.0..=90.0).suffix("°"))
+                .labelled_by(l.id)
+                .on_hover_text(t("WGS84 latitude used by sun_sky when the project has no georeferenced position."));
+        });
+        ui.horizontal(|ui| {
+            let l = ui.label(t("Longitude"));
+            ui.add(egui::DragValue::new(&mut self.luxcore_sun_longitude).range(-180.0..=180.0).suffix("°"))
+                .labelled_by(l.id)
+                .on_hover_text(t("WGS84 longitude used by sun_sky when the project has no georeferenced position."));
+        });
+        if self.luxcore_path != previous_path {
+            let chosen = self.luxcore_path.trim();
+            if !chosen.is_empty() {
+                self.luxcore_last_console = Some(chosen.to_string());
+            }
+        }
+        self.sync_luxcore_settings();
+        if test {
+            let result = match self.exec("luxcore_render_info", &json!({})) {
+                Ok(info) => {
+                    let ok = info["available"].as_bool().unwrap_or(false);
+                    let message = if ok {
+                        let version = info["version"].as_str().unwrap_or("unknown version");
+                        let engines: Vec<String> = info["engines"]
+                            .as_array()
+                            .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+                            .unwrap_or_default();
+                        let opencl = info["opencl"]["available"].as_bool().unwrap_or(false);
+                        let devices = info["opencl"]["devices"].as_array().map_or(0, Vec::len);
+                        let binary = info["binary"].as_str().unwrap_or("");
+                        format!(
+                            "LuxCore {version}: {}; OpenCL: {} ({devices} device(s)); {binary}",
+                            engines.join(", "),
+                            if opencl { "available" } else { "not available" }
+                        )
+                    } else {
+                        let reason = info["reason"].as_str().unwrap_or("luxcore_missing");
+                        if reason == "luxcore_version" {
+                            format!(
+                                "LuxCore {reason}: this version is too old; install LuxCore 2.6 or newer and choose luxcoreconsole here."
+                            )
+                        } else {
+                            "LuxCore isn't available: luxcoreconsole wasn't found; choose its path above or install LuxCoreRender."
+                                .to_string()
+                        }
+                    };
+                    (ok, message)
+                }
+                Err(e) => (false, e),
+            };
+            self.luxcore_test = Some(result);
+        }
+    }
+
     fn files_page(&mut self, ui: &mut Ui) {
         heading(ui, msg!("Saving"));
         self.compressed_save_box(ui);

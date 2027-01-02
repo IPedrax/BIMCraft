@@ -37,6 +37,9 @@ pub mod browser;
 #[cfg(test)]
 mod browser_tests;
 pub mod building_demand;
+mod building_dims;
+#[cfg(test)]
+mod building_dims_tests;
 pub mod cad;
 #[cfg(test)]
 mod cad_tests;
@@ -121,6 +124,9 @@ mod detail_line_based_tests;
 mod detail_order_tests;
 pub mod dims;
 pub mod dims3d;
+mod door_dims;
+#[cfg(test)]
+mod door_dims_tests;
 mod doors;
 pub mod dormer_cut;
 #[cfg(test)]
@@ -369,6 +375,7 @@ mod links_tests;
 pub mod loads;
 #[cfg(test)]
 mod low_poly_tests;
+pub mod luxcore;
 #[cfg(test)]
 mod macro_files_tests;
 pub mod map;
@@ -711,6 +718,10 @@ pub use commands::{
 };
 
 #[cfg(test)]
+mod building_plan_tests;
+#[cfg(test)]
+mod components_area_tests;
+#[cfg(test)]
 mod connector_tests;
 #[cfg(test)]
 mod delete_type_tests;
@@ -719,7 +730,11 @@ mod detail_tests;
 #[cfg(test)]
 mod dimension_edit_tests;
 #[cfg(test)]
+mod dimension_marker_tests;
+#[cfg(test)]
 mod dimension_tests;
+#[cfg(test)]
+mod door_plan_tests;
 #[cfg(test)]
 mod drafting_tests;
 #[cfg(test)]
@@ -737,7 +752,15 @@ mod plan_fineness_tests;
 #[cfg(test)]
 mod plan_view_tests;
 #[cfg(test)]
+mod plugin_query_tests;
+#[cfg(test)]
+mod plugin_workflow_tests;
+#[cfg(test)]
 mod purge_tests;
+#[cfg(test)]
+mod room_outline_tests;
+#[cfg(test)]
+mod room_plan_tests;
 pub mod steel;
 pub mod steel_library;
 #[cfg(test)]
@@ -772,6 +795,8 @@ mod takeoff_tests;
 mod tests;
 #[cfg(test)]
 mod text_tests;
+#[cfg(test)]
+mod wall_function_tests;
 
 #[cfg(test)]
 mod member_shape_tests;

@@ -640,20 +640,37 @@ fn a_big_message_comes_in_the_background_and_whole() {
     let big = json!({"op": "delta", "seq": 1, "delta": letters(6_000_000)});
     assert!(host.send(peer, &big));
     let mut seen = Vec::new();
+    let mut sent_live = false;
     let until = Instant::now() + Duration::from_secs(20);
     while !seen.iter().any(|m: &Value| m["op"] == "delta") {
         assert!(Instant::now() < until, "{:?}", seen.iter().map(|m| m["op"].clone()).collect::<Vec<_>>());
         if let Some(GuestEvent::Message(m)) = guest.wait_event(Duration::from_millis(50)) {
+            if !sent_live && m["op"] == "parts coming" {
+                assert!(
+                    host.send(peer, &json!({"op": "presence", "n": 1})),
+                    "the live message is queued while the big one is in the background"
+                );
+                sent_live = true;
+            }
             seen.push(m);
         }
     }
+    assert!(sent_live, "the big message went in the background");
     let ops: Vec<&str> = seen.iter().map(|m| m["op"].as_str().unwrap_or("")).collect();
     let at = |op: &str| ops.iter().position(|o| *o == op).unwrap_or_else(|| panic!("{op} in {ops:?}"));
     assert!(at("parts coming") < at("delta"), "{ops:?}");
     assert!(ops.contains(&"parts progress"), "{ops:?}");
     assert_eq!(seen[at("delta")], big);
-    // Its end is said after it.
-    assert!(matches!(guest.wait_event(Duration::from_secs(5)), Some(GuestEvent::Message(m)) if m["op"] == "parts done"));
+    // What is live goes past the parts while they come, or after them when the line had already taken the whole of the big
+    // one (`wire`'s test holds the order exactly on a line it reads itself): it always comes, and the big one's end after it.
+    let (mut live, mut done) = (ops.contains(&"presence"), false);
+    while !(live && done) {
+        match guest.wait_event(Duration::from_secs(5)) {
+            Some(GuestEvent::Message(m)) if m["op"] == "presence" => live = true,
+            Some(GuestEvent::Message(m)) if m["op"] == "parts done" => done = true,
+            other => panic!("expected presence and parts done, got {other:?}"),
+        }
+    }
 }
 
 #[test]

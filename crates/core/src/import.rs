@@ -3205,7 +3205,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 &mut m.types.wall,
                 &base,
                 |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-                WallType { thickness: t, layers: layers.clone(), curtain: None, framing: None },
+                WallType { thickness: t, layers: layers.clone(), curtain: None, framing: None, function: Default::default() },
             );
             let location = located(id).filter(|_| !turned);
             let radius = p.dist(c);
@@ -3269,7 +3269,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             &mut m.types.wall,
             &base,
             |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-            WallType { thickness: t, layers: layers.clone(), curtain: None, framing: None },
+            WallType { thickness: t, layers: layers.clone(), curtain: None, framing: None, function: Default::default() },
         );
         keep_offset(id, location, &layers, t, c1);
 

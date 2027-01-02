@@ -12,6 +12,10 @@
 //! - `{"token": T, "op": "context"}` reads the desktop selection and active view, answered by the window in its frame;
 //! - `{"token": T, "op": "show", "view": "Level 1", "ids": [100005]}` moves what the window shows ([`Show`]): it opens a view, goes to
 //!   elements or to a place and selects, where the user lets agents do so ([`LET_SHOW`]). It is answered as `context` is.
+//! - `{"token": T, "op": "plugin_script_list", "plugin"?: "…", "panel"?: "…"}` asks the window for its plugins' list
+//!   panels' rows, and `{"token": T, "op": "plugin_script_run", "plugin": "…", "row": "…", "panel"?: "…",
+//!   "action"?: "…", "values"?: {…}}` runs a row's action, continuing its `next` batches on the window's worker
+//!   thread; both are answered by the window with its plugins, as a bare session has none.
 //!
 //! `execute` and `script` may say `"read_only": true`: the agent's side asks to only read (`bimcraft-cli mcp --connect
 //! --read-only`). The reply is `{"ok": value}` or `{"error": text}`. The token is made when the window starts and kept in a file
@@ -96,6 +100,23 @@ pub enum Request {
         discard_current: bool,
         /// `save`: write a project compressed (`compress` in the MCP tool).
         compress: bool,
+        read_only: bool,
+    },
+    /// The list panels' rows for `plugin_script_list`, filtered by `plugin` and `panel`; the window answers with its
+    /// plugins.
+    PluginScriptList {
+        plugin: Option<String>,
+        panel: Option<String>,
+        read_only: bool,
+    },
+    /// Run the `action` of the row of `plugin` (in `panel` when needed) for `plugin_script_run`, with the row's
+    /// `values`; the window runs the batches on its worker thread.
+    PluginScriptRun {
+        plugin: String,
+        panel: Option<String>,
+        row: String,
+        action: Option<String>,
+        values: serde_json::Map<String, Value>,
         read_only: bool,
     },
 }
@@ -303,7 +324,42 @@ pub fn parse(line: &str, token: &str) -> Result<Request, Error> {
             let (overwrite, discard_current, compress) = (flag("overwrite")?, flag("discard_current")?, flag("compress")?);
             Ok(Request::Lifecycle { action, file, name, overwrite, discard_current, compress, read_only })
         }
-        Some(other) => Err(Error::Request(format!("unknown op `{other}`: hello, execute, script, lifecycle, catalog, context or show"))),
+        Some("plugin_script_list") => {
+            let name = |key: &str| -> Result<Option<String>, Error> {
+                match o.get(key) {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(Value::String(s)) if s.is_empty() => Err(bad(&format!("`{key}` is text, not empty"))),
+                    Some(Value::String(s)) if s.chars().count() <= 128 => Ok(Some(s.clone())),
+                    Some(Value::String(_)) => Err(bad(&format!("`{key}` is at most 128 characters"))),
+                    Some(_) => Err(bad(&format!("`{key}` is a string"))),
+                }
+            };
+            Ok(Request::PluginScriptList { plugin: name("plugin")?, panel: name("panel")?, read_only })
+        }
+        Some("plugin_script_run") => {
+            let name = |key: &str| -> Result<Option<String>, Error> {
+                match o.get(key) {
+                    None | Some(Value::Null) => Ok(None),
+                    Some(Value::String(s)) if s.is_empty() => Err(bad(&format!("`{key}` is text, not empty"))),
+                    Some(Value::String(s)) if s.chars().count() <= 128 => Ok(Some(s.clone())),
+                    Some(Value::String(_)) => Err(bad(&format!("`{key}` is at most 128 characters"))),
+                    Some(_) => Err(bad(&format!("`{key}` is a string"))),
+                }
+            };
+            let plugin = name("plugin")?.ok_or_else(|| bad("`plugin_script_run` needs `plugin`, a string"))?;
+            let row = name("row")?.ok_or_else(|| bad("`plugin_script_run` needs `row`, a string"))?;
+            let panel = name("panel")?;
+            let action = name("action")?;
+            let values = match o.get("values") {
+                None | Some(Value::Null) => serde_json::Map::new(),
+                Some(Value::Object(map)) => map.clone(),
+                Some(_) => return Err(bad("`values` is an object of the row's fields")),
+            };
+            Ok(Request::PluginScriptRun { plugin, panel, row, action, values, read_only })
+        }
+        Some(other) => Err(Error::Request(format!(
+            "unknown op `{other}`: hello, execute, script, lifecycle, catalog, context, show, plugin_script_list or plugin_script_run"
+        ))),
         None => Err(bad("a request has an `op`")),
     }
 }
@@ -328,7 +384,11 @@ pub fn run(session: &mut Session, request: &Request, access: Access) -> Result<V
         (Access::Read, _) => Some(LET_EDIT),
         (
             _,
-            Request::Execute { read_only: true, .. } | Request::Script { read_only: true, .. } | Request::Lifecycle { read_only: true, .. },
+            Request::Execute { read_only: true, .. }
+            | Request::Script { read_only: true, .. }
+            | Request::Lifecycle { read_only: true, .. }
+            | Request::PluginScriptList { read_only: true, .. }
+            | Request::PluginScriptRun { read_only: true, .. },
         ) => Some(ASKED),
         _ => None,
     };
@@ -380,6 +440,9 @@ fn answer(session: &mut Session, request: &Request, access: Access) -> Result<Va
             }
             let results = if *atomic { session.script_atomic(text) } else { session.script(text) }?;
             Ok(json!(results))
+        }
+        Request::PluginScriptList { .. } | Request::PluginScriptRun { .. } => {
+            Err("plugin script requests are answered by the window's control port, with its plugins".into())
         }
     }
 }

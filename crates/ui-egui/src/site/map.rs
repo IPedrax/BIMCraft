@@ -178,6 +178,12 @@ impl MapBox {
     pub(crate) fn ready(&self) -> usize {
         self.tiles.values().filter(|s| matches!(s, Slot::Ready(_))).count()
     }
+
+    /// Whether a tile it asked for is still to come.
+    #[cfg(test)]
+    pub(crate) fn pending(&self) -> bool {
+        self.tiles.values().any(|s| matches!(s, Slot::Pending))
+    }
 }
 
 impl MapBox {

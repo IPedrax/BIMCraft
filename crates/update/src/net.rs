@@ -2,13 +2,13 @@
 //! rustls (Mozilla's root certificates built in), and nowhere else. A request goes only to an address [`hop_allowed`] says yes
 //! to, and a redirect is followed by hand, each hop under the same rule, so no reply can send the updater somewhere else.
 
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::time::Duration;
 
 use ureq::Agent;
 use ureq::http::Uri;
 
-use crate::{MAX_JSON, Net};
+use crate::{HttpRequest, HttpResponse, MAX_JSON, Net};
 
 /// A release asset is one redirect from github.com to the CDN; a few more are allowed before giving up.
 const REDIRECTS: usize = 4;
@@ -21,6 +21,8 @@ const SLOW: Duration = Duration::from_secs(10 * 60);
 /// A plugin's feed, its archive and the whole check are one budget: ten seconds to connect, thirty to finish.
 const FEED_CONNECT: Duration = Duration::from_secs(10);
 const FEED_TOTAL: Duration = Duration::from_secs(30);
+/// One request a plugin makes through its host: fifteen seconds, the whole request, as ABI 5 promises.
+const PLUGIN_TOTAL: Duration = Duration::from_secs(15);
 
 /// Where a request may go: GitHub's releases, as the app's updater needs, or a plugin's own channel, which is any
 /// https host except the machine itself unless a setting says otherwise.
@@ -205,6 +207,51 @@ impl Net for Ureq {
             return io::copy(&mut body, out).map(|_| ()).map_err(|e| format!("{host}: {e}"));
         }
         Err("too many redirects".into())
+    }
+
+    fn request(&self, request: &HttpRequest, limit: u64, out: &mut dyn Write) -> Result<HttpResponse, String> {
+        if !self.allowed(&request.url) {
+            return Err(format!("won't fetch from {}", host_of(&request.url)));
+        }
+        let host = host_of(&request.url);
+        // The host checked the method, the URL and the headers; a GET carries no body, so only POST sends one.
+        let response = if request.method == "GET" {
+            let mut builder = self.agent.get(&request.url).config().timeout_global(Some(PLUGIN_TOTAL)).build();
+            for (name, value) in &request.headers {
+                builder = builder.header(name.as_str(), value.as_str());
+            }
+            builder.call()
+        } else {
+            let mut builder = self.agent.post(&request.url).config().timeout_global(Some(PLUGIN_TOTAL)).build();
+            for (name, value) in &request.headers {
+                builder = builder.header(name.as_str(), value.as_str());
+            }
+            builder.send(request.body.as_slice())
+        }
+        .map_err(|e| format!("{host}: {e}"))?;
+        let status = response.status().as_u16();
+        let mut headers = Vec::new();
+        // What a plugin may see of the answer's headers: never `location`, which is where a redirect would go.
+        for name in ["content-type", "retry-after"] {
+            if let Some(value) = response.headers().get(name).and_then(|v| v.to_str().ok()) {
+                headers.push((name.to_string(), value.to_string()));
+            }
+        }
+        let mut body = response.into_body().into_with_config().limit(limit.saturating_add(1)).reader();
+        let mut total = 0u64;
+        let mut buffer = [0u8; 16 << 10];
+        loop {
+            let n = body.read(&mut buffer).map_err(|e| format!("{host}: {e}"))?;
+            if n == 0 {
+                break;
+            }
+            total += n as u64;
+            if total > limit {
+                return Err(format!("{host}: the answer is over {limit} bytes"));
+            }
+            out.write_all(&buffer[..n]).map_err(|e| format!("{host}: {e}"))?;
+        }
+        Ok(HttpResponse { status, headers })
     }
 }
 

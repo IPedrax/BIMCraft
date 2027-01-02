@@ -429,3 +429,62 @@ pub(crate) fn writer(
     }
     let _ = stream.shutdown(Shutdown::Both);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::{Ipv4Addr, TcpListener, TcpStream};
+    use std::sync::mpsc::sync_channel;
+    use std::time::Duration;
+
+    /// A line between a writer we drive and ourselves reading it, sealed as a session's. No guest thread drains it behind
+    /// us, so what the writer puts on it is what we read, in order. (The writer's cipher, the reader's.)
+    fn line() -> (TcpStream, TcpStream, Cipher, Cipher) {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let addr = listener.local_addr().unwrap();
+        let a = TcpStream::connect(addr).unwrap();
+        let b = listener.accept().unwrap().0;
+        let rng = ring::rand::SystemRandom::new();
+        let psk = crate::knock::psk();
+        let (i, msg1) = crate::noise::initiate(&psk, crate::noise::PROLOGUE, b"", &rng).unwrap();
+        let (_, msg2, theirs) = crate::noise::respond(&psk, crate::noise::PROLOGUE, &msg1, b"", &rng).unwrap();
+        let (_, ours) = i.finish(&msg2).unwrap();
+        (a, b, ours.send, theirs.recv)
+    }
+
+    /// What is live goes past a message in the background while its parts still come, and the big one arrives whole after it.
+    #[test]
+    fn live_messages_go_past_a_big_one_in_the_background() {
+        let (a, mut b, send, mut recv) = line();
+        let (tx, rx) = sync_channel(QUEUE);
+        let latest = Latest::default();
+        let sending = std::thread::spawn(move || writer(a, send, rx, &latest, Duration::from_secs(600), crate::MAX_FRAME, true));
+        // Letters at random, which deflate poorly: several MB that go in many parts.
+        let mut x = 0x9E37_79B9_7F4A_7C15_u64;
+        let text: String = (0..16_000_000)
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                char::from(b'a' + (x % 26) as u8)
+            })
+            .collect();
+        let big = json!({"op": "delta", "seq": 1, "delta": text});
+        tx.send(Out::of(&big)).unwrap();
+        // Queued at once, while the writer is on the big one's parts: nothing has read them yet, so the line can hold only
+        // so much of it, far less than all.
+        tx.send(Out::of(&json!({"op": "presence", "n": 1}))).unwrap();
+        let mut gathering = Gathering::default();
+        let mut notes = Vec::new();
+        let mut note = |m: Value| notes.push(m["op"].as_str().unwrap_or("").to_string());
+        let (live, behind) = read_host(&mut b, &mut recv, &mut gathering, &mut note).unwrap();
+        assert_eq!(live["op"], "presence", "the live one went past the parts");
+        assert!(!behind);
+        let (whole, behind) = read_host(&mut b, &mut recv, &mut gathering, &mut note).unwrap();
+        assert_eq!(whole, big);
+        assert!(behind, "the big one came in the background");
+        assert!(notes.iter().any(|n| n == COMING), "{notes:?}");
+        drop(tx);
+        sending.join().unwrap();
+    }
+}

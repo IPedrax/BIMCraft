@@ -15,7 +15,12 @@ fn narrow() -> Harness<'static, BimApp> {
 
 /// An extra plugin tab on the ribbon, as a loaded plugin declares one.
 fn with_plugin(h: &mut Harness<BimApp>, name: &str) {
-    h.state_mut().plugin_tabs.push(bimcraft_plugin::RibbonTab { name: Some(name.to_string()), panels: Vec::new() });
+    h.state_mut().plugin_tabs.push(bimcraft_plugin::RibbonTab {
+        name: Some(name.to_string()),
+        icon: None,
+        plugins: Vec::new(),
+        panels: Vec::new(),
+    });
     h.run();
 }
 

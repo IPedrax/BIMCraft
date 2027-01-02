@@ -168,6 +168,10 @@ pub(crate) fn insert_as(
         }
         let (Some(e), Some(g)) = (from.elements.get(id), from.elements.guid(id)) else { continue };
         let mut e = e.clone();
+        // A dimension brought into another project is an ordinary associative one: its automatic rule stays behind.
+        if let Element::Dimension(d) = &mut e {
+            d.auto = None;
+        }
         if !matches!(e, Element::Wall(_))
             && let Some(cuts) = e.void_cuts_mut()
         {

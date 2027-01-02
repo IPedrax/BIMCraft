@@ -389,7 +389,7 @@ fn the_first_install_asks_and_the_next_one_does_not() {
     plugins.updater().set_consent(Arc::new(update::Allow));
     let installed = plugins.apply_update("demo", false).unwrap();
     assert_eq!(installed.installed, "0.3.0");
-    assert!(installed.restart);
+    assert!(!installed.restart, "the running app loads the new version itself");
     assert!(root.path().join("demo/plugin.json").is_file());
     let backups: Vec<_> = std::fs::read_dir(root.path())
         .unwrap()
@@ -398,6 +398,11 @@ fn the_first_install_asks_and_the_next_one_does_not() {
         .collect();
     assert_eq!(backups.len(), 1, "{backups:?}");
     assert!(plugins.restart_required("demo"));
+    // Reading the folder again is the reload: the new version runs and nothing waits for a restart.
+    let mut plugins = plugins;
+    plugins.refresh();
+    assert!(!plugins.restart_required("demo"));
+    assert_eq!(plugins.plugins[0].manifest.version, "0.3.0");
     // The backup sits beside the plugin but is not read as a second one with the same id.
     let again = Plugins::load_from(Some(root.path()));
     assert_eq!(again.plugins.len(), 1);

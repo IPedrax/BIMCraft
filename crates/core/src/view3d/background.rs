@@ -273,6 +273,17 @@ impl Background {
             }
         }
     }
+    /// The background painted into a new RGBA picture `width` x `height`, as `paint()` fills an empty one:
+    /// every pixel is its fill or ground colour (paper where a picture leaves a gap), with alpha 255.
+    pub fn pixels(&self, width: u32, height: u32, images: &BTreeMap<String, Picture>, cam: &Camera) -> Option<Vec<u8>> {
+        let count = (width as usize).checked_mul(height as usize)?;
+        if width == 0 || height == 0 || count > 16_000_000 {
+            return None;
+        }
+        let mut image = Image::blank(width, height);
+        self.paint(&mut image, images, cam);
+        Some(image.rgba)
+    }
 }
 
 /// `c` as a colour of the core's pictures.
