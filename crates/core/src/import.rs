@@ -1348,6 +1348,71 @@ impl<'a> Reader<'a> {
             .collect()
     }
 
+    /// Representation item `id` as a body to cut or to cut with: what a boolean leaves is known to be closed or not
+    /// ([`shapes::Body`]), straight or as a CSG solid's.
+    fn cut_body(&self, id: u64, depth: usize) -> shapes::Body {
+        let mut faces = Vec::new();
+        match self.get(id) {
+            Some(e) if depth <= 16 && e.name.starts_with("IFCBOOLEAN") => return self.boolean(e, depth),
+            Some(e) if depth <= 16 && e.name == "IFCCSGSOLID" => {
+                if let Some(inner) = reference(e.args.first()) {
+                    return self.cut_body(inner, depth + 1);
+                }
+            }
+            _ => self.faces(id, depth, &mut faces),
+        }
+        faces.into()
+    }
+
+    /// What boolean `e` makes. A union is both; a difference its first less its second, where both are closed solids the cut
+    /// can take (`shapes::cut`); else, and for an intersection, its first: what a clipping cuts away doesn't change what the
+    /// element is, though a body that comes in as it is drawn is cut by a plain half space too (`clips`). A body cut many
+    /// times is one in another's first, down to the body itself: they are read in a loop, from the body out.
+    fn boolean(&self, e: &Entity, depth: usize) -> shapes::Body {
+        let mut chain = vec![e];
+        let mut base = reference(e.args.get(1));
+        while let Some(next) = base.and_then(|id| self.get(id)).filter(|n| n.name.starts_with("IFCBOOLEAN")) {
+            if chain.len() == shapes::MAX_CHAIN {
+                self.give_up(shapes::TOO_MANY_CUTS);
+                return shapes::Body::default();
+            }
+            chain.push(next);
+            base = reference(next.args.get(1));
+        }
+        let booleans = self.booleans.get() + chain.len();
+        if booleans > shapes::MAX_BOOLEANS {
+            self.give_up(shapes::TOO_MANY_CUTS);
+            return shapes::Body::default();
+        }
+        self.booleans.set(booleans);
+        let mut body = base.map_or_else(shapes::Body::default, |id| self.cut_body(id, depth + 1));
+        for e in chain.into_iter().rev() {
+            let op = enumeration(e.args.first());
+            let mut second = shapes::Body::default();
+            if matches!(op, Some("UNION" | "DIFFERENCE"))
+                && let Some(id) = reference(e.args.get(2))
+            {
+                second = self.cut_body(id, depth + 1);
+            }
+            match op {
+                Some("UNION") => body.join(second),
+                Some("DIFFERENCE") if !second.faces.is_empty() => {
+                    if shapes::cut(&mut body, &mut second, &mut self.cutting.borrow_mut()).is_err() {
+                        self.give_up(shapes::UNCUT);
+                    }
+                }
+                Some("DIFFERENCE") if self.clips.get() => {
+                    let Some((at, past)) = self.half_space(e.args.get(2)) else { continue };
+                    if shapes::clipped(&mut body, at, past, &mut self.cutting.borrow_mut()).is_err() {
+                        self.give_up(shapes::UNCUT);
+                    }
+                }
+                _ => {}
+            }
+        }
+        body
+    }
+
     /// The faces of representation item `id`, as polygons in its own coordinates.
     fn faces(&self, id: u64, depth: usize, out: &mut Vec<Vec<P3>>) {
         let Some(e) = self.get(id) else { return };
@@ -1404,57 +1469,7 @@ impl<'a> Reader<'a> {
                     prism(out, ring.collect(), along);
                 }
             }
-            // A union is both; a difference its first less its second, where both are closed solids the cut can take
-            // (`shapes::cut`); else, and for an intersection, its first: what a clipping cuts away doesn't change what the
-            // element is, though a body that comes in as it is drawn is cut by a plain half space too (`clips`). A body cut many
-            // times is one in another's first, down to the body itself: they are read in a loop, from the body out.
-            "IFCBOOLEANCLIPPINGRESULT" | "IFCBOOLEANRESULT" => {
-                let mut chain = vec![e];
-                let mut base = reference(a(1));
-                while let Some(next) = base.and_then(|id| self.get(id)).filter(|n| n.name.starts_with("IFCBOOLEAN")) {
-                    if chain.len() == shapes::MAX_CHAIN {
-                        return self.give_up(shapes::TOO_MANY_CUTS);
-                    }
-                    chain.push(next);
-                    base = reference(next.args.get(1));
-                }
-                let booleans = self.booleans.get() + chain.len();
-                if booleans > shapes::MAX_BOOLEANS {
-                    return self.give_up(shapes::TOO_MANY_CUTS);
-                }
-                self.booleans.set(booleans);
-                let mut body = Vec::new();
-                if let Some(id) = base {
-                    self.faces(id, depth + 1, &mut body);
-                }
-                for e in chain.into_iter().rev() {
-                    let op = enumeration(e.args.first());
-                    let mut second = Vec::new();
-                    if matches!(op, Some("UNION" | "DIFFERENCE"))
-                        && let Some(id) = reference(e.args.get(2))
-                    {
-                        self.faces(id, depth + 1, &mut second);
-                    }
-                    match op {
-                        Some("UNION") => body.extend(second),
-                        Some("DIFFERENCE") if !second.is_empty() => match shapes::cut(&body, &second, &mut self.cutting.borrow_mut()) {
-                            Ok(Some(left)) => body = left,
-                            Ok(None) => {}
-                            Err(_) => self.give_up(shapes::UNCUT),
-                        },
-                        Some("DIFFERENCE") if self.clips.get() => {
-                            let Some((at, past)) = self.half_space(e.args.get(2)) else { continue };
-                            match shapes::clipped(&body, at, past, &mut self.cutting.borrow_mut()) {
-                                Ok(Some(left)) => body = left,
-                                Ok(None) => {}
-                                Err(_) => self.give_up(shapes::UNCUT),
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                out.extend(body);
-            }
+            "IFCBOOLEANCLIPPINGRESULT" | "IFCBOOLEANRESULT" => out.extend(self.boolean(e, depth).faces),
             "IFCFACETEDBREP" | "IFCFACETEDBREPWITHVOIDS" | "IFCCSGSOLID" => {
                 if let Some(inner) = reference(a(0)) {
                     self.faces(inner, depth + 1, out);

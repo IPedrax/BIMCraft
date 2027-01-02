@@ -192,6 +192,8 @@ fn a_groove_of_many_segments_comes_back_cut_by_all_of_them() {
         assert_eq!([count(&text, "IFCBOOLEANRESULT"), count(&text, "IFCTRIANGULATEDFACESET")], [3 * n, 0], "{n}");
         let back = came_back(&text);
         assert_eq!(back.len(), 3, "{n}");
+        let skipped = crate::import::ifc(text.as_bytes(), "back").unwrap().skipped;
+        assert!(skipped.is_empty(), "{n}: {skipped:?}");
         let Some(Element::Component(c)) = s.model.elements.values().find(|e| matches!(e, Element::Component(_))) else { panic!() };
         let was: f64 = s.model.component_local_pieces(c).iter().map(|p| volume(&p.tris)).sum();
         let whole = long * 500.0 * 40.0;
