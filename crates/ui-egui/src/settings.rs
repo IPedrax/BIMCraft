@@ -469,6 +469,7 @@ const RAIL: f32 = 177.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Interface,
+    Function,
     Hand,
     Performance,
     Graphics,
@@ -481,8 +482,9 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 10] = [
+    pub const ALL: [Page; 11] = [
         Page::Interface,
+        Page::Function,
         Page::Hand,
         Page::Performance,
         Page::Graphics,
@@ -497,6 +499,7 @@ impl Page {
     pub fn name(self) -> &'static str {
         match self {
             Page::Interface => "User Interface",
+            Page::Function => msg!("Function"),
             Page::Hand => msg!("Mouse and Trackpad"),
             Page::Performance => msg!("Performance"),
             Page::Graphics => "Graphics",
@@ -879,6 +882,7 @@ impl BimApp {
             inside.set_clip_rect(clip);
             ScrollArea::vertical().id_salt("settings-page").auto_shrink([false, false]).show(&mut inside, |ui| match page {
                 Page::Interface => self.interface_page(ui, ctx),
+                Page::Function => self.function_page(ui),
                 Page::Hand => self.hand_page(ui),
                 Page::Performance => self.performance_page(ui),
                 Page::Graphics => self.graphics_page(ui),
@@ -946,6 +950,20 @@ impl BimApp {
             // The standard layout shows every panel and every tool again: what Edit Tools took out is put back.
             self.panels_hidden.clear();
             self.tools_hidden.clear();
+        }
+    }
+
+    /// Function: how the tools behave, whatever the project.
+    fn function_page(&mut self, ui: &mut Ui) {
+        heading(ui, "Modify");
+        let was = self.wall_witnesses.location_lines;
+        ui.checkbox(&mut self.wall_witnesses.location_lines, t("Measure a selected wall from its location line")).on_hover_text(t(
+            "The temporary dimensions across a selected wall open from its location line to the next wall's. Off, they open between \
+             the faces, or where their ends were last put",
+        ));
+        if self.wall_witnesses.location_lines != was {
+            // The wall selected now opens its again.
+            self.canvas.witnesses = Default::default();
         }
     }
 
@@ -1061,15 +1079,6 @@ impl BimApp {
             "The name of the plan, section or elevation in its bottom left corner. It is drawn on the screen only, and the view's tab \
              names it too",
         ));
-        let was = self.wall_witnesses.location_lines;
-        ui.checkbox(&mut self.wall_witnesses.location_lines, t("Measure a selected wall from its location line")).on_hover_text(t(
-            "The temporary dimensions across a selected wall open from its location line to the next wall's. Off, they open between \
-             the faces, or where their ends were last put",
-        ));
-        if self.wall_witnesses.location_lines != was {
-            // The wall selected now opens its again.
-            self.canvas.witnesses = Default::default();
-        }
         later(ui, |ui| {
             let (mut scale, mut keys, mut reopen, mut views) = (100.0, true, false, false);
             ui.horizontal(|ui| {

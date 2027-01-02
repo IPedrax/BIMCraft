@@ -132,7 +132,7 @@ msgstr ""
 msgid ", {} deleted"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1416
+#: crates/ui-egui/src/settings.rs:1425
 msgid "0 for any port that is free; an open port moves to a new one"
 msgstr "0 cho cổng nào đang trống; cổng đang mở sẽ chuyển sang một cổng mới"
 
@@ -152,7 +152,7 @@ msgstr "0.0.0.0 lắng nghe trên mọi địa chỉ của máy này. Từ bên 
 msgid "0: 32 mm"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1420
+#: crates/ui-egui/src/settings.rs:1429
 #: crates/ui-rune/src/ui/control.rs:60
 msgid "0: any free port"
 msgstr "0: cổng trống bất kỳ"
@@ -363,12 +363,12 @@ msgstr ""
 msgid "3D models (OBJ, glTF)"
 msgstr "Mô hình 3D (OBJ, glTF)"
 
-#: crates/ui-egui/src/settings.rs:1182
-#: crates/ui-egui/src/settings.rs:1243
+#: crates/ui-egui/src/settings.rs:1191
+#: crates/ui-egui/src/settings.rs:1252
 msgid "3D view"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1193
+#: crates/ui-egui/src/settings.rs:1202
 msgid "3D view resolution"
 msgstr "Độ phân giải khung nhìn 3D"
 
@@ -703,7 +703,7 @@ msgstr "Cửa đi hoặc cửa sổ nằm trong tường của nó: không thể
 msgid "A door or window in a curtain panel needs a family with Width and Height; the project has none."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1231
+#: crates/ui-egui/src/settings.rs:1240
 msgid "A double click on an element edits it"
 msgstr "Nhấp đúp vào cấu kiện để chỉnh sửa"
 
@@ -1057,7 +1057,7 @@ msgstr ""
 msgid "A picture: choose it in Properties"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1216
+#: crates/ui-egui/src/settings.rs:1225
 msgid "A pinch zooms in every view, and so does a mouse wheel."
 msgstr ""
 
@@ -1257,7 +1257,7 @@ msgstr ""
 msgid "A small house to look around in."
 msgstr "Một ngôi nhà nhỏ để xem thử."
 
-#: crates/ui-egui/src/settings.rs:1056
+#: crates/ui-egui/src/settings.rs:1074
 msgid "A small symbol of the tool beside the arrow while it is over a view. The crosshair and the knife are pointers of their own and stay"
 msgstr ""
 
@@ -1467,7 +1467,7 @@ msgstr "Tuyệt đối"
 msgid "Absolute Elevation"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:978
+#: crates/ui-egui/src/settings.rs:996
 msgid "Accent colour"
 msgstr "Màu nhấn"
 
@@ -2172,17 +2172,17 @@ msgstr ""
 msgid "Age: `{}` is not a number of years"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:505
+#: crates/ui-egui/src/settings.rs:508
 #: crates/ui-rune/src/ui/control.rs:62
 msgid "Agents"
 msgstr "Tác nhân"
 
-#: crates/ui-egui/src/settings.rs:1432
+#: crates/ui-egui/src/settings.rs:1441
 #: crates/ui-rune/src/ui/control.rs:72
 msgid "Agents connected: {}"
 msgstr "Tác nhân đã kết nối: {}"
 
-#: crates/ui-egui/src/settings.rs:1441
+#: crates/ui-egui/src/settings.rs:1450
 #: crates/ui-rune/src/ui/control.rs:82
 msgid "Agents may only read this project."
 msgstr "Tác nhân chỉ được đọc dự án này."
@@ -2550,7 +2550,7 @@ msgstr ""
 msgid "Allow Join"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1435
+#: crates/ui-egui/src/settings.rs:1444
 #: crates/ui-rune/src/ui/control.rs:76
 msgid "Allow agents to edit this project"
 msgstr "Cho phép tác nhân sửa dự án này"
@@ -3644,7 +3644,7 @@ msgstr ""
 msgid "As placed"
 msgstr "Như khi đặt"
 
-#: crates/ui-egui/src/settings.rs:631
+#: crates/ui-egui/src/settings.rs:634
 msgid "As the System"
 msgstr "Theo hệ thống"
 
@@ -3772,7 +3772,7 @@ msgstr ""
 #: crates/core/src/shortcuts.rs:73
 #: crates/ui-egui/src/dock.rs:182
 #: crates/ui-egui/src/lib.rs:814
-#: crates/ui-egui/src/settings.rs:506
+#: crates/ui-egui/src/settings.rs:509
 #: crates/ui-rune/src/finder.rs:163
 #: crates/ui-rune/src/ui/assistant.rs:110
 msgid "Assistant"
@@ -3925,7 +3925,7 @@ msgstr ""
 #: crates/ui-egui/src/curtain.rs:1075
 #: crates/ui-egui/src/export/mod.rs:834
 #: crates/ui-egui/src/lib.rs:11245
-#: crates/ui-egui/src/settings.rs:1330
+#: crates/ui-egui/src/settings.rs:1339
 #: crates/ui-egui/src/site/surface.rs:335
 msgid "Auto"
 msgstr "Tự động"
@@ -3973,8 +3973,8 @@ msgstr ""
 #: crates/ui-egui/src/sectiontypes.rs:55
 #: crates/ui-egui/src/sectiontypes.rs:56
 #: crates/ui-egui/src/sectiontypes.rs:57
-#: crates/ui-egui/src/settings.rs:1136
-#: crates/ui-egui/src/settings.rs:1159
+#: crates/ui-egui/src/settings.rs:1145
+#: crates/ui-egui/src/settings.rs:1168
 #: crates/ui-egui/src/site/stormwater.rs:282
 #: crates/ui-rune/src/discipline/framing_system.rs:337
 #: crates/ui-rune/src/discipline/framing_system.rs:339
@@ -3982,7 +3982,7 @@ msgstr ""
 msgid "Automatic"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1151
+#: crates/ui-egui/src/settings.rs:1160
 msgid "Automatic follows the monitor on a graphics card, and without one leaves half the processor to other applications. A lower limit leaves them more"
 msgstr ""
 
@@ -3998,7 +3998,7 @@ msgstr ""
 msgid "Autosave"
 msgstr "Tự động lưu"
 
-#: crates/ui-egui/src/settings.rs:1364
+#: crates/ui-egui/src/settings.rs:1373
 msgid "Autosave in the background"
 msgstr "Tự động lưu trong nền"
 
@@ -4138,7 +4138,7 @@ msgstr "BIMCraft {} đã là bản mới nhất."
 msgid "BIMCraft's"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:958
+#: crates/ui-egui/src/settings.rs:976
 msgid "BIMCraft's own: the tools in a palette, the Inspector and the Navigator on the right"
 msgstr ""
 
@@ -4246,7 +4246,7 @@ msgstr "Lưới nền"
 msgid "Background Pattern"
 msgstr "Mẫu nền"
 
-#: crates/ui-egui/src/settings.rs:1350
+#: crates/ui-egui/src/settings.rs:1359
 msgid "Background of the 3D view"
 msgstr "Nền của khung nhìn 3D"
 
@@ -4565,11 +4565,11 @@ msgstr "Thanh thép uốn xiên"
 msgid "Beside"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1302
+#: crates/ui-egui/src/settings.rs:1311
 msgid "Beside Each Project"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1294
+#: crates/ui-egui/src/settings.rs:1303
 msgid "Beside each project"
 msgstr ""
 
@@ -5949,7 +5949,7 @@ msgstr ""
 msgid "Canopy"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:994
+#: crates/ui-egui/src/settings.rs:1012
 msgid "Canvas colour"
 msgstr "Màu vùng vẽ"
 
@@ -5999,7 +5999,7 @@ msgstr ""
 msgid "Capture Placement: the adaptive instances selected in the project give their points as the test placement"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1131
+#: crates/ui-egui/src/settings.rs:1140
 msgid "Card: {}"
 msgstr "Card đồ họa: {}"
 
@@ -6900,7 +6900,7 @@ msgstr ""
 msgid "Choose..."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1298
+#: crates/ui-egui/src/settings.rs:1307
 msgid "Choose…"
 msgstr ""
 
@@ -8474,7 +8474,7 @@ msgstr ""
 #: crates/ui-egui/src/revit.rs:266
 #: crates/ui-egui/src/schedgrid/checks.rs:589
 #: crates/ui-egui/src/script.rs:174
-#: crates/ui-egui/src/settings.rs:893
+#: crates/ui-egui/src/settings.rs:897
 #: crates/ui-egui/src/shortcuts.rs:3821
 #: crates/ui-egui/src/site/irrigation_check.rs:204
 #: crates/ui-egui/src/site/landscape.rs:532
@@ -8603,7 +8603,7 @@ msgstr ""
 #: crates/ui-egui/src/cowork.rs:666
 #: crates/ui-egui/src/lib.rs:815
 #: crates/ui-egui/src/lib.rs:9694
-#: crates/ui-egui/src/settings.rs:507
+#: crates/ui-egui/src/settings.rs:510
 #: crates/ui-rune/src/app/cowork.rs:596
 #: crates/ui-rune/src/finder.rs:171
 #: crates/ui-rune/src/ui/cowork.rs:293
@@ -8927,7 +8927,7 @@ msgid "Combine: what was made, taken down and shown in this phase goes to the ne
 msgstr "Gộp: những gì được tạo, phá dỡ và hiển thị trong giai đoạn này chuyển sang giai đoạn kề bên, và giai đoạn này bị xóa"
 
 #: crates/ui-egui/src/browser.rs:664
-#: crates/ui-egui/src/settings.rs:1460
+#: crates/ui-egui/src/settings.rs:1469
 msgid "Coming in a later version"
 msgstr "Sẽ có trong phiên bản sau"
 
@@ -8973,7 +8973,7 @@ msgstr ""
 msgid "Common name:"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1028
+#: crates/ui-egui/src/settings.rs:1046
 msgid "Compact"
 msgstr "Thu gọn"
 
@@ -9041,7 +9041,7 @@ msgid "Component places a family nested in this one: load one first (Load Family
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:8509
-#: crates/ui-egui/src/settings.rs:1390
+#: crates/ui-egui/src/settings.rs:1399
 msgid "Compressed save"
 msgstr ""
 
@@ -9428,7 +9428,7 @@ msgstr ""
 msgid "Control"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1403
+#: crates/ui-egui/src/settings.rs:1412
 msgid "Control port"
 msgstr "Cổng điều khiển"
 
@@ -9929,7 +9929,7 @@ msgstr ""
 
 #: crates/ui-egui/src/project_templates.rs:159
 #: crates/ui-egui/src/recent.rs:129
-#: crates/ui-egui/src/settings.rs:831
+#: crates/ui-egui/src/settings.rs:834
 #: crates/ui-egui/src/updates.rs:149
 #: crates/ui-egui/src/updates.rs:165
 #: crates/ui-rune/src/app/assistant.rs:36
@@ -10787,8 +10787,8 @@ msgstr ""
 msgid "DXF drawing"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:633
 #: crates/ui-egui/src/settings.rs:636
+#: crates/ui-egui/src/settings.rs:639
 #: crates/ui-rune/src/messages.rs:105
 msgid "Dark"
 msgstr "Tối"
@@ -10797,11 +10797,11 @@ msgstr "Tối"
 msgid "Dark Mode"
 msgstr "Chế độ tối"
 
-#: crates/ui-egui/src/settings.rs:912
+#: crates/ui-egui/src/settings.rs:916
 msgid "Dark Sheets"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:634
+#: crates/ui-egui/src/settings.rs:637
 msgid "Dark UI, Light Canvas"
 msgstr "Giao diện tối, vùng vẽ sáng"
 
@@ -12330,11 +12330,11 @@ msgstr "Trượt hai cánh"
 msgid "Double Swing"
 msgstr "Mở quay hai chiều"
 
-#: crates/ui-egui/src/settings.rs:1229
+#: crates/ui-egui/src/settings.rs:1238
 msgid "Double click"
 msgstr "Nhấp đúp"
 
-#: crates/ui-egui/src/settings.rs:1040
+#: crates/ui-egui/src/settings.rs:1058
 msgid "Double-clicking a tab's name does the same; a click on a tab then shows its tools until one is picked"
 msgstr "Nhấp đúp vào tên thẻ cũng có tác dụng tương tự; sau đó nhấp vào một thẻ sẽ hiển thị công cụ của nó cho đến khi chọn một công cụ"
 
@@ -12636,11 +12636,11 @@ msgstr "Hãy vẽ một đường bao, với các lỗ mở bên trong nó: các
 msgid "Draw region…"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:911
+#: crates/ui-egui/src/settings.rs:915
 msgid "Draw sheets dark where the canvas is dark. On screen only: what is printed or exported stays white"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1125
+#: crates/ui-egui/src/settings.rs:1134
 msgid "Draw the 3D view on the graphics card"
 msgstr "Vẽ khung nhìn 3D bằng card đồ họa"
 
@@ -12685,7 +12685,7 @@ msgid "Draw the top, on the plane at the blend's Second End; then Finish Edit Mo
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:1107
-#: crates/ui-egui/src/settings.rs:1164
+#: crates/ui-egui/src/settings.rs:1173
 #: crates/ui-egui/src/site/flat.rs:452
 #: crates/ui-egui/src/site/toposolid.rs:439
 #: crates/ui-rune/src/props/table.rs:422
@@ -12967,7 +12967,7 @@ msgstr ""
 msgid "Each element's column on paper"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1184
+#: crates/ui-egui/src/settings.rs:1193
 msgid "Each face of the box shows what it cuts in its cut pattern. Off, the faces are left hollow and moving the box is faster"
 msgstr ""
 
@@ -13649,7 +13649,7 @@ msgstr "Sửa {}"
 msgid "Editable"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1434
+#: crates/ui-egui/src/settings.rs:1443
 msgid "Editing"
 msgstr "Chỉnh sửa"
 
@@ -13913,7 +13913,7 @@ msgstr "Cho phép cắt trong khung nhìn"
 msgid "Enable automatic updates"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1086
+#: crates/ui-egui/src/settings.rs:1095
 msgid "Enable colored tabs"
 msgstr ""
 
@@ -14741,7 +14741,7 @@ msgstr ""
 msgid "Families of parallel lines: drafting ones mm on paper, the same at any scale; model ones mm in the building."
 msgstr "Các nhóm đường song song: loại bản vẽ tính bằng mm trên giấy, như nhau ở mọi tỷ lệ; loại mô hình tính bằng mm trên công trình."
 
-#: crates/ui-egui/src/settings.rs:1237
+#: crates/ui-egui/src/settings.rs:1246
 msgid "Families: doors, windows, components and others"
 msgstr "Họ: cửa đi, cửa sổ, thành phần và các loại khác"
 
@@ -14901,7 +14901,7 @@ msgstr ""
 msgid "Fascias"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1126
+#: crates/ui-egui/src/settings.rs:1135
 msgid "Faster for large models. If the card fails, the 3D view is drawn on the processor"
 msgstr ""
 
@@ -15046,7 +15046,7 @@ msgstr ""
 msgid "File name"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:503
+#: crates/ui-egui/src/settings.rs:506
 msgid "Files"
 msgstr "Tệp"
 
@@ -15122,7 +15122,7 @@ msgstr "Đã xuất mẫu tô ra {}"
 msgid "Fill the view"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1183
+#: crates/ui-egui/src/settings.rs:1192
 msgid "Fill what the section box cuts"
 msgstr ""
 
@@ -15952,7 +15952,7 @@ msgstr ""
 msgid "Float"
 msgstr "Tách nổi"
 
-#: crates/ui-egui/src/settings.rs:1026
+#: crates/ui-egui/src/settings.rs:1044
 msgid "Floating"
 msgstr "Nổi"
 
@@ -16178,7 +16178,7 @@ msgstr "Thu gọn"
 msgid "Folder"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1380
+#: crates/ui-egui/src/settings.rs:1389
 msgid "Folder for new projects"
 msgstr "Thư mục cho dự án mới"
 
@@ -16472,11 +16472,11 @@ msgstr ""
 msgid "Frame Width"
 msgstr "Chiều rộng khung"
 
-#: crates/ui-egui/src/settings.rs:1134
+#: crates/ui-egui/src/settings.rs:1143
 msgid "Frame rate"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1140
+#: crates/ui-egui/src/settings.rs:1149
 msgid "Frame rate limit"
 msgstr ""
 
@@ -16808,8 +16808,8 @@ msgstr "Đóng băng"
 
 #: crates/ui-egui/src/railingtype.rs:1376
 #: crates/ui-egui/src/railingtype.rs:1380
-#: crates/ui-egui/src/settings.rs:1195
-#: crates/ui-egui/src/settings.rs:1196
+#: crates/ui-egui/src/settings.rs:1204
+#: crates/ui-egui/src/settings.rs:1205
 msgid "Full"
 msgstr "Đầy đủ"
 
@@ -16825,6 +16825,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:5144
 #: crates/ui-egui/src/properties.rs:5525
 #: crates/ui-egui/src/properties.rs:9146
+#: crates/ui-egui/src/settings.rs:502
 #: crates/ui-rune/src/ui/types.rs:129
 msgid "Function"
 msgstr "Chức năng"
@@ -17212,8 +17213,8 @@ msgstr ""
 msgid "Graphics"
 msgstr "Đồ họa"
 
-#: crates/ui-egui/src/settings.rs:1123
-#: crates/ui-egui/src/settings.rs:1160
+#: crates/ui-egui/src/settings.rs:1132
+#: crates/ui-egui/src/settings.rs:1169
 msgid "Graphics card"
 msgstr "Card đồ họa"
 
@@ -17388,7 +17389,7 @@ msgid "Group Like Columns"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:2746
-#: crates/ui-egui/src/settings.rs:1101
+#: crates/ui-egui/src/settings.rs:1110
 msgid "Group Tabs"
 msgstr ""
 
@@ -17445,7 +17446,7 @@ msgid "Grouped by type, as the browser always has."
 msgstr ""
 
 #: crates/core/src/commands.rs:5966
-#: crates/ui-egui/src/settings.rs:1235
+#: crates/ui-egui/src/settings.rs:1244
 msgid "Groups"
 msgstr "Nhóm"
 
@@ -17549,7 +17550,7 @@ msgstr "Nét mảnh nhất"
 msgid "Hairlines"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1196
+#: crates/ui-egui/src/settings.rs:1205
 msgid "Half"
 msgstr "Một nửa"
 
@@ -17980,7 +17981,7 @@ msgstr "Bị giữ bởi kích thước"
 msgid "Held sides are skipped: they take no finish in this phase."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1255
+#: crates/ui-egui/src/settings.rs:1264
 msgid "Held with the primary button it turns the 3D view, round the point under the cursor: the way to orbit with a trackpad or a Mac's mouse, which have no middle button. Off leaves the primary button to the view's tools."
 msgstr ""
 
@@ -18134,7 +18135,7 @@ msgstr ""
 msgid "High Vegetation"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1263
+#: crates/ui-egui/src/settings.rs:1272
 msgid "High contrast colour"
 msgstr "Màu độ tương phản cao"
 
@@ -18154,7 +18155,7 @@ msgstr ""
 msgid "Highlight in Model: show the selected elements in a view of the model"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1348
+#: crates/ui-egui/src/settings.rs:1357
 msgid "Highlight what's under the cursor"
 msgstr "Tô sáng đối tượng dưới con trỏ"
 
@@ -18505,7 +18506,7 @@ msgstr ""
 msgid "How many phases and wires each system has (the line conductors and the neutral), the voltages it supplies, and how it is earthed."
 msgstr "Mỗi hệ thống có bao nhiêu pha và dây (các dây pha và dây trung tính), điện áp nó cung cấp, và cách nối đất."
 
-#: crates/ui-egui/src/settings.rs:1289
+#: crates/ui-egui/src/settings.rs:1298
 msgid "How many points of indexed scans the 3D view draws once it stands still. Auto: 10 million, on the graphics card or the processor"
 msgstr ""
 
@@ -19068,7 +19069,7 @@ msgstr ""
 msgid "In File"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1232
+#: crates/ui-egui/src/settings.rs:1241
 msgid "In Modify, as the element's own edit button does. Off, a double click only selects it"
 msgstr "Trong Sửa đổi, giống như nút chỉnh sửa của chính cấu kiện. Khi tắt, nhấp đúp chỉ chọn cấu kiện"
 
@@ -19575,7 +19576,7 @@ msgstr ""
 msgid "Interface only — no project catalog yet; drawings stay in English"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1076
+#: crates/ui-egui/src/settings.rs:1085
 msgid "Interface scale"
 msgstr "Tỷ lệ giao diện"
 
@@ -20354,7 +20355,7 @@ msgstr ""
 msgid "Keep the project's"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1102
+#: crates/ui-egui/src/settings.rs:1111
 msgid "Keep the tabs of the same project next to each other; new tabs open within their project's group"
 msgstr ""
 
@@ -20863,7 +20864,7 @@ msgstr ""
 #: crates/ui-egui/src/framing_ui.rs:962
 #: crates/ui-egui/src/properties.rs:2649
 #: crates/ui-egui/src/properties.rs:8684
-#: crates/ui-egui/src/settings.rs:1023
+#: crates/ui-egui/src/settings.rs:1041
 #: crates/ui-egui/src/welcome.rs:102
 msgid "Layout"
 msgstr "Bố cục"
@@ -21202,11 +21203,11 @@ msgstr "Ống kính:"
 msgid "Let In"
 msgstr "Cho vào"
 
-#: crates/ui-egui/src/settings.rs:1444
+#: crates/ui-egui/src/settings.rs:1453
 msgid "Let agents move my view"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1408
+#: crates/ui-egui/src/settings.rs:1417
 #: crates/ui-rune/src/ui/control.rs:64
 msgid "Let agents work on this project"
 msgstr "Để tác nhân làm việc trên dự án này"
@@ -21358,8 +21359,8 @@ msgstr ""
 #: crates/core/src/schedule.rs:1973
 #: crates/ui-egui/src/plants.rs:740
 #: crates/ui-egui/src/plants.rs:858
-#: crates/ui-egui/src/settings.rs:632
 #: crates/ui-egui/src/settings.rs:635
+#: crates/ui-egui/src/settings.rs:638
 #: crates/ui-rune/src/messages.rs:198
 msgid "Light"
 msgstr "Sáng"
@@ -21755,7 +21756,7 @@ msgstr ""
 msgid "Listen on:"
 msgstr "Lắng nghe trên:"
 
-#: crates/ui-egui/src/settings.rs:1425
+#: crates/ui-egui/src/settings.rs:1434
 #: crates/ui-rune/src/ui/control.rs:41
 msgid "Listening on 127.0.0.1, port {}: agents connect with bimcraft-cli mcp --connect {}"
 msgstr "Đang lắng nghe trên 127.0.0.1, cổng {}: tác nhân kết nối bằng bimcraft-cli mcp --connect {}"
@@ -22969,7 +22970,7 @@ msgstr "Đo"
 msgid "Measure (ME): click two points; their length and angle read beside the ruler between them. In the 3D view, any two points of the model, whatever the work plane"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1065
+#: crates/ui-egui/src/settings.rs:960
 msgid "Measure a selected wall from its location line"
 msgstr ""
 
@@ -23254,7 +23255,7 @@ msgstr "Thu nhỏ"
 msgid "Minimize the Ribbon"
 msgstr "Thu nhỏ dải băng"
 
-#: crates/ui-egui/src/settings.rs:1039
+#: crates/ui-egui/src/settings.rs:1057
 msgid "Minimize the ribbon to its tabs"
 msgstr "Thu nhỏ dải băng chỉ còn các thẻ"
 
@@ -23937,7 +23938,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Chiều cao lắp đặt"
 
-#: crates/ui-egui/src/settings.rs:500
+#: crates/ui-egui/src/settings.rs:503
 msgid "Mouse and Trackpad"
 msgstr ""
 
@@ -25021,7 +25022,7 @@ msgstr ""
 msgid "No graphics card found: drawing in software, frame rate limited"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1156
+#: crates/ui-egui/src/settings.rs:1165
 msgid "No graphics card found: the window is drawn in software, on the processor ({})"
 msgstr ""
 
@@ -26266,7 +26267,7 @@ msgstr ""
 msgid "Off unless ticked. The plant's Latin name is sent to Wikipedia, and to DuckDuckGo where Wikipedia has no picture."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1436
+#: crates/ui-egui/src/settings.rs:1445
 msgid "Off, agents only read the project: they inspect it, read its schedules, render its views and export it to new files (its sheets to PDF among them), and whatever they ask that would change it, undo it, replace it or save over its file is refused"
 msgstr "Khi tắt, tác nhân chỉ đọc dự án: chúng kiểm tra dự án, đọc bảng thống kê, kết xuất khung nhìn và xuất ra tệp mới (trong đó có bản vẽ sang PDF), còn mọi yêu cầu làm thay đổi dự án, hoàn tác, thay thế hoặc ghi đè tệp đều bị từ chối"
 
@@ -26278,7 +26279,7 @@ msgstr "Tắt: khách chỉ xem, họ thấy dự án và những người khác
 msgid "Off: a point with nothing to snap to follows the cursor exactly. On: it rounds to the step below."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1428
+#: crates/ui-egui/src/settings.rs:1437
 #: crates/ui-rune/src/ui/control.rs:43
 msgid "Off: no agent can reach this window"
 msgstr "Tắt: không tác nhân nào truy cập được cửa sổ này"
@@ -26509,7 +26510,7 @@ msgstr ""
 msgid "On this title block only"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1445
+#: crates/ui-egui/src/settings.rs:1454
 msgid "On, an agent can open a view, go to what it works on and select it, so you can watch. It waits while you draw, drag or sketch, and changes nothing in the project"
 msgstr ""
 
@@ -26824,7 +26825,7 @@ msgstr ""
 msgid "Open the default 3D view"
 msgstr "Mở khung nhìn 3D mặc định"
 
-#: crates/ui-egui/src/settings.rs:1080
+#: crates/ui-egui/src/settings.rs:1089
 msgid "Open the last project at startup"
 msgstr "Mở dự án cuối cùng khi khởi động"
 
@@ -26917,7 +26918,7 @@ msgstr ""
 msgid "Opens"
 msgstr "Hướng mở"
 
-#: crates/ui-egui/src/settings.rs:1406
+#: crates/ui-egui/src/settings.rs:1415
 msgid "Opens the control port now and whenever BIMCraft starts: an agent connects with bimcraft-cli mcp --connect. Only this machine can reach it, and only with the token in bridge.json beside your favorites"
 msgstr "Mở cổng điều khiển ngay bây giờ và mỗi khi BIMCraft khởi động: tác nhân kết nối bằng bimcraft-cli mcp --connect. Chỉ máy này truy cập được, và chỉ với token trong bridge.json cạnh mục yêu thích"
 
@@ -26978,7 +26979,7 @@ msgstr ""
 msgid "Orbit the 3D view"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1246
+#: crates/ui-egui/src/settings.rs:1255
 msgid "Orbit with the primary button and"
 msgstr ""
 
@@ -27402,7 +27403,7 @@ msgstr ""
 #: crates/ui-egui/src/dock.rs:1021
 #: crates/ui-egui/src/lib.rs:7797
 #: crates/ui-egui/src/presets.rs:515
-#: crates/ui-egui/src/settings.rs:1052
+#: crates/ui-egui/src/settings.rs:1070
 msgid "Palettes"
 msgstr "Bảng công cụ"
 
@@ -27458,7 +27459,7 @@ msgstr ""
 msgid "Panel Type"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:987
+#: crates/ui-egui/src/settings.rs:1005
 msgid "Panel colour"
 msgstr "Màu bảng điều khiển"
 
@@ -27939,7 +27940,7 @@ msgstr ""
 msgid "Percentage:"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:501
+#: crates/ui-egui/src/settings.rs:504
 msgid "Performance"
 msgstr "Hiệu năng"
 
@@ -28587,7 +28588,7 @@ msgstr "Chọn các đường phác thảo (quét khung để chọn nhiều); k
 msgid "Pick text files or pictures, or drop them here"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1094
+#: crates/ui-egui/src/settings.rs:1103
 msgid "Pick the colours assigned in order to the open projects' and families' tabs"
 msgstr ""
 
@@ -29418,8 +29419,8 @@ msgstr ""
 msgid "Placing {}: click where it stands."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1352
-#: crates/ui-egui/src/settings.rs:1353
+#: crates/ui-egui/src/settings.rs:1361
+#: crates/ui-egui/src/settings.rs:1362
 msgid "Plain"
 msgstr "Trơn"
 
@@ -29451,7 +29452,7 @@ msgid "Plane"
 msgstr "Mặt phẳng"
 
 #: crates/ui-egui/src/properties.rs:10493
-#: crates/ui-egui/src/settings.rs:1059
+#: crates/ui-egui/src/settings.rs:1077
 msgid "Plans"
 msgstr ""
 
@@ -29734,11 +29735,11 @@ msgstr ""
 msgid "Point cloud index"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1293
+#: crates/ui-egui/src/settings.rs:1302
 msgid "Point cloud index folder"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1274
+#: crates/ui-egui/src/settings.rs:1283
 msgid "Point cloud memory"
 msgstr ""
 
@@ -29795,7 +29796,7 @@ msgid "Point, Northing, Easting, Z, Description"
 msgstr ""
 
 #: crates/ui-egui/src/archicad.rs:226
-#: crates/ui-egui/src/settings.rs:1054
+#: crates/ui-egui/src/settings.rs:1072
 msgid "Pointer"
 msgstr ""
 
@@ -29812,7 +29813,7 @@ msgstr "Điểm"
 msgid "Points closer than Simplify within to the surface the others make are left out."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1285
+#: crates/ui-egui/src/settings.rs:1294
 msgid "Points drawn in 3D"
 msgstr ""
 
@@ -29861,7 +29862,7 @@ msgstr "Sứ"
 msgid "Porch"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1412
+#: crates/ui-egui/src/settings.rs:1421
 #: crates/ui-rune/src/ui/control.rs:50
 msgid "Port"
 msgstr "Cổng"
@@ -30029,7 +30030,7 @@ msgid "Preset: {}"
 msgstr ""
 
 #: crates/ui-egui/src/presets.rs:345
-#: crates/ui-egui/src/settings.rs:967
+#: crates/ui-egui/src/settings.rs:985
 msgid "Presets"
 msgstr "Thiết lập sẵn"
 
@@ -30159,7 +30160,7 @@ msgstr ""
 msgid "Problems: {}"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1161
+#: crates/ui-egui/src/settings.rs:1170
 msgid "Processor"
 msgstr ""
 
@@ -30185,7 +30186,7 @@ msgstr "Thông tin sản phẩm"
 #: crates/ui-egui/src/presets.rs:485
 #: crates/ui-egui/src/properties.rs:8609
 #: crates/ui-egui/src/properties.rs:8675
-#: crates/ui-egui/src/settings.rs:955
+#: crates/ui-egui/src/settings.rs:973
 #: crates/ui-rune/src/ui/settings.rs:121
 msgid "Profile"
 msgstr "Biên dạng"
@@ -30461,7 +30462,7 @@ msgstr "Thuộc tính"
 msgid "Properties (PP): show or hide the palette"
 msgstr "Thuộc tính (PP): hiện hoặc ẩn bảng thuộc tính"
 
-#: crates/ui-egui/src/settings.rs:941
+#: crates/ui-egui/src/settings.rs:945
 msgid "Properties over the Project Browser on the left, every panel and tool shown again, as at first"
 msgstr ""
 
@@ -31138,7 +31139,7 @@ msgstr "Khôi phục bản tự động lưu…"
 msgid "Recover opens the backup as unsaved work. Discard deletes it. Postpone keeps it for later without replacing it."
 msgstr "Khôi phục sẽ mở bản sao lưu như công việc chưa lưu. Loại bỏ sẽ xóa nó. Hoãn lại sẽ giữ nó để dùng sau mà không thay thế gì."
 
-#: crates/ui-egui/src/settings.rs:1376
+#: crates/ui-egui/src/settings.rs:1385
 msgid "Recovery copies are kept beside saved projects; untitled projects use the temporary folder."
 msgstr "Bản sao phục hồi được giữ cạnh các dự án đã lưu; dự án chưa đặt tên dùng thư mục tạm."
 
@@ -31266,7 +31267,7 @@ msgstr "Làm lại {} bước"
 msgid "Redraw region…"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1199
+#: crates/ui-egui/src/settings.rs:1208
 msgid "Redraw views in the background"
 msgstr "Vẽ lại khung nhìn trong nền"
 
@@ -31927,7 +31928,7 @@ msgstr "Cải tạo: khung nhìn này hiển thị giai đoạn nào của công
 msgid "Rentable"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1081
+#: crates/ui-egui/src/settings.rs:1090
 msgid "Reopen the views that were open"
 msgstr "Mở lại các khung nhìn đã mở"
 
@@ -32106,7 +32107,7 @@ msgstr ""
 msgid "Reset"
 msgstr "Đặt lại"
 
-#: crates/ui-egui/src/settings.rs:982
+#: crates/ui-egui/src/settings.rs:1000
 msgid "Reset Accent"
 msgstr "Đặt lại màu nhấn"
 
@@ -32114,11 +32115,11 @@ msgstr "Đặt lại màu nhấn"
 msgid "Reset All"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:996
+#: crates/ui-egui/src/settings.rs:1014
 msgid "Reset Canvas"
 msgstr "Đặt lại vùng vẽ"
 
-#: crates/ui-egui/src/settings.rs:1267
+#: crates/ui-egui/src/settings.rs:1276
 msgid "Reset Colour"
 msgstr "Đặt lại màu"
 
@@ -32147,11 +32148,11 @@ msgstr "Đặt lại cắt xén"
 msgid "Reset Members"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:944
+#: crates/ui-egui/src/settings.rs:948
 msgid "Reset Palette Layout"
 msgstr "Đặt lại bố cục bảng công cụ"
 
-#: crates/ui-egui/src/settings.rs:989
+#: crates/ui-egui/src/settings.rs:1007
 msgid "Reset Panels"
 msgstr "Đặt lại bảng điều khiển"
 
@@ -32191,7 +32192,7 @@ msgstr "Đặt lại Ẩn/Cô lập tạm thời"
 msgid "Reset Temporary Hide/Isolate (HR)"
 msgstr "Đặt lại Ẩn/Cô lập tạm thời (HR)"
 
-#: crates/ui-egui/src/settings.rs:1003
+#: crates/ui-egui/src/settings.rs:1021
 msgid "Reset Text"
 msgstr "Đặt lại màu chữ"
 
@@ -32579,7 +32580,7 @@ msgstr "Đường tròn xoay"
 msgid "Revolves"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1038
+#: crates/ui-egui/src/settings.rs:1056
 msgid "Ribbon"
 msgstr "Dải băng"
 
@@ -33671,11 +33672,11 @@ msgstr "Lưu thiết lập sẵn"
 msgid "Save Report"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1369
+#: crates/ui-egui/src/settings.rs:1378
 msgid "Save a recovery copy every"
 msgstr "Lưu bản sao phục hồi sau mỗi"
 
-#: crates/ui-egui/src/settings.rs:1391
+#: crates/ui-egui/src/settings.rs:1400
 msgid "Save and Save As write the project zipped: the file is several times smaller. Either kind opens as before, and an uncompressed project stays readable as text."
 msgstr ""
 
@@ -33780,7 +33781,7 @@ msgstr ""
 msgid "Saved, with {} keynotes others synced into the file meanwhile."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1359
+#: crates/ui-egui/src/settings.rs:1368
 msgid "Saving"
 msgstr ""
 
@@ -34823,7 +34824,7 @@ msgstr ""
 msgid "Selection Box: {3D} can't be drawn."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1345
+#: crates/ui-egui/src/settings.rs:1354
 msgid "Selection colour"
 msgstr "Màu vùng chọn"
 
@@ -34990,7 +34991,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:7773
 #: crates/ui-egui/src/pyaddins.rs:632
 #: crates/ui-egui/src/revisions/numbering.rs:142
-#: crates/ui-egui/src/settings.rs:840
+#: crates/ui-egui/src/settings.rs:843
 #: crates/ui-rune/src/finder.rs:159
 #: crates/ui-rune/src/ui/settings.rs:153
 #: crates/ui-rune/src/ui/topbar.rs:94
@@ -35420,7 +35421,7 @@ msgstr ""
 msgid "Show a piece of wall"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:954
+#: crates/ui-egui/src/settings.rs:972
 msgid "Show animated splashscreen at startup"
 msgstr ""
 
@@ -35493,7 +35494,7 @@ msgstr ""
 msgid "Show refused"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1079
+#: crates/ui-egui/src/settings.rs:1088
 msgid "Show shortcut keys in tooltips"
 msgstr "Hiển thị phím tắt trong chú giải công cụ"
 
@@ -35509,11 +35510,11 @@ msgstr ""
 msgid "Show the rows that match"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1055
+#: crates/ui-egui/src/settings.rs:1073
 msgid "Show the tool in hand beside the pointer"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1060
+#: crates/ui-egui/src/settings.rs:1078
 msgid "Show the view's name in the corner of plans, sections and elevations"
 msgstr ""
 
@@ -35909,7 +35910,7 @@ msgstr "Phác thảo, {} đường thẳng và cung"
 msgid "Sketch: draw the ramp's two sides as Boundary lines, then its start line, its end line and two lines round each landing as Run lines"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1236
+#: crates/ui-egui/src/settings.rs:1245
 msgid "Sketches: floors, roofs, walls, railings and others"
 msgstr "Phác thảo: sàn, mái, tường, lan can và các loại khác"
 
@@ -35949,7 +35950,7 @@ msgid "Skipping version {}: only a newer one is offered."
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:2501
-#: crates/ui-egui/src/settings.rs:1353
+#: crates/ui-egui/src/settings.rs:1362
 msgid "Sky"
 msgstr "Xanh da trời"
 
@@ -36088,7 +36089,7 @@ msgstr ""
 msgid "Smooth Shading"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1198
+#: crates/ui-egui/src/settings.rs:1207
 msgid "Smooth lines (anti-aliasing)"
 msgstr "Làm mịn đường nét (khử răng cưa)"
 
@@ -37116,7 +37117,7 @@ msgstr ""
 msgid "Starts below the top"
 msgstr "Bắt đầu dưới đỉnh"
 
-#: crates/ui-egui/src/settings.rs:953
+#: crates/ui-egui/src/settings.rs:971
 msgid "Startup"
 msgstr ""
 
@@ -38094,7 +38095,7 @@ msgstr ""
 msgid "Tab"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1093
+#: crates/ui-egui/src/settings.rs:1102
 msgid "Tab Colors…"
 msgstr ""
 
@@ -38153,7 +38154,7 @@ msgstr ""
 
 #: crates/ui-egui/src/archicad.rs:253
 #: crates/ui-egui/src/presets.rs:502
-#: crates/ui-egui/src/settings.rs:1083
+#: crates/ui-egui/src/settings.rs:1092
 msgid "Tabs"
 msgstr ""
 
@@ -38448,7 +38449,7 @@ msgstr "Nhiệt độ:"
 msgid "Template"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:504
+#: crates/ui-egui/src/settings.rs:507
 #: crates/ui-rune/src/ui/start.rs:140
 msgid "Templates"
 msgstr "Mẫu"
@@ -38667,7 +38668,7 @@ msgstr ""
 msgid "Text by the sign"
 msgstr "Chữ cạnh dấu"
 
-#: crates/ui-egui/src/settings.rs:1001
+#: crates/ui-egui/src/settings.rs:1019
 msgid "Text colour"
 msgstr "Màu chữ"
 
@@ -38885,7 +38886,7 @@ msgstr ""
 msgid "That would close a loop of joins, each cutting the next: {}. Join these two the other way round, or unjoin one of the loop first."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1129
+#: crates/ui-egui/src/settings.rs:1138
 msgid "The 3D view is drawn on the processor: {}"
 msgstr "Khung nhìn 3D được vẽ bằng bộ xử lý: {}"
 
@@ -39506,7 +39507,7 @@ msgstr ""
 msgid "The ground of a scan placed in the project: its points classified as ground, thinned and triangulated"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:988
+#: crates/ui-egui/src/settings.rs:1006
 msgid "The ground of the ribbon, the palettes, the bars and the dialogs; their bands and buttons are a step off it"
 msgstr "Nền của dải băng, các bảng công cụ, các thanh và hộp thoại; các dải và nút của chúng lệch một bậc so với nền"
 
@@ -39587,7 +39588,7 @@ msgstr ""
 msgid "The heights come from Terrain Tiles, open data on AWS, and make a toposurface. They are for context, not for a survey: trees and roofs may be in them."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1002
+#: crates/ui-egui/src/settings.rs:1020
 msgid "The interface's lettering, made darker or lighter where it would not read at 4.5:1 on the panels"
 msgstr "Chữ của giao diện, được làm tối hơn hoặc sáng hơn ở những chỗ không đạt độ tương phản 4,5:1 trên bảng điều khiển"
 
@@ -39800,7 +39801,7 @@ msgstr ""
 msgid "The name `{}` is already in use."
 msgstr "Tên `{}` đã được sử dụng."
 
-#: crates/ui-egui/src/settings.rs:1061
+#: crates/ui-egui/src/settings.rs:1079
 msgid "The name of the plan, section or elevation in its bottom left corner. It is drawn on the screen only, and the view's tab names it too"
 msgstr ""
 
@@ -40330,15 +40331,15 @@ msgstr ""
 msgid "The rest of this schedule is placed elsewhere: keep both Blocks and Block Height, or delete that part first"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:959
+#: crates/ui-egui/src/settings.rs:977
 msgid "The ribbon over the view, Properties and the Project Browser on the left"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1025
+#: crates/ui-egui/src/settings.rs:1043
 msgid "The ribbon, the palettes and the bars as cards floating over the view"
 msgstr "Dải băng, các bảng công cụ và các thanh dưới dạng thẻ nổi trên khung nhìn"
 
-#: crates/ui-egui/src/settings.rs:1027
+#: crates/ui-egui/src/settings.rs:1045
 msgid "The ribbon, the palettes and the bars flush to the window's edges"
 msgstr "Dải băng, các bảng công cụ và các thanh sát mép cửa sổ"
 
@@ -40636,7 +40637,7 @@ msgstr ""
 msgid "The system needs a name."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1046
+#: crates/ui-egui/src/settings.rs:1064
 msgid "The system's own title bar and frame, rather than the window's: the app bar then sits under it"
 msgstr "Thanh tiêu đề và khung của hệ thống, thay vì của cửa sổ: thanh ứng dụng khi đó nằm bên dưới"
 
@@ -40664,7 +40665,7 @@ msgstr "Mẫu {} không còn nữa; nó đã được bỏ khỏi danh sách."
 msgid "The template, categories, filters, phase, scale, detail level, view range, crop and underlay. Without them the copy is set as a new view is."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1066
+#: crates/ui-egui/src/settings.rs:961
 msgid "The temporary dimensions across a selected wall open from its location line to the next wall's. Off, they open between the faces, or where their ends were last put"
 msgstr ""
 
@@ -40692,7 +40693,7 @@ msgstr ""
 msgid "The tools in a palette on the left, the Inspector and the Navigator on the right"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:936
+#: crates/ui-egui/src/settings.rs:940
 msgid "The tools on the left, the Inspector over the Navigator on the right, every panel and tool shown again, as at first"
 msgstr ""
 
@@ -40896,7 +40897,7 @@ msgstr "Đơn vị, độ chính xác, ký hiệu và kiểu chữ được ch�
 msgid "Theirs: {}"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:969
+#: crates/ui-egui/src/settings.rs:987
 #: crates/ui-rune/src/ui/settings.rs:106
 msgid "Theme"
 msgstr "Chủ đề"
@@ -41327,12 +41328,12 @@ msgstr ""
 msgid "This computer is out of memory and is using its disk instead ({} swapped): BIMCraft and other programs will be slow until memory is freed. Close other programs or views you don't need."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1116
+#: crates/ui-egui/src/settings.rs:1125
 #: crates/ui-egui/src/start.rs:567
 msgid "This copy doesn't look for updates."
 msgstr "Bản cài đặt này không kiểm tra cập nhật."
 
-#: crates/ui-egui/src/settings.rs:1130
+#: crates/ui-egui/src/settings.rs:1139
 msgid "This copy has no graphics card it can draw the 3D view on"
 msgstr "Bản cài đặt này không có card đồ họa nào để vẽ khung nhìn 3D"
 
@@ -41545,7 +41546,7 @@ msgstr ""
 msgid "This stair meets every rule of the project's building code."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1224
+#: crates/ui-egui/src/settings.rs:1233
 msgid "This system can't tell a trackpad from a mouse wheel, so two fingers zoom here."
 msgstr ""
 
@@ -41662,7 +41663,7 @@ msgstr ""
 msgid "This window hosts no session"
 msgstr "Cửa sổ này không chủ trì phiên nào"
 
-#: crates/ui-egui/src/settings.rs:1180
+#: crates/ui-egui/src/settings.rs:1189
 msgid "This window is drawn on the processor: {}"
 msgstr ""
 
@@ -41848,7 +41849,7 @@ msgstr ""
 msgid "Time"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1087
+#: crates/ui-egui/src/settings.rs:1096
 msgid "Tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"
 msgstr ""
 
@@ -41912,7 +41913,7 @@ msgstr ""
 msgid "Title Text"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1042
+#: crates/ui-egui/src/settings.rs:1060
 msgid "Title bar"
 msgstr "Thanh tiêu đề"
 
@@ -42011,11 +42012,11 @@ msgstr ""
 msgid "Tool: {}"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:939
+#: crates/ui-egui/src/settings.rs:943
 msgid "Toolbox on the left, Navigator above Properties on the right"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:960
+#: crates/ui-egui/src/settings.rs:978
 msgid "Toolbox, Info Box and Navigator. Unmodified default shortcuts follow this profile."
 msgstr ""
 
@@ -42293,7 +42294,7 @@ msgstr ""
 msgid "Trace projected edges of sections and elevations placed on sheets"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1206
+#: crates/ui-egui/src/settings.rs:1215
 msgid "Trackpad"
 msgstr ""
 
@@ -42656,7 +42657,7 @@ msgstr ""
 msgid "Two area types are called {}."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1209
+#: crates/ui-egui/src/settings.rs:1218
 msgid "Two fingers on a trackpad"
 msgstr ""
 
@@ -43138,7 +43139,7 @@ msgstr "Lịch sử hoàn tác"
 msgid "Undo brings it back."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1189
+#: crates/ui-egui/src/settings.rs:1198
 msgid "Undo steps kept"
 msgstr "Số bước hoàn tác được giữ"
 
@@ -43521,7 +43522,7 @@ msgstr "Cập nhật theo mặt"
 msgid "Update to Face (UF): the walls, floors and roofs made by face from the selected masses follow them again"
 msgstr "Cập nhật theo mặt (UF): các tường, sàn và mái tạo theo mặt từ các khối đã chọn sẽ bám theo khối trở lại"
 
-#: crates/ui-egui/src/settings.rs:508
+#: crates/ui-egui/src/settings.rs:511
 #: crates/ui-egui/src/updates.rs:72
 msgid "Updates"
 msgstr "Cập nhật"
@@ -43631,7 +43632,7 @@ msgstr ""
 msgid "Use the project's version"
 msgstr "Dùng phiên bản của dự án"
 
-#: crates/ui-egui/src/settings.rs:1045
+#: crates/ui-egui/src/settings.rs:1063
 msgid "Use the system's title bar"
 msgstr "Dùng thanh tiêu đề của hệ thống"
 
@@ -43930,7 +43931,7 @@ msgstr ""
 #: crates/ui-egui/src/archicad.rs:64
 #: crates/ui-egui/src/editor/document.rs:818
 #: crates/ui-egui/src/lib.rs:2901
-#: crates/ui-egui/src/settings.rs:1443
+#: crates/ui-egui/src/settings.rs:1452
 #: crates/ui-egui/src/underlay.rs:375
 #: crates/ui-rune/src/discipline/underlayset.rs:137
 #: crates/ui-rune/src/discipline/underlayset.rs:167
@@ -44766,7 +44767,7 @@ msgstr ""
 msgid "What Changed"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1266
+#: crates/ui-egui/src/settings.rs:1275
 msgid "What High Contrast Point Clouds, on the view control bar, draws a view's scans in"
 msgstr "Màu mà Đám mây điểm độ tương phản cao, trên thanh điều khiển khung nhìn, dùng để vẽ các bản quét của khung nhìn"
 
@@ -44807,7 +44808,7 @@ msgstr "Những gì đường chi tiết dùng để vẽ: một bút, một mà
 msgid "What do you work on?"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1175
+#: crates/ui-egui/src/settings.rs:1184
 msgid "What draws the window. Automatic draws on the processor where the machine has no graphics card, which is much faster there than drawing through a software graphics driver. Takes effect when BIMCraft starts again"
 msgstr ""
 
@@ -44823,7 +44824,7 @@ msgstr ""
 msgid "What is listed: this project's own, or what BIMCraft or a project or template of yours has to bring in"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:980
+#: crates/ui-egui/src/settings.rs:998
 msgid "What is picked and what has focus are drawn in it, in every theme; its lettering is made dark or light enough to read"
 msgstr "Đối tượng được chọn và đối tượng đang có tiêu điểm được vẽ bằng màu này, trong mọi chủ đề; chữ trên đó được làm đủ tối hoặc sáng để dễ đọc"
 
@@ -44907,7 +44908,7 @@ msgstr ""
 msgid "What the plans on its sheet show"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1277
+#: crates/ui-egui/src/settings.rs:1286
 msgid "What the points read of scans' indexes may take while views draw them. Auto takes a share of the memory that's free"
 msgstr ""
 
@@ -44943,7 +44944,7 @@ msgstr ""
 msgid "What the type is, in words"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:995
+#: crates/ui-egui/src/settings.rs:1013
 msgid "What the views are drawn on; the drawing's lines turn light on a dark one and dark on a light one"
 msgstr "Nền để vẽ các khung nhìn; nét vẽ chuyển sáng trên nền tối và tối trên nền sáng"
 
@@ -45054,7 +45055,7 @@ msgstr ""
 msgid "Where a note, dimension, tag, spot elevation, section or elevation mark, detail group or repeating detail is placed"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1296
+#: crates/ui-egui/src/settings.rs:1305
 msgid "Where a scan's index (every point of it) is kept, and where a project copied without its indexes looks for them"
 msgstr ""
 
@@ -45495,7 +45496,7 @@ msgstr "Số dây"
 msgid "Wires welded to each other, in place of a sheet"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1218
+#: crates/ui-egui/src/settings.rs:1227
 msgid "With Pan, hold Shift to orbit a 3D view with two fingers. Alt (Option on a Mac) and a drag pan every view."
 msgstr ""
 
@@ -45867,7 +45868,7 @@ msgstr "Tên gọi riêng cho phiên bản này, ví dụ Tiêu chuẩn 2026. Đ
 msgid "Your preset says which tabs the window shows; every tool stays in Find"
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1020
+#: crates/ui-egui/src/settings.rs:1038
 msgid "Your text colour was too close to the panels: it is made darker or lighter to read at 4.5:1"
 msgstr "Màu chữ của bạn quá gần với màu bảng điều khiển: nó được làm tối hơn hoặc sáng hơn để đạt độ tương phản 4,5:1"
 
@@ -48043,7 +48044,7 @@ msgstr ""
 msgid "{} framed as {}: {} members."
 msgstr ""
 
-#: crates/ui-egui/src/settings.rs:1137
+#: crates/ui-egui/src/settings.rs:1146
 msgid "{} frames a second"
 msgstr ""
 
@@ -49485,7 +49486,7 @@ msgid "‹ Back"
 msgstr "‹ Quay lại"
 
 #: crates/ui-egui/src/lib.rs:8510
-#: crates/ui-egui/src/settings.rs:1395
+#: crates/ui-egui/src/settings.rs:1404
 msgid "⚠ A compressed project is much smaller, but saving and opening it take longer."
 msgstr ""
 

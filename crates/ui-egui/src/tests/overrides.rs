@@ -155,5 +155,7 @@ fn view_tools_pictures() {
         shot(&mut h, "favorites");
         press(&mut h, "Favorite Parameters");
         shot(&mut h, "favorites-picking");
+        h.state_mut().settings_page = Some(crate::settings::Page::Function);
+        shot(&mut h, "function");
     }
 }

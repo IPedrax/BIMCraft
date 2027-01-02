@@ -2371,9 +2371,11 @@ wall {"points": [[0,3000],[6000,3000]], "type": "Interior - 100mm", "location": 
     h.state_mut().selection = vec![ids(&h, "wall")[0]];
     h.run();
     assert!(reads(&h, "2850"), "between the faces");
+    let label = "Measure a selected wall from its location line";
     h.state_mut().settings_page = Some(crate::settings::Page::Interface);
     h.run();
-    let label = "Measure a selected wall from its location line";
+    assert!(h.query_by_label(label).is_none(), "it is on Function, as what the software does");
+    press(&mut h, "Function");
     h.get_by_role_and_label(Role::CheckBox, label).scroll_to_me();
     h.run();
     h.get_by_role_and_label(Role::CheckBox, label).click();

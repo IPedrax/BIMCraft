@@ -369,7 +369,7 @@ A pick is the window's (`Canvas::witnesses`), never the project's, and lasts whi
 on (`placing::Habit`) is where the next wall's dimensions open, in any project, and the settings file keeps it (`witness_lines`): the wall's
 own end and the wall measured to, each side of the plan by itself (`Model::keep_placing`), the walls that close its length, each end on each
 side by itself (`Model::keep_closing`), and those that meet it between. A boundary of layers isn't kept, as the next wall may have none.
-"Measure a selected wall from its location line" (Settings, Interface; `Habit::location_lines`) opens the two across the wall from its
+"Measure a selected wall from its location line" (Settings, Function; `Habit::location_lines`) opens the two across the wall from its
 location line to the other wall's instead, whichever line of it that is, or to a grid as before; the grips go on from there, and what is
 picked then is that wall's alone. Its length, and walls that overlap, are measured as they were.
 
@@ -2097,6 +2097,11 @@ File > Settings > Files has **Compressed save** (a tick in the File menu too), o
 and Save As write the project as `save {compress: true}` does, its JSON in a zip (`bimcraft_core::bimc`), several times smaller
 and slower to save and open, as the box says; off, plain JSON. Exports take no such choice, and Open reads either.
 
+
+## Settings > Function
+
+How the tools behave, whatever the project, has a page of its own (`Page::Function`, `BimApp::function_page`): a new setting of that
+kind goes there, and User Interface keeps what the window looks like.
 
 ## Favorite parameters
 
