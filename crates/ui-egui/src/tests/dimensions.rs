@@ -2014,3 +2014,30 @@ fn a_drag_from_where_a_grip_was_clicked_is_still_the_grips_though_it_went_on() {
     press(&mut h, at + vec2(0.0, 30.0), false);
     assert_eq!((h.state().selection.clone(), walls(&h)), (vec![id], before));
 }
+
+#[test]
+fn several_dimensions_selected_merge_into_one_string() {
+    let mut h = app(BOX);
+    let walls = ids(&h, "wall");
+    let dim = |h: &mut Harness<BimApp>, refs: [usize; 2], at: [f64; 2]| {
+        let refs: Vec<_> = refs.iter().map(|i| json!({"id": walls[*i]})).collect();
+        h.state_mut().run("dimension", json!({"refs": refs, "at": at})).unwrap()["id"].as_u64().unwrap()
+    };
+    // Walls 1 and 3 run north, 0 and 2 east.
+    let (a, b) = (dim(&mut h, [1, 3], [4000.0, -1000.0]), dim(&mut h, [3, 1], [4000.0, -2000.0]));
+    let across = dim(&mut h, [0, 2], [-1000.0, 3000.0]);
+    h.state_mut().selection = vec![a, across];
+    h.run();
+    assert!(h.state().dimensions_to_merge().is_some_and(|r| r.is_err_and(|e| e.contains("parallel"))));
+    let at = h.state().screen(P2(4000.0, 3000.0));
+    right_click_at(&mut h, at);
+    assert!(h.get_all_by_label("Merge Dimension Strings").all(|n| n.accesskit_node().is_disabled()));
+    h.key_press(Key::Escape);
+    h.run();
+    h.state_mut().selection = vec![b, a];
+    h.run();
+    right_click_at(&mut h, at);
+    choose_item(&mut h, "Merge Dimension Strings");
+    assert_eq!(h.state().selection, [a], "{}", h.state().status.text);
+    assert!(h.state().session.model.elements.get(b).is_none());
+}
