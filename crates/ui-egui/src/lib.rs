@@ -13087,6 +13087,7 @@ impl BimApp {
             bench.input(raw);
         }
         self.frame_input = false;
+        own_window::let_go(ctx, raw);
         self.pace(&mut raw.events);
         raw.events.append(&mut self.forwarded);
         // Input isn't kept waiting for a slow software frame's rest.

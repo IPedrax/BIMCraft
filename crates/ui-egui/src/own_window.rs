@@ -8,8 +8,8 @@
 //! main one, as they always did.
 
 use egui::{
-    Context, Id, LayerId, Order, PointerButton, Pos2, Rect, ResizeDirection, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
-    ViewportBuilder, ViewportCommand, ViewportId, WindowLevel, vec2,
+    Context, Event, Id, LayerId, Order, PointerButton, Pos2, RawInput, Rect, ResizeDirection, Sense, Stroke, StrokeKind, Ui, UiBuilder,
+    Vec2, ViewportBuilder, ViewportCommand, ViewportId, WindowLevel, vec2,
 };
 
 use crate::style::pal;
@@ -218,7 +218,33 @@ fn left_fullscreen(want: bool, was: Option<bool>, now: Option<bool>) -> bool {
 /// window goes to any screen and the system's snapping works. Call where the header's response is.
 pub(crate) fn drag_by(ui: &Ui, header: &egui::Response) {
     if inside(ui) && header.drag_started_by(PointerButton::Primary) {
-        ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
+        hand_over(ui.ctx(), ViewportCommand::StartDrag);
+    }
+}
+
+/// Asks the system to move or resize the window being drawn (`StartDrag`, `BeginResize`). It has the pointer from here on, and
+/// where it never says the button came up again (Wayland), the window would take it as held until the next click in it: so the
+/// window lets go of it itself, in [`let_go`].
+pub(crate) fn hand_over(ctx: &Context, command: ViewportCommand) {
+    ctx.send_viewport_cmd(command);
+    let given = handed_over(ctx.viewport_id());
+    ctx.data_mut(|d| d.insert_temp(given, ()));
+    ctx.request_repaint();
+}
+
+fn handed_over(window: ViewportId) -> Id {
+    Id::unique(("pointer-handed-over", window))
+}
+
+/// Where the system was given the pointer last frame ([`hand_over`]), the button comes up in `raw`, the input of the next one.
+/// Should the system say so too, later, it changes nothing.
+pub(crate) fn let_go(ctx: &Context, raw: &mut RawInput) {
+    if ctx.data_mut(|d| d.remove_temp::<()>(handed_over(raw.viewport_id))).is_none() {
+        return;
+    }
+    let held = ctx.viewport_for(raw.viewport_id, |v| v.input.pointer.primary_down().then(|| v.input.pointer.interact_pos()).flatten());
+    if let Some(pos) = held {
+        raw.events.insert(0, Event::PointerButton { pos, button: PointerButton::Primary, pressed: false, modifiers: Default::default() });
     }
 }
 
@@ -245,7 +271,7 @@ fn edges(ui: &mut Ui, min: Vec2) {
         }
         if !cfg!(target_os = "macos") {
             if resp.drag_started_by(PointerButton::Primary) {
-                ctx.send_viewport_cmd(ViewportCommand::BeginResize(dir));
+                hand_over(&ctx, ViewportCommand::BeginResize(dir));
             }
             continue;
         }

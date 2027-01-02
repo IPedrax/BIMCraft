@@ -142,6 +142,50 @@ fn the_windows_edges_and_corners_resize_it_unless_it_is_maximized() {
     assert!(!now.iter().any(|c| matches!(c, ViewportCommand::BeginResize(_))), "a maximized window has no edges: {now:?}");
 }
 
+#[test]
+fn the_button_is_not_held_once_the_system_has_the_pointer_to_move_or_resize_the_window() {
+    let held = |h: &Harness<BimApp>| h.ctx.input(|i| i.pointer.any_down());
+    // A frame of the app's: its input passes the hook first, which the harness leaves out.
+    let frame = |h: &mut Harness<BimApp>, events: Vec<Event>| {
+        let ctx = h.ctx.clone();
+        let mut raw = egui::RawInput { events, ..Default::default() };
+        h.state_mut().input_hook(&ctx, &mut raw);
+        h.input_mut().events.extend(raw.events);
+        h.step();
+    };
+    let press = |pos| {
+        vec![
+            Event::PointerMoved(pos),
+            Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, modifiers: Default::default() },
+        ]
+    };
+    let mut h = own(BOX);
+    let empty = pos2(h.get_by_label("Palettes").rect().left() - 40.0, caption(&h, "Close").center().y);
+    for from in [empty, pos2(1.0, 400.0)] {
+        let was = h.state().session.history().len();
+        frame(&mut h, press(from));
+        assert!(held(&h), "{from:?}");
+        frame(&mut h, vec![Event::PointerMoved(from + vec2(30.0, 8.0))]);
+        // The system has the pointer now: it leaves the window, and on Wayland its release is never told.
+        frame(&mut h, vec![Event::PointerGone]);
+        frame(&mut h, vec![]);
+        assert!(!held(&h), "{from:?}: the window moved or resized, and the button counts as held");
+        // Where the system does tell it, nothing comes of it.
+        frame(
+            &mut h,
+            vec![Event::PointerButton { pos: from, button: PointerButton::Primary, pressed: false, modifiers: Default::default() }],
+        );
+        assert!(!held(&h) && h.state().session.history().len() == was);
+    }
+    // A drag of the window's own stays held, the pointer out of it or not.
+    frame(&mut h, press(pos2(640.0, 400.0)));
+    for _ in 0..3 {
+        frame(&mut h, vec![Event::PointerMoved(pos2(700.0, 430.0))]);
+    }
+    frame(&mut h, vec![Event::PointerGone]);
+    assert!(held(&h));
+}
+
 /// What a press at `at` and its release did: the viewport commands, and whether the window would resize.
 fn press_at(h: &mut Harness<BimApp>, at: Pos2) -> (Vec<ViewportCommand>, bool) {
     let all = gesture(h, &[at]);
