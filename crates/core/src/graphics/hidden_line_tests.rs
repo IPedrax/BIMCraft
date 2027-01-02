@@ -154,6 +154,23 @@ fn a_slab_hides_only_the_covered_parts_of_a_beam_and_leaves_its_opening_clear() 
     }
     assert!(hits(&st, 1000.0));
     assert!(!spans.iter().any(|&[x, y, end, _]| y == 0 && x < 1500 && end > 500), "no centre line through the slab: {spans:?}");
+    // A solid project style must still be confined to the two stretches under the slab.
+    run(&mut s, "line_style", json!({"name":"Below slab","pen":5,"color":[30,40,50]}));
+    run(&mut s, "graphics", json!({"view":UPPER,"hidden_line_style":"Below slab"}));
+    let styled = draw(&s);
+    let mut covered = 0;
+    for prim in owned(&styled, beam) {
+        if let Prim::Line { pts, color: render::Rgb(30, 40, 50), dash, .. } = prim {
+            assert!(dash.is_none());
+            assert!(pts.iter().all(|p| {
+                let x = styled.view.mm(*p).0.round() as i64;
+                (500..=1500).contains(&x) || (2500..=3500).contains(&x)
+            }));
+            covered += 1;
+        }
+    }
+    assert_eq!(covered, 4);
+    run(&mut s, "graphics", json!({"view":UPPER,"hidden_line_style":null}));
     let (_, kept) = render::draw_near_kept(&s.model, UPPER, VIEW, false, None);
     run(&mut s, "move", json!({"ids":[slab],"by":[0,2500]}));
     let (away, _) = render::draw_near_kept(&s.model, UPPER, VIEW, false, Some(kept));
@@ -208,4 +225,51 @@ fn a_plan_drawn_again_after_an_edit_shows_what_the_cut_hides_now() {
         kept = k;
     }
     assert!(again >= 4, "only {again} of the edits drawn again rather than whole");
+}
+
+#[test]
+fn a_plan_template_styles_only_the_edges_hidden_under_the_wall() {
+    let (mut s, _, [under, half]) = storeys();
+    run(&mut s, "type", json!({"category":"structuralcolumn","name":"Post","width":114.3,"depth":139.7}));
+    run(&mut s, "line_pattern", json!({"name":"Short","segments":[{"dash":0.75},{"space":0.68}]}));
+    run(&mut s, "line_style", json!({"name":"Support","pen":7,"color":[12,34,56],"pattern":"Short","cap":"butt"}));
+    run(&mut s, "template", json!({"name":"Structure","kind":"plan","scale":64,"discipline":"structural","hidden_line_style":"Support"}));
+    run(&mut s, "graphics", json!({"view":UPPER,"template":"Structure"}));
+    let get = |s: &mut Session| run(s, "graphics", json!({"view":UPPER}))["hidden_line_style"].clone();
+    assert_eq!(get(&mut s), "Support");
+    let draw = render::draw(&s.model, UPPER, VIEW);
+    let custom = render::Rgb(12, 34, 56);
+    let k = crate::sheet::DENSITY as f32;
+    for id in [under, half] {
+        let strokes = lines(&draw, id);
+        assert!(strokes.iter().any(|(pen, c, dash)| *pen == 7 && *c == custom && dash.as_deref() == Some(&[0.75 * k, 0.68 * k][..])));
+        assert!(strokes.iter().any(|(_, c, dash)| *c != custom && dash.is_none()));
+    }
+    // Its sides may be drawn as one line round the corners: what counts is the edges, and that they all take the style.
+    let styled_edges = |d: &Drawing| {
+        assert!(lines(d, under).iter().all(|(_, c, dash)| dash.is_some() == (*c == custom)));
+        dashed(d, under)
+    };
+    let (left, bottom, top, right) = ([1943, -70, 1943, 70], [1943, -70, 2057, -70], [1943, 70, 2057, 70], [2057, -70, 2057, 70]);
+    assert_eq!(styled_edges(&draw), [left, bottom, top, right]);
+    run(&mut s, "linework", json!({"view":UPPER,"id":under,"at":[2000,69.85],"invisible":true}));
+    assert_eq!(styled_edges(&render::draw(&s.model, UPPER, VIEW)), [left, bottom, right]);
+    run(&mut s, "linework", json!({"view":UPPER,"id":under,"at":[2000,69.85],"remove":true}));
+    assert_eq!(styled_edges(&render::draw(&s.model, UPPER, VIEW)), [left, bottom, top, right]);
+    assert!(s.execute("graphics", &json!({"view":UPPER,"hidden_line_style":null})).is_err());
+    assert!(s.execute("line_style", &json!({"name":"Support","delete":true})).is_err());
+    run(&mut s, "line_style", json!({"name":"Support","rename":"Post"}));
+    assert_eq!(get(&mut s), "Post");
+    run(&mut s, "template", json!({"name":"Copied","from":UPPER}));
+    let copy = run(&mut s, "template", json!({"name":"Copied"}));
+    assert_eq!(copy["hidden_line_style"], "Post");
+    assert!(copy["controls"].as_array().unwrap().contains(&json!("hidden_line_style")));
+    run(&mut s, "template", json!({"name":"Copied","delete":true}));
+    let (back, left) = Model::read(&s.model.to_json().unwrap()).unwrap();
+    assert!(left.is_empty() && back == *s.model);
+    run(&mut s, "template", json!({"name":"Structure","hidden_line_style":null}));
+    assert!(get(&mut s).is_null());
+    run(&mut s, "line_style", json!({"name":"Post","delete":true}));
+    assert!(s.execute("template", &json!({"name":"Structure","hidden_line_style":"missing"})).is_err());
+    assert!(s.execute("graphics", &json!({"view":"{3D}","hidden_line_style":"Post"})).is_err());
 }

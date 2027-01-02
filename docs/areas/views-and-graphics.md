@@ -749,11 +749,26 @@ For example, `graphics {"view": "Level 2", "discipline": "structural", "show_hid
 Use `"all"` or `"none"` to override the discipline. Pass `null` for either field to restore its default. A plan template can
 control `discipline` and `show_hidden_lines` independently. Older files use the defaults and retain their existing template controls.
 
+**Hidden Line Style** chooses a project line style for concealed edges. Its line weight, colour, end caps and paper pattern
+apply only where the edge is hidden. For example, a 114 mm post at 1:64 is only 1.78 mm wide on paper. A short dash
+pattern can show a gap on its side even when the standard dash would cover the entire width.
+
+```text
+line_pattern {"name":"Short dash","segments":[{"dash":0.75},{"space":0.68}]}
+line_style {"name":"Hidden supports","pattern":"Short dash","pen":7,"color":[0,0,0],"cap":"butt"}
+template {"name":"Structure","kind":"plan","discipline":"structural","hidden_line_style":"Hidden supports"}
+graphics {"view":"Level 2","template":"Structure"}
+```
+
+Include `hidden_line_style` in a template's controls to manage the style independently of visibility. On a plan that
+doesn't follow this control, set it with `graphics`. Use `null` (**Automatic**) to restore the default. A style never
+makes a hidden category visible. Manual Linework on an individual edge takes precedence.
+
 Only elements the view shows and its range reaches contribute edges. A wall cut above a column keeps its fill and hatching.
 The column's own projection draws over the cut where covered (`render/hidden.rs`, `stage::HIDDEN`). A line on the cut boundary
 is left to the cut. For a visible floor or roof, `render/under_roofs.rs` splits projected lines at the cover, including the
 edges of openings. Exposed portions keep their usual line style. A beam's centre mark stops at the slab. An outline-only slab
-or cut (`no_fill`) does not mask edges. Hidden lines have the same owner and take the same projection overrides as visible ones.
+or cut (`no_fill`) does not mask edges. Hidden lines keep their owner. In automatic mode they take the same projection overrides as visible ones.
 
 The setting lives on the view. Filters and categories still govern visibility and line appearance. The framing system contour,
 framing-line subcategories, lines above the cut and how services cross each other (`mep_hidden`) have separate controls.

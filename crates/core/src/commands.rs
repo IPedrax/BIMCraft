@@ -6947,7 +6947,7 @@ pub static ALL: &[Command] = &[
          background_grid?: {visible?, main?: {enabled?, color?: [r,g,b], pen?: 0..16}, sub?: {enabled?, color?, pen?}, \
          spacing?: [X,Y] (mm), divisions?: [X,Y] (1..1000), rotation?: degrees (-360..360)} | null, \
          discipline?: architectural|structural|mechanical|electrical|plumbing|coordination, \
-         show_hidden_lines?: by_discipline|all|none (floor plans only, null restores the default). By discipline hides concealed \
+         show_hidden_lines?: by_discipline|all|none, hidden_line_style?: project line style name or null (floor plans only, null restores the default). By discipline hides concealed \
          edges in architectural and coordination plans and draws them dashed in the others. The view range must reach the element. \
          orientation?: project_north|true_north (a plan's: which north is up; true north turns it on screen by the active \
          location's angle to true north, never the model), surface_analysis?: {kind: elevation|slope|aspect|cutfill, \
@@ -7180,7 +7180,7 @@ pub static ALL: &[Command] = &[
         &[],
         "{name, from?: a level's, section's, elevation's or 3D view's name or id, like?: another template's name, \
          kind?: plan | section | 3d | null, rename?, controls?: [categories, filters, range, \
-         phase, options, scale, detail, style, background_grid, stairs, tags, discipline, show_hidden_lines], discipline?: as in `graphics`, show_hidden_lines?: as in `graphics`, tag_new?: as `graphics` takes it, stairs?: {below?, same?, above?} | null, view_range?: {top?, cut?, bottom?, depth?, top_from?, bottom_from?, depth_from?}, phase?, phase_filter?, options?, \
+         phase, options, scale, detail, style, background_grid, stairs, tags, discipline, show_hidden_lines, hidden_line_style], hidden_line_style?: project line style name or null for automatic, discipline?: as in `graphics`, show_hidden_lines?: as in `graphics`, tag_new?: as `graphics` takes it, stairs?: {below?, same?, above?} | null, view_range?: {top?, cut?, bottom?, depth?, top_from?, bottom_from?, depth_from?}, phase?, phase_filter?, options?, \
          scale?: 1 | … | 100000, detail?: coarse | medium | fine, visual_style?: shaded | hidden_line | wireframe, \
          background_grid?: grid settings as in graphics, hide?, show?, categories?, filters?, reset?, delete?: true} a view template, as Revit's: settings under a name for \
          views to follow with `graphics {template}`. `kind` is the views it is for (plans, elevations and sections, or 3D \
@@ -12594,6 +12594,7 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
             (p.get("background_grid").is_some(), Group::BackgroundGrid, "background grids"),
             (p.get("discipline").is_some(), Group::Discipline, "discipline settings"),
             (p.get("show_hidden_lines").is_some(), Group::ShowHiddenLines, "hidden lines"),
+            (p.get("hidden_line_style").is_some(), Group::HiddenLineStyle, "the hidden line style"),
             (given("tag_new"), Group::Tags, "tagging as you draw"),
         ] {
             if touches && let Some(t) = follows(group) {
@@ -12610,14 +12611,18 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
     if flag(c, p, "reset")? {
         *g = Graphics::default();
     }
-    if p.get("discipline").is_some() || p.get("show_hidden_lines").is_some() {
+    if p.get("discipline").is_some() || p.get("show_hidden_lines").is_some() || p.get("hidden_line_style").is_some() {
         if !of_template && !matches!(view.and_then(|v| m.elements.get(v)), Some(Element::Level(_) | Element::PlanView(_))) {
-            return Err(bad(c, "discipline and show_hidden_lines apply to floor plans"));
+            return Err(bad(c, "discipline, show_hidden_lines and hidden_line_style apply to floor plans"));
         }
         if let Some(v) = p.get("discipline") {
             g.discipline = serde_json::from_value::<Option<graphics::Discipline>>(v.clone())
                 .map_err(|_| bad(c, "discipline is architectural, structural, mechanical, electrical, plumbing or coordination"))?
                 .unwrap_or_default();
+        }
+        if let Some(v) = p.get("hidden_line_style") {
+            g.hidden_line_style = serde_json::from_value::<Option<String>>(v.clone())
+                .map_err(|_| bad(c, "hidden_line_style is a line style name or null for automatic"))?;
         }
         if let Some(v) = p.get("show_hidden_lines") {
             g.show_hidden_lines = serde_json::from_value::<Option<graphics::ShowHiddenLines>>(v.clone())
@@ -12906,7 +12911,7 @@ fn graphics_reply(g: &Graphics) -> Value {
         "hidden": hidden, "categories": g.categories, "filters": g.filters, "layers": g.layers,
         "phase": g.phase, "phase_filter": g.phase_filter, "options": g.options,
         "scale": g.scale, "detail": g.detail, "visual_style": g.style,
-        "discipline": g.discipline, "show_hidden_lines": g.show_hidden_lines,
+        "discipline": g.discipline, "show_hidden_lines": g.show_hidden_lines, "hidden_line_style": g.hidden_line_style,
         "background_grid": g.background_grid, "orientation": g.orientation, "tag_new": g.tag_new,
     })
 }
@@ -13832,6 +13837,9 @@ fn view_template(s: &mut Session, p: &Value) -> R {
         "kind",
         "controls",
         "view_range",
+        "discipline",
+        "show_hidden_lines",
+        "hidden_line_style",
         "hide",
         "show",
         "categories",
@@ -13895,6 +13903,7 @@ fn view_template(s: &mut Session, p: &Value) -> R {
             detail: resolved.detail,
             discipline: resolved.discipline,
             show_hidden_lines: resolved.show_hidden_lines,
+            hidden_line_style: resolved.hidden_line_style.clone(),
             style: resolved.style,
             background_grid: resolved.background_grid,
             stairs: resolved.stairs,
@@ -13942,14 +13951,21 @@ fn view_template(s: &mut Session, p: &Value) -> R {
         None => {}
     }
     // A generic template must not unexpectedly lock these new properties on existing plans.
-    for (field, group) in [("discipline", Group::Discipline), ("show_hidden_lines", Group::ShowHiddenLines)] {
+    for (field, group) in
+        [("discipline", Group::Discipline), ("show_hidden_lines", Group::ShowHiddenLines), ("hidden_line_style", Group::HiddenLineStyle)]
+    {
         if t.kind.is_some_and(|k| k != graphics::ViewKind::Plan) && p.get(field).is_some() {
             return Err(bad(c, format!("{field} applies to floor plan templates")));
         }
         let from_plan = !absent(p.get("from"))
             && t.kind == Some(graphics::ViewKind::Plan)
-            && (t.graphics.discipline != graphics::Discipline::default()
-                || t.graphics.show_hidden_lines != graphics::ShowHiddenLines::default());
+            && match group {
+                Group::HiddenLineStyle => t.graphics.hidden_line_style.is_some(),
+                _ => {
+                    t.graphics.discipline != graphics::Discipline::default()
+                        || t.graphics.show_hidden_lines != graphics::ShowHiddenLines::default()
+                }
+            };
         if was.is_none() && absent(p.get("like")) && absent(p.get("controls")) && !from_plan && p.get(field).is_none() {
             t.controls.remove(&group);
         }
@@ -46434,6 +46450,13 @@ fn line_style(s: &mut Session, p: &Value) -> R {
         }
         if let Some((id, _)) = m.elements.iter().find(|(_, e)| matches!(e, Element::DetailLine(l) if l.style == name)) {
             return Err(bad(c, format!("detail line {id} is drawn in `{name}`; give it another style first")));
+        }
+        let hidden = |g: &Graphics| g.hidden_line_style.as_ref() == Some(&name);
+        if let Some((id, _)) = m.elements.iter().find(|(_, e)| graphics::graphics_of_element(e).is_some_and(hidden)) {
+            return Err(bad(c, format!("view {id} uses `{name}` for hidden lines; change its hidden line style first")));
+        }
+        if let Some((template, _)) = m.view_templates.iter().find(|(_, t)| hidden(&t.graphics)) {
+            return Err(bad(c, format!("template `{template}` uses `{name}` for hidden lines; change its hidden line style first")));
         }
         let lineworked = |e: &Element| {
             graphics::graphics_of_element(e).is_some_and(|g| g.linework.iter().any(|l| l.style.as_deref() == Some(name.as_str())))

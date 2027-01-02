@@ -122,6 +122,8 @@ const TAG_RADIUS: f32 = 4.0;
 pub enum Part {
     #[default]
     Projection,
+    /// A projected edge waiting for a named hidden line style, before individual Linework.
+    Concealed,
     Cut,
     Text,
     Pattern,
@@ -1229,6 +1231,9 @@ impl Drawing {
         let mut last: Option<(StyleKey, ObjectStyle)> = None;
         let lines = self.prims.iter_mut().zip(self.pens.iter_mut()).zip(&self.owners).zip(&self.parts).enumerate();
         for (i, (((prim, pen), owner), part)) in lines {
+            if *part == Part::Concealed {
+                continue;
+            }
             let Some(mark) = pen.filter(|p| crate::styles::by_category(*p)) else { continue };
             let key = (*owner, subs.get(i).copied().flatten());
             if last.as_ref().is_none_or(|(k, _)| *k != key) {
@@ -1252,6 +1257,10 @@ impl Drawing {
                 drawn.push((i, pattern));
             }
         }
+        self.expand_patterns(drawn, px_per_mm);
+    }
+
+    fn expand_patterns(&mut self, drawn: Vec<(usize, &crate::lines::LinePattern)>, px_per_mm: f32) {
         if drawn.is_empty() {
             return;
         }
@@ -8766,6 +8775,7 @@ fn plan_raw_with_shapes(
     d.stage(stage::UNION);
     // What it has drawn so far lies below the cut: the lines to draw again where the cut covers them.
     let show_hidden = !up && resolved.shows_hidden_lines();
+    let hidden_part = if resolved.hidden_line_style.is_some() { Part::Concealed } else { Part::Projection };
     let below = if show_hidden && !outlines.is_empty() { hidden::below(&d) } else { Vec::new() };
     // Poché first, then the outlines over it, but for where walls meet at their joins: only the edge
     // of their union is inked (`cut_edges`). The union is filled first, as one for each colour the
@@ -9159,7 +9169,7 @@ fn plan_raw_with_shapes(
         }
     }
     d.stage(stage::HIDDEN);
-    hidden::draw(&mut d, m, &look, below, &outlines);
+    hidden::draw(&mut d, m, &look, below, &outlines, hidden_part);
     let mut room_labels = Vec::new();
     d.stage(stage::PROJECTION);
     for (&id, e) in all().filter(|(id, _)| shown(**id)) {
@@ -9452,7 +9462,7 @@ fn plan_raw_with_shapes(
                 }
             }
         }
-        covers.hide(&mut d, show_hidden);
+        covers.hide(&mut d, show_hidden.then_some(hidden_part));
     }
     // A name slid in along its own trace cuts it, as an elevation's names do; one beside it leaves it whole.
     cut_traces(&mut d, &lettered.on_trace);
@@ -9702,6 +9712,9 @@ pub(crate) fn plan_finish(
     system_colours(&mut d, m);
     look.dress(&mut d);
     if let Some(g) = crate::graphics::graphics_of(m, key) {
+        if let Some(st) = g.resolved(m).hidden_line_style.as_ref().and_then(|name| m.line_styles.get(name)) {
+            hidden::style(&mut d, m, st);
+        }
         linework(&mut d, m, &g.linework);
     }
     d.fade_owned(underlay, look.fade());
