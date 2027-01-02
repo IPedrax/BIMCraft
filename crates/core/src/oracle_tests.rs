@@ -490,6 +490,7 @@ const NOT_EDITED_AT_RANDOM: &[&str] = &[
     "rebardetail",
     "refplane",
     "repeatingdetail",
+    "revisioncloud",
     "roomseparator",
     "scopebox",
     "section",

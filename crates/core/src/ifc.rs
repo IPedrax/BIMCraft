@@ -110,8 +110,8 @@ const PLANTS_MATERIALS: u64 = 122;
 const PLANTS_PROPERTIES: u64 = 123;
 const PLANTS_DEFINES: u64 = 124;
 /// What a placed family says of its capacity, its airflow and how it hangs (`ifc/hvac.rs`).
-const HVAC_PSET: u64 = 135;
-const HVAC_DEFINES: u64 = 136;
+const HVAC_PSET: u64 = 138;
+const HVAC_DEFINES: u64 = 139;
 const DISTRIBUTION_SERVES: u64 = 81;
 const CIRCUIT_MEMBERS: u64 = 82;
 const CLASSIFIED: u64 = 83;
@@ -168,7 +168,7 @@ const PORT: u64 = 132;
 const PORT_NESTS: u64 = 133;
 const PORT_JOINS: u64 = 134;
 /// The reinforcing bars of one steel, each steel's a relation of its own.
-const REBAR_MATERIALS: u64 = 135;
+const REBAR_MATERIALS: u64 = 144;
 
 /// Site footprint metadata in curve order: Names, Guids and Levels (native GUIDs).
 pub const PROPERTY_LINES: &str = "BIMCraft_PropertyLines";
@@ -4715,7 +4715,10 @@ mod tests {
         // Two roles of one number give two things written for one element (a wall's property set and a distribution
         // system keyed to the same number) one GlobalId, which a reader takes for one object.
         let mut seen: BTreeMap<u64, &str> = BTreeMap::new();
-        for line in include_str!("ifc.rs").lines() {
+        // The modules under it write with the same numbers.
+        let sources =
+            [include_str!("ifc.rs"), include_str!("ifc/members.rs"), include_str!("ifc/hvac.rs"), include_str!("ifc/coverings.rs")];
+        for line in sources.iter().flat_map(|s| s.lines()) {
             let Some((name, value)) = line.strip_prefix("const ").and_then(|rest| rest.split_once(": u64 = ")) else { continue };
             let n: u64 = value.trim_end_matches(';').parse().unwrap_or_else(|_| panic!("{line}"));
             if let Some(other) = seen.insert(n, name) {

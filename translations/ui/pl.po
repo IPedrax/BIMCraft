@@ -321,7 +321,7 @@ msgstr "Modele 3D"
 msgid "3D Perspective"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:987
+#: crates/ui-egui/src/draw.rs:1004
 #: crates/ui-egui/src/lib.rs:3888
 #: crates/ui-egui/src/shortcuts.rs:587
 msgid "3D Revision Cloud"
@@ -1819,12 +1819,12 @@ msgstr ""
 msgid "Add Value"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1461
+#: crates/ui-egui/src/draw.rs:1462
 #: crates/ui-egui/src/sketch.rs:2864
 msgid "Add Vertex"
 msgstr "Dodaj wierzchołek"
 
-#: crates/ui-egui/src/draw.rs:1462
+#: crates/ui-egui/src/draw.rs:1463
 msgid "Add Vertex: click a polyline or a spline where a vertex goes; a spline keeps its shape"
 msgstr "Dodaj wierzchołek: kliknij polilinę lub krzywą w miejscu, gdzie ma być wierzchołek; krzywa zachowuje swój kształt"
 
@@ -3298,7 +3298,7 @@ msgstr "Długość łuku"
 msgid "Arc Length Dimension: pick a curved wall or an arc, then click where the dimension's arc goes"
 msgstr "Wymiar długości łuku: wybierz zakrzywioną ścianę lub łuk, a następnie kliknij miejsce, gdzie ma przejść łuk wymiaru"
 
-#: crates/ui-egui/src/draw.rs:1072
+#: crates/ui-egui/src/draw.rs:1073
 msgid "Arc Length:"
 msgstr "Długość łuku:"
 
@@ -9445,11 +9445,11 @@ msgid "Convert Lines: {} made symbolic profile lines, {} made profile lines"
 msgstr ""
 
 #: crates/core/src/commands.rs:5670
-#: crates/ui-egui/src/draw.rs:1488
+#: crates/ui-egui/src/draw.rs:1489
 msgid "Convert Spline"
 msgstr "Przekształć splajn"
 
-#: crates/ui-egui/src/draw.rs:1486
+#: crates/ui-egui/src/draw.rs:1487
 msgid "Convert Spline: a spline through points becomes the same curve by its control points, or one by its control points a spline through points"
 msgstr "Przekształć splajn: splajn przechodzący przez punkty staje się tą samą krzywą określoną punktami kontrolnymi lub splajn określony punktami kontrolnymi staje się splajnem przechodzącym przez punkty"
 
@@ -10072,7 +10072,7 @@ msgstr "Utwórz grupę"
 msgid "Create Group (GP): select model elements, or a view's detail lines, regions, notes and dimensions; of a mixed selection, it asks which kind to group"
 msgstr "Utwórz grupę (GP): zaznacz elementy modelu albo linie detali, wypełnione obszary, notatki i wymiary widoku; jeśli zaznaczenie zawiera różne typy, wybierz typ grupy"
 
-#: crates/ui-egui/src/draw.rs:1005
+#: crates/ui-egui/src/draw.rs:995
 msgid "Create Group (GP): the selected detail lines, filled regions, notes and dimensions made one detail group"
 msgstr "Utwórz grupę (GP): zaznaczone linie detali, wypełnione obszary, notatki i wymiary połączone w jedną grupę detali"
 
@@ -11212,11 +11212,11 @@ msgstr "Usuń je również"
 msgid "Delete Type"
 msgstr "Usuń typ"
 
-#: crates/ui-egui/src/draw.rs:1467
+#: crates/ui-egui/src/draw.rs:1468
 msgid "Delete Vertex"
 msgstr "Usuń wierzchołek"
 
-#: crates/ui-egui/src/draw.rs:1468
+#: crates/ui-egui/src/draw.rs:1469
 msgid "Delete Vertex: click a polyline's corner or a spline's point to take it out"
 msgstr "Usuń wierzchołek: kliknij narożnik polilinii lub punkt splajnu, aby go usunąć"
 
@@ -11582,13 +11582,13 @@ msgstr ""
 msgid "Detail Component: a detail item's type, drawn at its size in the building, where you click; Space turns it"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:997
+#: crates/ui-egui/src/draw.rs:987
 #: crates/ui-egui/src/editor/document.rs:3551
 #: crates/ui-rune/src/messages.rs:112
 msgid "Detail Group"
 msgstr "Grupa detali"
 
-#: crates/ui-egui/src/draw.rs:996
+#: crates/ui-egui/src/draw.rs:986
 msgid "Detail Group: click to place the group on the Options Bar"
 msgstr "Grupa detali: kliknij, aby umieścić grupę na pasku opcji"
 
@@ -12526,7 +12526,7 @@ msgstr ""
 msgid "Draw a property line first: Site > Property Line."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:984
+#: crates/ui-egui/src/draw.rs:1001
 msgid "Draw a revision cloud between two plan corners. It extends to the next level. Edit its bounds in Properties."
 msgstr ""
 
@@ -19746,7 +19746,7 @@ msgstr ""
 msgid "It can't be offset by so much: an arc or a circle would close up."
 msgstr "Nie można jej tak bardzo odsunąć: łuk lub okrąg zamknąłby się."
 
-#: crates/ui-egui/src/draw.rs:1409
+#: crates/ui-egui/src/draw.rs:1410
 msgid "It can't be offset: give a distance, and pick a line, an arc, a polyline or a circle."
 msgstr "Nie można jej odsunąć: podaj odległość, a następnie wskaż linię, łuk, polilinię lub okrąg."
 
@@ -24760,7 +24760,7 @@ msgstr ""
 msgid "No Type"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1052
+#: crates/ui-egui/src/draw.rs:1053
 msgid "No annotation family is loaded: make one with File > New > Family > Generic Annotation, or load one."
 msgstr ""
 
@@ -24812,7 +24812,7 @@ msgstr ""
 msgid "No design option sets yet: New Set makes one."
 msgstr "Brak zestawów wariantów projektu: kliknij Nowy zestaw, aby utworzyć zestaw."
 
-#: crates/ui-egui/src/draw.rs:1028
+#: crates/ui-egui/src/draw.rs:1029
 msgid "No detail item family is loaded: make one with File > New > Family > Detail Items, or load one."
 msgstr ""
 
@@ -26477,7 +26477,7 @@ msgstr "Tylko wymiar pojedynczego segmentu przyjmuje wartość."
 msgid "Only a parameter that labels a dimension, and that no formula works out, can be locked."
 msgstr "Zablokować można tylko parametr opisujący wymiar, którego nie oblicza żadna formuła."
 
-#: crates/ui-egui/src/draw.rs:1524
+#: crates/ui-egui/src/draw.rs:1525
 msgid "Only a polyline or a spline takes a vertex, and a line keeps its two ends."
 msgstr "Wierzchołek można dodać tylko do polilinii lub splajnu; linia zachowuje dwa końce."
 
@@ -31805,12 +31805,12 @@ msgstr "Powiel schody na każdym kolejnym poziomie; na każdej kondygnacji będz
 
 #: crates/core/src/commands.rs:5924
 #: crates/ui-egui/src/browser.rs:2619
-#: crates/ui-egui/src/draw.rs:1002
+#: crates/ui-egui/src/draw.rs:992
 #: crates/ui-rune/src/views.rs:682
 msgid "Repeating Detail"
 msgstr "Detal powtarzalny"
 
-#: crates/ui-egui/src/draw.rs:1000
+#: crates/ui-egui/src/draw.rs:990
 msgid "Repeating Detail: click its start and end; the group on the Options Bar repeats along it every spacing"
 msgstr "Detal powtarzalny: kliknij początek i koniec; grupa z paska opcji będzie powtarzana wzdłuż linii w podanym odstępie"
 
@@ -32348,7 +32348,7 @@ msgstr "Rewizja {}, aktualna"
 msgid "Revision {}. The file can't be read."
 msgstr "Rewizja {}. Nie można odczytać pliku."
 
-#: crates/ui-egui/src/draw.rs:1070
+#: crates/ui-egui/src/draw.rs:1071
 msgid "Revision:"
 msgstr "Rewizja:"
 
@@ -36517,7 +36517,7 @@ msgstr ""
 msgid "Split Where the Shape Changes"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1359
+#: crates/ui-egui/src/draw.rs:1360
 #: crates/ui-egui/src/editor/modify.rs:1980
 msgid "Split between the line's ends."
 msgstr "Podziel między końcami linii."
@@ -38798,7 +38798,7 @@ msgstr "Aktywna lokalizacja zostaje ustawiona na podstawie współrzędnych skan
 msgid "The agent gave no answer."
 msgstr "Agent nie udzielił odpowiedzi."
 
-#: crates/ui-egui/src/draw.rs:1251
+#: crates/ui-egui/src/draw.rs:1252
 msgid "The arc doesn't fit: pick two straight lines that meet at an angle, long enough for it."
 msgstr "Łuk nie pasuje: wybierz dwie proste linie, które łączą się pod kątem i są wystarczająco długie."
 
@@ -39527,7 +39527,7 @@ msgstr ""
 msgid "The lines are shown in red."
 msgstr "Linie są wyświetlane na czerwono."
 
-#: crates/ui-egui/src/draw.rs:1437
+#: crates/ui-egui/src/draw.rs:1438
 #: crates/ui-egui/src/editor/modify.rs:1966
 msgid "The lines don't meet: they're parallel, or an arc's circle misses the other."
 msgstr "Linie się nie stykają: są równoległe albo okrąg łuku nie przecina drugiej linii."
@@ -45114,7 +45114,7 @@ msgstr ""
 msgid "Width on paper, mm:"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1064
+#: crates/ui-egui/src/draw.rs:1065
 #: crates/ui-egui/src/framing_ui.rs:420
 #: crates/ui-egui/src/lib.rs:10922
 #: crates/ui-egui/src/lib.rs:10991
@@ -45843,7 +45843,7 @@ msgstr "`{}` nie jest wysokością"
 #: crates/ui-egui/src/draw.rs:426
 #: crates/ui-egui/src/draw.rs:427
 #: crates/ui-egui/src/draw.rs:428
-#: crates/ui-egui/src/draw.rs:1182
+#: crates/ui-egui/src/draw.rs:1183
 #: crates/ui-egui/src/editor/typed.rs:144
 #: crates/ui-egui/src/framing_ui.rs:744
 #: crates/ui-egui/src/framing_ui.rs:759

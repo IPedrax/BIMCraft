@@ -72,7 +72,7 @@ mod tests {
         // the papers of the views lie under all of them.
         // Issue 1310 did too: the column's cut has the fill of the cut's union over its own, as its plan draws it.
         let hash = omitted.iter().fold(0xcbf29ce484222325_u64, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x100000001b3));
-        assert_eq!(hash, 0x94dd_f382_9e0d_260b);
+        assert_eq!(hash, 0x77c6_6c1b_f430_6586);
         assert!(omitted == export(&mut s, dir, "off", "pdf", "A101", Some(false), false));
         let on = export(&mut s, dir, "on", "pdf", "A101", Some(true), false);
         let legacy = stroke_widths_mm(omitted);

@@ -322,7 +322,7 @@ msgstr "3D-modellen"
 msgid "3D Perspective"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:987
+#: crates/ui-egui/src/draw.rs:1004
 #: crates/ui-egui/src/lib.rs:3888
 #: crates/ui-egui/src/shortcuts.rs:587
 msgid "3D Revision Cloud"
@@ -1820,12 +1820,12 @@ msgstr ""
 msgid "Add Value"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1461
+#: crates/ui-egui/src/draw.rs:1462
 #: crates/ui-egui/src/sketch.rs:2864
 msgid "Add Vertex"
 msgstr "Hoekpunt toevoegen"
 
-#: crates/ui-egui/src/draw.rs:1462
+#: crates/ui-egui/src/draw.rs:1463
 msgid "Add Vertex: click a polyline or a spline where a vertex goes; a spline keeps its shape"
 msgstr "Hoekpunt toevoegen: klik op een polylijn of een spline waar een hoekpunt komt; een spline behoudt zijn vorm"
 
@@ -3299,7 +3299,7 @@ msgstr "Booglengte"
 msgid "Arc Length Dimension: pick a curved wall or an arc, then click where the dimension's arc goes"
 msgstr "Booglengtemaatlijn: kies een gebogen wand of een boog en klik waar de boog van de maatlijn komt"
 
-#: crates/ui-egui/src/draw.rs:1072
+#: crates/ui-egui/src/draw.rs:1073
 msgid "Arc Length:"
 msgstr "Booglengte:"
 
@@ -9446,11 +9446,11 @@ msgid "Convert Lines: {} made symbolic profile lines, {} made profile lines"
 msgstr ""
 
 #: crates/core/src/commands.rs:5670
-#: crates/ui-egui/src/draw.rs:1488
+#: crates/ui-egui/src/draw.rs:1489
 msgid "Convert Spline"
 msgstr "Spline omzetten"
 
-#: crates/ui-egui/src/draw.rs:1486
+#: crates/ui-egui/src/draw.rs:1487
 msgid "Convert Spline: a spline through points becomes the same curve by its control points, or one by its control points a spline through points"
 msgstr "Spline omzetten: een spline door punten wordt dezelfde kromme met zijn controlepunten, of een spline met controlepunten een spline door punten"
 
@@ -10073,7 +10073,7 @@ msgstr "Groep maken"
 msgid "Create Group (GP): select model elements, or a view's detail lines, regions, notes and dimensions; of a mixed selection, it asks which kind to group"
 msgstr "Groep maken (GP): selecteer modelelementen, of de detaillijnen, gebieden, notities en maatlijnen van een weergave; bij een gemengde selectie wordt gevraagd welk soort te groeperen"
 
-#: crates/ui-egui/src/draw.rs:1005
+#: crates/ui-egui/src/draw.rs:995
 msgid "Create Group (GP): the selected detail lines, filled regions, notes and dimensions made one detail group"
 msgstr "Groep maken (GP): de geselecteerde detaillijnen, gevulde gebieden, notities en maatlijnen samen tot één detailgroep"
 
@@ -11213,11 +11213,11 @@ msgstr "Ook verwijderen"
 msgid "Delete Type"
 msgstr "Type verwijderen"
 
-#: crates/ui-egui/src/draw.rs:1467
+#: crates/ui-egui/src/draw.rs:1468
 msgid "Delete Vertex"
 msgstr "Hoekpunt verwijderen"
 
-#: crates/ui-egui/src/draw.rs:1468
+#: crates/ui-egui/src/draw.rs:1469
 msgid "Delete Vertex: click a polyline's corner or a spline's point to take it out"
 msgstr "Hoekpunt verwijderen: klik op een hoek van een polylijn of een punt van een spline om het weg te nemen"
 
@@ -11583,13 +11583,13 @@ msgstr ""
 msgid "Detail Component: a detail item's type, drawn at its size in the building, where you click; Space turns it"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:997
+#: crates/ui-egui/src/draw.rs:987
 #: crates/ui-egui/src/editor/document.rs:3551
 #: crates/ui-rune/src/messages.rs:112
 msgid "Detail Group"
 msgstr "Detailgroep"
 
-#: crates/ui-egui/src/draw.rs:996
+#: crates/ui-egui/src/draw.rs:986
 msgid "Detail Group: click to place the group on the Options Bar"
 msgstr "Detailgroep: klik om de groep van de optiebalk te plaatsen"
 
@@ -12527,7 +12527,7 @@ msgstr ""
 msgid "Draw a property line first: Site > Property Line."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:984
+#: crates/ui-egui/src/draw.rs:1001
 msgid "Draw a revision cloud between two plan corners. It extends to the next level. Edit its bounds in Properties."
 msgstr ""
 
@@ -19747,7 +19747,7 @@ msgstr ""
 msgid "It can't be offset by so much: an arc or a circle would close up."
 msgstr "Zo ver kan het niet verschoven worden: een boog of cirkel zou dichtklappen."
 
-#: crates/ui-egui/src/draw.rs:1409
+#: crates/ui-egui/src/draw.rs:1410
 msgid "It can't be offset: give a distance, and pick a line, an arc, a polyline or a circle."
 msgstr "Kan niet verschoven worden: geef een afstand en kies een lijn, een boog, een polylijn of een cirkel."
 
@@ -24761,7 +24761,7 @@ msgstr ""
 msgid "No Type"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1052
+#: crates/ui-egui/src/draw.rs:1053
 msgid "No annotation family is loaded: make one with File > New > Family > Generic Annotation, or load one."
 msgstr ""
 
@@ -24813,7 +24813,7 @@ msgstr ""
 msgid "No design option sets yet: New Set makes one."
 msgstr "Nog geen sets ontwerpopties: met Nieuwe set maak je er een."
 
-#: crates/ui-egui/src/draw.rs:1028
+#: crates/ui-egui/src/draw.rs:1029
 msgid "No detail item family is loaded: make one with File > New > Family > Detail Items, or load one."
 msgstr ""
 
@@ -26478,7 +26478,7 @@ msgstr "Alleen een maatlijn met één segment krijgt een waarde."
 msgid "Only a parameter that labels a dimension, and that no formula works out, can be locked."
 msgstr "Alleen een parameter die een maatlijn labelt en die door geen formule wordt berekend, kan worden vergrendeld."
 
-#: crates/ui-egui/src/draw.rs:1524
+#: crates/ui-egui/src/draw.rs:1525
 msgid "Only a polyline or a spline takes a vertex, and a line keeps its two ends."
 msgstr "Alleen een polylijn of een spline neemt een hoekpunt, en een lijn behoudt haar twee uiteinden."
 
@@ -31806,12 +31806,12 @@ msgstr "De trap op elk niveau naar boven herhalen, elke verdieping met zoveel op
 
 #: crates/core/src/commands.rs:5924
 #: crates/ui-egui/src/browser.rs:2619
-#: crates/ui-egui/src/draw.rs:1002
+#: crates/ui-egui/src/draw.rs:992
 #: crates/ui-rune/src/views.rs:682
 msgid "Repeating Detail"
 msgstr "Herhaald detail"
 
-#: crates/ui-egui/src/draw.rs:1000
+#: crates/ui-egui/src/draw.rs:990
 msgid "Repeating Detail: click its start and end; the group on the Options Bar repeats along it every spacing"
 msgstr "Herhaald detail: klik op het begin en het einde; de groep in de optiebalk herhaalt zich ertussen om de afstand"
 
@@ -32349,7 +32349,7 @@ msgstr "Revisie {}, up-to-date"
 msgid "Revision {}. The file can't be read."
 msgstr "Revisie {}. Het bestand kan niet gelezen worden."
 
-#: crates/ui-egui/src/draw.rs:1070
+#: crates/ui-egui/src/draw.rs:1071
 msgid "Revision:"
 msgstr "Revisie:"
 
@@ -36518,7 +36518,7 @@ msgstr ""
 msgid "Split Where the Shape Changes"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1359
+#: crates/ui-egui/src/draw.rs:1360
 #: crates/ui-egui/src/editor/modify.rs:1980
 msgid "Split between the line's ends."
 msgstr "Splitsen tussen de uiteinden van de lijn."
@@ -38799,7 +38799,7 @@ msgstr "In plaats daarvan wordt de actieve locatie uit de scan overgenomen, zoda
 msgid "The agent gave no answer."
 msgstr "De agent gaf geen antwoord."
 
-#: crates/ui-egui/src/draw.rs:1251
+#: crates/ui-egui/src/draw.rs:1252
 msgid "The arc doesn't fit: pick two straight lines that meet at an angle, long enough for it."
 msgstr "De boog past niet: kies twee rechte lijnen die onder een hoek samenkomen, lang genoeg ervoor."
 
@@ -39528,7 +39528,7 @@ msgstr ""
 msgid "The lines are shown in red."
 msgstr "De lijnen worden in rood getoond."
 
-#: crates/ui-egui/src/draw.rs:1437
+#: crates/ui-egui/src/draw.rs:1438
 #: crates/ui-egui/src/editor/modify.rs:1966
 msgid "The lines don't meet: they're parallel, or an arc's circle misses the other."
 msgstr "De lijnen komen niet samen: ze zijn evenwijdig, of de cirkel van een boog mist de andere."
@@ -45115,7 +45115,7 @@ msgstr ""
 msgid "Width on paper, mm:"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1064
+#: crates/ui-egui/src/draw.rs:1065
 #: crates/ui-egui/src/framing_ui.rs:420
 #: crates/ui-egui/src/lib.rs:10922
 #: crates/ui-egui/src/lib.rs:10991
@@ -45844,7 +45844,7 @@ msgstr "`{}` is geen hoogte"
 #: crates/ui-egui/src/draw.rs:426
 #: crates/ui-egui/src/draw.rs:427
 #: crates/ui-egui/src/draw.rs:428
-#: crates/ui-egui/src/draw.rs:1182
+#: crates/ui-egui/src/draw.rs:1183
 #: crates/ui-egui/src/editor/typed.rs:144
 #: crates/ui-egui/src/framing_ui.rs:744
 #: crates/ui-egui/src/framing_ui.rs:759

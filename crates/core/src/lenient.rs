@@ -54,6 +54,7 @@ pub fn element(category: &str, v: &Value) -> Vec<String> {
         "framingsystem" => FramingSystem,
         "part" => crate::parts::BuildingPart,
         "truss" => crate::truss::Truss,
+        "revisioncloud" => crate::revisions::ElementCloud,
     }
 }
 

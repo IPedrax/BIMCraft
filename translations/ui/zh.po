@@ -322,7 +322,7 @@ msgstr ""
 msgid "3D Perspective"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:987
+#: crates/ui-egui/src/draw.rs:1004
 #: crates/ui-egui/src/lib.rs:3888
 #: crates/ui-egui/src/shortcuts.rs:587
 msgid "3D Revision Cloud"
@@ -1820,12 +1820,12 @@ msgstr ""
 msgid "Add Value"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1461
+#: crates/ui-egui/src/draw.rs:1462
 #: crates/ui-egui/src/sketch.rs:2864
 msgid "Add Vertex"
 msgstr "添加顶点"
 
-#: crates/ui-egui/src/draw.rs:1462
+#: crates/ui-egui/src/draw.rs:1463
 msgid "Add Vertex: click a polyline or a spline where a vertex goes; a spline keeps its shape"
 msgstr "添加顶点：在多段线或样条曲线上单击要添加顶点的位置；样条曲线形状不变"
 
@@ -3299,7 +3299,7 @@ msgstr "弧长"
 msgid "Arc Length Dimension: pick a curved wall or an arc, then click where the dimension's arc goes"
 msgstr "弧长尺寸标注：拾取弧形墙或圆弧，然后单击尺寸标注弧线所在位置"
 
-#: crates/ui-egui/src/draw.rs:1072
+#: crates/ui-egui/src/draw.rs:1073
 msgid "Arc Length:"
 msgstr "弧长："
 
@@ -9446,11 +9446,11 @@ msgid "Convert Lines: {} made symbolic profile lines, {} made profile lines"
 msgstr ""
 
 #: crates/core/src/commands.rs:5670
-#: crates/ui-egui/src/draw.rs:1488
+#: crates/ui-egui/src/draw.rs:1489
 msgid "Convert Spline"
 msgstr "转换样条曲线"
 
-#: crates/ui-egui/src/draw.rs:1486
+#: crates/ui-egui/src/draw.rs:1487
 msgid "Convert Spline: a spline through points becomes the same curve by its control points, or one by its control points a spline through points"
 msgstr "转换样条曲线：通过点的样条曲线变为相同的控制点样条曲线，或控制点样条曲线变为通过点的样条曲线"
 
@@ -10073,7 +10073,7 @@ msgstr "创建组"
 msgid "Create Group (GP): select model elements, or a view's detail lines, regions, notes and dimensions; of a mixed selection, it asks which kind to group"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1005
+#: crates/ui-egui/src/draw.rs:995
 msgid "Create Group (GP): the selected detail lines, filled regions, notes and dimensions made one detail group"
 msgstr ""
 
@@ -11213,11 +11213,11 @@ msgstr ""
 msgid "Delete Type"
 msgstr "删除类型"
 
-#: crates/ui-egui/src/draw.rs:1467
+#: crates/ui-egui/src/draw.rs:1468
 msgid "Delete Vertex"
 msgstr "删除顶点"
 
-#: crates/ui-egui/src/draw.rs:1468
+#: crates/ui-egui/src/draw.rs:1469
 msgid "Delete Vertex: click a polyline's corner or a spline's point to take it out"
 msgstr "删除顶点：单击多段线的角点或样条曲线的点将其删除"
 
@@ -11583,13 +11583,13 @@ msgstr ""
 msgid "Detail Component: a detail item's type, drawn at its size in the building, where you click; Space turns it"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:997
+#: crates/ui-egui/src/draw.rs:987
 #: crates/ui-egui/src/editor/document.rs:3551
 #: crates/ui-rune/src/messages.rs:112
 msgid "Detail Group"
 msgstr "详图组"
 
-#: crates/ui-egui/src/draw.rs:996
+#: crates/ui-egui/src/draw.rs:986
 msgid "Detail Group: click to place the group on the Options Bar"
 msgstr "详图组：单击以放置选项栏中的组"
 
@@ -12527,7 +12527,7 @@ msgstr ""
 msgid "Draw a property line first: Site > Property Line."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:984
+#: crates/ui-egui/src/draw.rs:1001
 msgid "Draw a revision cloud between two plan corners. It extends to the next level. Edit its bounds in Properties."
 msgstr ""
 
@@ -19747,7 +19747,7 @@ msgstr ""
 msgid "It can't be offset by so much: an arc or a circle would close up."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1409
+#: crates/ui-egui/src/draw.rs:1410
 msgid "It can't be offset: give a distance, and pick a line, an arc, a polyline or a circle."
 msgstr "无法偏移：请输入距离，并拾取直线、圆弧、多段线或圆。"
 
@@ -24761,7 +24761,7 @@ msgstr ""
 msgid "No Type"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1052
+#: crates/ui-egui/src/draw.rs:1053
 msgid "No annotation family is loaded: make one with File > New > Family > Generic Annotation, or load one."
 msgstr ""
 
@@ -24813,7 +24813,7 @@ msgstr ""
 msgid "No design option sets yet: New Set makes one."
 msgstr "尚无设计选项集：点击“新建选项集”创建一个。"
 
-#: crates/ui-egui/src/draw.rs:1028
+#: crates/ui-egui/src/draw.rs:1029
 msgid "No detail item family is loaded: make one with File > New > Family > Detail Items, or load one."
 msgstr ""
 
@@ -26478,7 +26478,7 @@ msgstr ""
 msgid "Only a parameter that labels a dimension, and that no formula works out, can be locked."
 msgstr "只有标记了尺寸标注且不由公式计算的参数才能锁定。"
 
-#: crates/ui-egui/src/draw.rs:1524
+#: crates/ui-egui/src/draw.rs:1525
 msgid "Only a polyline or a spline takes a vertex, and a line keeps its two ends."
 msgstr "只有多段线和样条曲线可以添加顶点，直线保留其两个端点。"
 
@@ -31806,12 +31806,12 @@ msgstr ""
 
 #: crates/core/src/commands.rs:5924
 #: crates/ui-egui/src/browser.rs:2619
-#: crates/ui-egui/src/draw.rs:1002
+#: crates/ui-egui/src/draw.rs:992
 #: crates/ui-rune/src/views.rs:682
 msgid "Repeating Detail"
 msgstr "重复详图"
 
-#: crates/ui-egui/src/draw.rs:1000
+#: crates/ui-egui/src/draw.rs:990
 msgid "Repeating Detail: click its start and end; the group on the Options Bar repeats along it every spacing"
 msgstr "重复详图：单击起点和终点；选项栏中的组沿其按间距重复"
 
@@ -32349,7 +32349,7 @@ msgstr ""
 msgid "Revision {}. The file can't be read."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1070
+#: crates/ui-egui/src/draw.rs:1071
 msgid "Revision:"
 msgstr "修订："
 
@@ -36518,7 +36518,7 @@ msgstr ""
 msgid "Split Where the Shape Changes"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1359
+#: crates/ui-egui/src/draw.rs:1360
 #: crates/ui-egui/src/editor/modify.rs:1980
 msgid "Split between the line's ends."
 msgstr "请在线的两端之间拆分。"
@@ -38799,7 +38799,7 @@ msgstr ""
 msgid "The agent gave no answer."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1251
+#: crates/ui-egui/src/draw.rs:1252
 msgid "The arc doesn't fit: pick two straight lines that meet at an angle, long enough for it."
 msgstr "圆弧放不下：请拾取两条以一定角度相交、且足够长的直线。"
 
@@ -39528,7 +39528,7 @@ msgstr ""
 msgid "The lines are shown in red."
 msgstr "这些线以红色显示。"
 
-#: crates/ui-egui/src/draw.rs:1437
+#: crates/ui-egui/src/draw.rs:1438
 #: crates/ui-egui/src/editor/modify.rs:1966
 msgid "The lines don't meet: they're parallel, or an arc's circle misses the other."
 msgstr "两条线不相交：它们平行，或圆弧所在的圆与另一条线不相交。"
@@ -45115,7 +45115,7 @@ msgstr ""
 msgid "Width on paper, mm:"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1064
+#: crates/ui-egui/src/draw.rs:1065
 #: crates/ui-egui/src/framing_ui.rs:420
 #: crates/ui-egui/src/lib.rs:10922
 #: crates/ui-egui/src/lib.rs:10991
@@ -45844,7 +45844,7 @@ msgstr "`{}` 不是有效的高度"
 #: crates/ui-egui/src/draw.rs:426
 #: crates/ui-egui/src/draw.rs:427
 #: crates/ui-egui/src/draw.rs:428
-#: crates/ui-egui/src/draw.rs:1182
+#: crates/ui-egui/src/draw.rs:1183
 #: crates/ui-egui/src/editor/typed.rs:144
 #: crates/ui-egui/src/framing_ui.rs:744
 #: crates/ui-egui/src/framing_ui.rs:759

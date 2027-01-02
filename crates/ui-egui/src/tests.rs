@@ -4730,7 +4730,8 @@ fn project_units_and_each_kinds_format_are_said_in_portuguese() {
     h.state_mut().open_project_units();
     h.run();
     for word in ["Disciplina", "Formato", "Densidade de massa", "Tempo", "Velocidade", "Moeda", "Símbolo decimal/separador de milhar:"] {
-        assert!(h.query_by_label(word).is_some(), "{word}");
+        // Properties says some of them too.
+        assert!(h.query_all_by_label(word).count() > 0, "{word}");
     }
     for word in ["Discipline", "Common", "Format", "Mass Density", "Time", "Speed", "Currency", "Decimal symbol/digit grouping:"] {
         assert!(h.query_by_label(word).is_none(), "{word} in English");

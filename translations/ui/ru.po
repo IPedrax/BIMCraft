@@ -322,7 +322,7 @@ msgstr "3D-модели"
 msgid "3D Perspective"
 msgstr "Перспектива"
 
-#: crates/ui-egui/src/draw.rs:987
+#: crates/ui-egui/src/draw.rs:1004
 #: crates/ui-egui/src/lib.rs:3888
 #: crates/ui-egui/src/shortcuts.rs:587
 msgid "3D Revision Cloud"
@@ -1820,12 +1820,12 @@ msgstr ""
 msgid "Add Value"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1461
+#: crates/ui-egui/src/draw.rs:1462
 #: crates/ui-egui/src/sketch.rs:2864
 msgid "Add Vertex"
 msgstr "Добавить вершину"
 
-#: crates/ui-egui/src/draw.rs:1462
+#: crates/ui-egui/src/draw.rs:1463
 msgid "Add Vertex: click a polyline or a spline where a vertex goes; a spline keeps its shape"
 msgstr "Укажите на полилинии или сплайне место новой вершины. Форма сплайна сохранится"
 
@@ -3299,7 +3299,7 @@ msgstr "Длина дуги"
 msgid "Arc Length Dimension: pick a curved wall or an arc, then click where the dimension's arc goes"
 msgstr "Размер длины дуги. Выберите криволинейную стену или дугу, затем укажите место размерной дуги"
 
-#: crates/ui-egui/src/draw.rs:1072
+#: crates/ui-egui/src/draw.rs:1073
 msgid "Arc Length:"
 msgstr "Длина дуги:"
 
@@ -9446,11 +9446,11 @@ msgid "Convert Lines: {} made symbolic profile lines, {} made profile lines"
 msgstr ""
 
 #: crates/core/src/commands.rs:5670
-#: crates/ui-egui/src/draw.rs:1488
+#: crates/ui-egui/src/draw.rs:1489
 msgid "Convert Spline"
 msgstr "Преобразовать сплайн"
 
-#: crates/ui-egui/src/draw.rs:1486
+#: crates/ui-egui/src/draw.rs:1487
 msgid "Convert Spline: a spline through points becomes the same curve by its control points, or one by its control points a spline through points"
 msgstr "Преобразовать сплайн по точкам в сплайн по управляющим точкам или обратно с сохранением формы кривой"
 
@@ -10073,7 +10073,7 @@ msgstr "Создать группу"
 msgid "Create Group (GP): select model elements, or a view's detail lines, regions, notes and dimensions; of a mixed selection, it asks which kind to group"
 msgstr "Создать группу (GP). Выберите элементы модели или линии детализации, области, примечания и размеры одного вида. При смешанном выборе укажите тип группы"
 
-#: crates/ui-egui/src/draw.rs:1005
+#: crates/ui-egui/src/draw.rs:995
 msgid "Create Group (GP): the selected detail lines, filled regions, notes and dimensions made one detail group"
 msgstr "Создать группу (GP) из выбранных линий детализации, областей заливки, примечаний и размеров"
 
@@ -11213,11 +11213,11 @@ msgstr "Также удалить"
 msgid "Delete Type"
 msgstr "Удалить тип"
 
-#: crates/ui-egui/src/draw.rs:1467
+#: crates/ui-egui/src/draw.rs:1468
 msgid "Delete Vertex"
 msgstr "Удалить вершину"
 
-#: crates/ui-egui/src/draw.rs:1468
+#: crates/ui-egui/src/draw.rs:1469
 msgid "Delete Vertex: click a polyline's corner or a spline's point to take it out"
 msgstr "Для удаления укажите вершину полилинии или точку сплайна"
 
@@ -11583,13 +11583,13 @@ msgstr ""
 msgid "Detail Component: a detail item's type, drawn at its size in the building, where you click; Space turns it"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:997
+#: crates/ui-egui/src/draw.rs:987
 #: crates/ui-egui/src/editor/document.rs:3551
 #: crates/ui-rune/src/messages.rs:112
 msgid "Detail Group"
 msgstr "Группа узлов"
 
-#: crates/ui-egui/src/draw.rs:996
+#: crates/ui-egui/src/draw.rs:986
 msgid "Detail Group: click to place the group on the Options Bar"
 msgstr "Щёлкните для размещения группы детализации, выбранной на панели параметров"
 
@@ -12527,7 +12527,7 @@ msgstr ""
 msgid "Draw a property line first: Site > Property Line."
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:984
+#: crates/ui-egui/src/draw.rs:1001
 msgid "Draw a revision cloud between two plan corners. It extends to the next level. Edit its bounds in Properties."
 msgstr ""
 
@@ -19747,7 +19747,7 @@ msgstr ""
 msgid "It can't be offset by so much: an arc or a circle would close up."
 msgstr "Смещение слишком велико. Радиус дуги или окружности станет неположительным."
 
-#: crates/ui-egui/src/draw.rs:1409
+#: crates/ui-egui/src/draw.rs:1410
 msgid "It can't be offset: give a distance, and pick a line, an arc, a polyline or a circle."
 msgstr "Для смещения укажите расстояние и выберите отрезок, дугу, полилинию или окружность."
 
@@ -24761,7 +24761,7 @@ msgstr ""
 msgid "No Type"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1052
+#: crates/ui-egui/src/draw.rs:1053
 msgid "No annotation family is loaded: make one with File > New > Family > Generic Annotation, or load one."
 msgstr ""
 
@@ -24813,7 +24813,7 @@ msgstr ""
 msgid "No design option sets yet: New Set makes one."
 msgstr "Наборов вариантов пока нет. Нажмите «Новый набор»."
 
-#: crates/ui-egui/src/draw.rs:1028
+#: crates/ui-egui/src/draw.rs:1029
 msgid "No detail item family is loaded: make one with File > New > Family > Detail Items, or load one."
 msgstr ""
 
@@ -26478,7 +26478,7 @@ msgstr "Значение можно задать только для разме�
 msgid "Only a parameter that labels a dimension, and that no formula works out, can be locked."
 msgstr "Зафиксировать можно только параметр, который служит меткой размера и не вычисляется по формуле."
 
-#: crates/ui-egui/src/draw.rs:1524
+#: crates/ui-egui/src/draw.rs:1525
 msgid "Only a polyline or a spline takes a vertex, and a line keeps its two ends."
 msgstr "Вершины можно добавлять только к полилиниям и сплайнам. У линии должны остаться оба конца."
 
@@ -31806,12 +31806,12 @@ msgstr "Повторять лестницу на каждом уровне, по
 
 #: crates/core/src/commands.rs:5924
 #: crates/ui-egui/src/browser.rs:2619
-#: crates/ui-egui/src/draw.rs:1002
+#: crates/ui-egui/src/draw.rs:992
 #: crates/ui-rune/src/views.rs:682
 msgid "Repeating Detail"
 msgstr "Повторяющийся узел"
 
-#: crates/ui-egui/src/draw.rs:1000
+#: crates/ui-egui/src/draw.rs:990
 msgid "Repeating Detail: click its start and end; the group on the Options Bar repeats along it every spacing"
 msgstr "Повторяющийся узел. Укажите начало и конец участка. Группа с панели параметров повторится с заданным шагом"
 
@@ -32349,7 +32349,7 @@ msgstr "Редакция {} актуальна"
 msgid "Revision {}. The file can't be read."
 msgstr "Редакция {}. Не удалось прочитать файл."
 
-#: crates/ui-egui/src/draw.rs:1070
+#: crates/ui-egui/src/draw.rs:1071
 msgid "Revision:"
 msgstr "Редакция:"
 
@@ -36518,7 +36518,7 @@ msgstr "Разделить ряд ферм"
 msgid "Split Where the Shape Changes"
 msgstr "Разделить, где меняется форма"
 
-#: crates/ui-egui/src/draw.rs:1359
+#: crates/ui-egui/src/draw.rs:1360
 #: crates/ui-egui/src/editor/modify.rs:1980
 msgid "Split between the line's ends."
 msgstr "Укажите точку разделения между концами линии."
@@ -38799,7 +38799,7 @@ msgstr "Задать активное местоположение по скан
 msgid "The agent gave no answer."
 msgstr "Агент не ответил."
 
-#: crates/ui-egui/src/draw.rs:1251
+#: crates/ui-egui/src/draw.rs:1252
 msgid "The arc doesn't fit: pick two straight lines that meet at an angle, long enough for it."
 msgstr "Дуга не помещается. Выберите две достаточно длинные прямые, пересекающиеся под углом."
 
@@ -39528,7 +39528,7 @@ msgstr ""
 msgid "The lines are shown in red."
 msgstr "Линии выделены красным."
 
-#: crates/ui-egui/src/draw.rs:1437
+#: crates/ui-egui/src/draw.rs:1438
 #: crates/ui-egui/src/editor/modify.rs:1966
 msgid "The lines don't meet: they're parallel, or an arc's circle misses the other."
 msgstr "Пересечения нет. Прямые параллельны или окружность дуги не пересекает второй объект."
@@ -45115,7 +45115,7 @@ msgstr ""
 msgid "Width on paper, mm:"
 msgstr ""
 
-#: crates/ui-egui/src/draw.rs:1064
+#: crates/ui-egui/src/draw.rs:1065
 #: crates/ui-egui/src/framing_ui.rs:420
 #: crates/ui-egui/src/lib.rs:10922
 #: crates/ui-egui/src/lib.rs:10991
@@ -45844,7 +45844,7 @@ msgstr "Недопустимая высота «{}»"
 #: crates/ui-egui/src/draw.rs:426
 #: crates/ui-egui/src/draw.rs:427
 #: crates/ui-egui/src/draw.rs:428
-#: crates/ui-egui/src/draw.rs:1182
+#: crates/ui-egui/src/draw.rs:1183
 #: crates/ui-egui/src/editor/typed.rs:144
 #: crates/ui-egui/src/framing_ui.rs:744
 #: crates/ui-egui/src/framing_ui.rs:759
