@@ -5,6 +5,7 @@ use crate::geom::P2;
 pub mod analysis;
 pub mod colours;
 pub mod contours;
+pub mod creeper;
 pub mod curb;
 pub mod cutfill;
 pub mod drape;

@@ -350,6 +350,21 @@ pub fn subtract_tagged(
     Ok(a.polygons().iter().flat_map(|p| p.triangles().map(move |t| (t, p.tag))).unzip())
 }
 
+/// The part of a face inside a box. The box is only a window on the surface, never a new face.
+fn in_box(mut p: Poly, (lo, hi): (P3, P3), meter: &mut Meter) -> Result<Option<Poly>, String> {
+    for (k, (low, high)) in lo.iter().zip(&hi).enumerate() {
+        for (sign, at) in [(1.0, *high), (-1.0, -*low)] {
+            let n: P3 = std::array::from_fn(|c| if c == k { sign } else { 0.0 });
+            meter.work(p.v.len())?;
+            p = match divide(n, at, p) {
+                Side::On(q, _) | Side::Back(q) | Side::Across(_, Some(q)) => q,
+                Side::Front(_) | Side::Across(_, None) => return Ok(None),
+            };
+        }
+    }
+    Ok(Some(p))
+}
+
 /// [`subtract_tagged`] for a solid that many voids are cut out of one after the other, each in its own place: what is away
 /// from `void` isn't looked at, and a face `void` takes nothing of stays the one triangle it was, so what a cut costs, and
 /// leaves behind, is what is near it. It fills what [`subtract`]'s does, in other triangles.
@@ -380,20 +395,7 @@ pub(crate) fn subtract_near(
     // The solid as it is in that box: of its surface there alone, the tree says of every point of the box whether it is in it.
     let mut local: Vec<Poly> = Vec::new();
     for p in &near {
-        let mut part = Some(p.clone());
-        for (k, (low, high)) in lo.iter().zip(&hi).enumerate() {
-            for (sign, at) in [(1.0, *high), (-1.0, -*low)] {
-                let n: P3 = std::array::from_fn(|c| if c == k { sign } else { 0.0 });
-                let Some(q) = part.take() else { break };
-                meter.work(q.v.len())?;
-                part = match divide(n, at, q) {
-                    Side::On(q, _) | Side::Back(q) => Some(q),
-                    Side::Front(_) => None,
-                    Side::Across(_, back) => back,
-                };
-            }
-        }
-        local.extend(part);
+        local.extend(in_box(p.clone(), (lo, hi), meter)?);
     }
     if local.is_empty() {
         // None of its surface is there: the void is all in it, a hollow, or all out of it.
@@ -481,7 +483,45 @@ pub(crate) fn intersect(a: &[[P3; 3]], b: &[[P3; 3]], meter: &mut Meter) -> Resu
     if a.len().max(b.len()) > MAX_TRIANGLES {
         return Err(TOO_MUCH.to_string());
     }
-    let (mut a, mut b) = (Bsp::of(a, &[], meter)?, Bsp::of(b, &[], meter)?);
+    common(Bsp::of(a, &[], meter)?, Bsp::of(b, &[], meter)?, meter)
+}
+
+/// Retry a clash whose cut escaped the solids' common bounds. A tight return in a sweep can fold
+/// over itself far from the other solid. As in `subtract_near`, only faces inside the window can
+/// separate points in it. Keep a little more so no edge of the window belongs to the answer.
+pub(crate) fn intersect_near(a: &[[P3; 3]], b: &[[P3; 3]], (lo, hi): (P3, P3), meter: &mut Meter) -> Result<Vec<[P3; 3]>, String> {
+    if a.len().max(b.len()) > MAX_TRIANGLES {
+        return Err(TOO_MUCH.to_string());
+    }
+    let window = (lo.map(|n| n - 1.0), hi.map(|n| n + 1.0));
+    let local = |tris: &[[P3; 3]], meter: &mut Meter| -> Result<Bsp, String> {
+        let mut faces = Vec::new();
+        for t in tris {
+            meter.work(3)?;
+            if !bounds_miss(bounds(std::slice::from_ref(t)), window)
+                && let Some(p) = Poly::of(t, 0)
+            {
+                faces.extend(in_box(p, window, meter)?);
+            }
+        }
+        let mut tree = Bsp { nodes: Vec::new() };
+        tree.build(faces, meter)?;
+        Ok(tree)
+    };
+    // With no boundary in the window the entire overlap is either inside that solid or outside it.
+    let middle = mul(add(lo, hi), 0.5);
+    let left = local(a, meter)?;
+    if left.nodes.is_empty() {
+        return Ok(if holds(a, middle) { b.to_vec() } else { Vec::new() });
+    }
+    let right = local(b, meter)?;
+    if right.nodes.is_empty() {
+        return Ok(if holds(b, middle) { a.to_vec() } else { Vec::new() });
+    }
+    common(left, right, meter)
+}
+
+fn common(mut a: Bsp, mut b: Bsp, meter: &mut Meter) -> Result<Vec<[P3; 3]>, String> {
     a.invert();
     b.clip_to(&a, meter)?;
     b.invert();
@@ -644,6 +684,30 @@ mod tests {
         let [a, b, c, d] = ring.map(|(x, y)| at(x, y, -1.0));
         out.extend([[a, c, b], [a, d, c]]);
         out
+    }
+
+    #[test]
+    fn a_local_clash_keeps_the_closed_intersection_in_either_order() {
+        let slab = block([0.0; 3], [3000.0, 2000.0, 150.0], 0.0);
+        for other in [
+            block([0.0; 3], [20.0; 3], 0.4),
+            block([2980.0, 0.0, 0.0], [200.0, 150.0, 1000.0], 0.32),
+            block([100.0, 1940.0, 100.0], [200.0, 150.0, 50.0], 0.7),
+            block([3000.0, 2000.0, 170.0], [60.0, 50.0, 40.0], 0.0),
+        ] {
+            let ((u, v), (x, y)) = (bounds(&slab), bounds(&other));
+            let overlap = (std::array::from_fn(|i| u[i].max(x[i])), std::array::from_fn(|i| v[i].min(y[i])));
+            let whole = intersect(&slab, &other, &mut Meter::default()).unwrap();
+            for (a, b) in [(&slab, &other), (&other, &slab)] {
+                let near = intersect_near(a, b, overlap, &mut Meter::default()).unwrap();
+                assert!((volume(&near) - volume(&whole)).abs() < 0.001);
+                assert!((area(&near) - area(&whole)).abs() < 0.001);
+                // The oriented areas of a closed cut balance, independent of where it sits in the project.
+                let net = near.iter().fold([0.0; 3], |sum, [a, b, c]| add(sum, cross(sub(*b, *a), sub(*c, *a))));
+                assert!(net.iter().all(|n| n.abs() < 1e-6), "{net:?}");
+                assert!(intersect_near(a, b, overlap, &mut Meter::poor(1)).is_err());
+            }
+        }
     }
 
     #[test]

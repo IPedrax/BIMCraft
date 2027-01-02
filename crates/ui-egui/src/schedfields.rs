@@ -102,7 +102,7 @@ pub(crate) fn shown_as(ui: &mut Ui, i: usize, f: &mut Field, kind: Kind) -> bool
         c.response.labelled_by(l.id);
         ui.end_row();
     };
-    if matches!(kind, Kind::Number | Kind::Length | Kind::Area | Kind::Volume) {
+    if kind.numeric() {
         stands(msg!("Show zero as"), "0", &mut f.zero);
     }
     stands(msg!("Show no value as"), "Nothing", &mut f.empty);

@@ -541,17 +541,18 @@ The first table is made on every core. A schedule with a field worked out from t
 bars), and any schedule after a type, a level or a setting changed, is still made whole after an edit.
 `cargo run --release -p bimcraft-core --example schedules -- 100` measures it.
 
-### What a plan hides under what is higher (2027-01-01)
+### What a plan hides under what is higher (2027-01-02)
 
 A plan asks of everything it draws whether something higher is over it ([how](areas/views-and-graphics.md)). In ms, release, Linux,
-4 cores, before the hiding and with it, the two run in turn three times: the middle median, and the slowest of all.
+4 cores, with roofs and floors alone hiding (404de135) and with everything, the two run in turn three times: the middle median, and the
+slowest of all.
 
-| Plan | Whole, without | Whole, with | A chair moved | A table moved | A wall moved |
+| Plan | Whole, before | Whole, now | A chair moved | A table moved | A wall moved |
 |---|---:|---:|---:|---:|---:|
-| 4,320 pieces of furniture on boards, chairs under tables | 101.6 (115) | 133.8 (156) | 13.1 to 12.9 | 13.0 to 12.8 | 15.1 to 15.0 |
-| As much furniture, nothing under anything | 96.3 (108) | 102.7 (129) | 12.3 to 12.6 | 11.7 to 12.4 | 15.0 to 15.6 |
-| 360 pieces and 240 imported meshes of 20,000 triangles | 9.0 (10) | 33.1 (36) | 3.6 to 4.6 | 3.6 to 4.6 | 4.7 to 9.9 |
-| One room | 0.48 (0.7) | 0.88 (1.0) | 0.5 to 0.9 | 0.5 to 1.1 | 0.5 to 1.0 |
+| 4,320 pieces of furniture on boards, chairs under tables | 540 (861) | 138 (187) | 28.4 to 24.6 | 28.5 to 23.8 | 29.6 to 27.3 |
+| As much furniture, nothing under anything | 73.0 (86) | 89.5 (105) | 16.9 to 20.0 | 17.5 to 22.3 | 23.3 to 25.6 |
+| 360 pieces and 240 imported meshes of 20,000 triangles | 130 (164) | 50.2 (56) | 6.8 to 7.6 | 6.7 to 7.9 | 10.2 to 16.4 |
+| One room | 0.93 (1.6) | 1.39 (1.8) | 1.1 to 1.6 | 1.1 to 1.8 | 1.0 to 1.6 |
 
 What is left is finding where each line goes under an outline, which a mesh has many sides of.
 `cargo run --release -p bimcraft-core --example plan_covers` measures it.

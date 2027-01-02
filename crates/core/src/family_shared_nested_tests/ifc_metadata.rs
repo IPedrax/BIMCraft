@@ -161,6 +161,39 @@ fn nested_ifc_metadata_follows_the_bound_values_and_shares_one_type() {
     }
 }
 
+/// A cabinet of two handles that say a load, 5000 W as their type does and 6000 W as the cabinet binds it, and an airflow. The
+/// handle's family is only the cabinet's: the project has none of the name.
+fn loaded_cabinet() -> Session {
+    let mut definition = handle(true);
+    definition["parameters"] = json!([{"name": "W", "value": 40}, {"name": "Load", "kind": "power", "value": 5000},
+        {"name": "Flow", "kind": "airflow", "value": 720}]);
+    let (mut s, _) = cabinet_with(definition);
+    let bound = json!({"family": "Handle", "type": "Lever", "at": [200, 50], "params": {"Load": "Width * 10"}});
+    run(&mut s, "family", json!({"name": "Cabinet", "nested_instance": bound}));
+    s.model_mut().families.remove("Handle");
+    s
+}
+
+#[test]
+fn nested_ifc_metadata_declares_the_units_of_a_power_and_an_airflow_only_a_child_has() {
+    let ifc = crate::ifc::export(&loaded_cabinet().model);
+    assert!(ifc.contains("IFCPOWERMEASURE(6000.)") && ifc.contains("IFCVOLUMETRICFLOWRATEMEASURE(0.2)"));
+    for unit in [".POWERUNIT.", ".VOLUMETRICFLOWRATEUNIT."] {
+        assert_eq!(ifc.matches(unit).count(), 1, "{unit}");
+    }
+}
+
+#[test]
+fn a_childs_own_power_stands_over_its_types_when_read_back() {
+    let ifc = crate::ifc::export(&loaded_cabinet().model);
+    assert!(ifc.contains("IFCPOWERMEASURE(6000.)") && ifc.contains("IFCPOWERMEASURE(5000.)"), "the occurrence's and the type's");
+    let back = crate::import::ifc(ifc.as_bytes(), "Nested loads").unwrap().model;
+    back.check().unwrap();
+    let mut loads: Vec<f64> = back.elements.values().filter_map(|e| e.params()?.get("Load")?.as_f64()).collect();
+    loads.sort_by(f64::total_cmp);
+    assert_eq!(loads, [5000.0, 6000.0]);
+}
+
 #[test]
 fn matching_cuts_reuse_one_ifc_type_after_the_library_reassigns_form_guids() {
     let cutter = crate::ids::Guid::new();

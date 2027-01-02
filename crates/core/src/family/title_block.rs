@@ -7,6 +7,8 @@
 //! held to the paper by dimensions labelled with its width and height (its left and bottom edges are the centre datums), and
 //! the standard's border and title box drawn as lines that follow every type.
 
+pub mod labels;
+
 use std::collections::{BTreeMap, HashMap};
 
 use bimcraft_i18n::msg;
@@ -29,6 +31,11 @@ impl Family {
     /// Whether it is a title block's.
     pub fn is_title_block(&self) -> bool {
         self.category == super::Category::TitleBlock
+    }
+
+    /// How many symbols it may hold.
+    pub fn most_symbols(&self) -> usize {
+        if self.is_title_block() { MAX_SYMBOLS } else { super::MAX_SYMBOLS }
     }
 
     /// The paper its type `type_name` is, width and height in mm; none for a type it hasn't, one whose paper isn't one, or a

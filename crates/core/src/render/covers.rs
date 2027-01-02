@@ -3,19 +3,19 @@
 //! by how high each is and not by which is drawn first.
 //!
 //! What hides: components' solids under the cut plane, floors, stairs and ramps up to their break mark, and low walls, columns
-//! and beams. Not what is seen through (a material or a view's override with any transparency), what is over the cut plane, what
-//! the view's phase takes down, or a plant.
+//! and beams. Not what is seen through (a material or a view's override with any transparency) or drawn as its outline alone
+//! (`no_fill`), what is over the cut plane, what the view's phase takes down, or a plant.
 //!
-//! What stays whatever is over it: annotation and detail lines, a family's symbolic lines, a room's colour, plumbing fixtures (a
-//! sink in a counter with no hole for it), and structure and services, which a plan is drawn to show through what covers them. A
-//! floor hides neither the ground, nor a stair with no opening over it, nor the plan's underlay, which is there to be seen under it.
+//! A floor hides what stands under it but the ground, and the floors and roofs of the plan's underlay. What stays whatever else is
+//! over it: annotation and detail lines, a family's symbolic lines, a room's colour, plumbing fixtures (a sink in a counter with no
+//! hole for it), and structure and services, which a plan is drawn to show through furniture and low walls.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use rayon::prelude::*;
 
-use super::under_roofs::{self, Height, Top, meets};
+use super::under_roofs::{self, Behind, Height, Top, meets};
 use super::*;
 use crate::bounds::Bounds;
 use crate::component_geometry::index::Candidate;
@@ -63,13 +63,35 @@ pub(super) struct Covers<'a> {
     under: Vec<bool>,
 }
 
-/// Whether what pass `stage` drew, `tall` where it says how high it is, may lie under something.
-pub(super) fn hideable(stage: u16, tall: Option<f64>) -> bool {
-    match stage {
-        // A component's symbols and the ground's edges don't say: they show.
-        stage::GROUND | stage::COMPONENT => tall.is_some(),
-        stage::FLOOR_SOLID | stage::FLOOR | stage::SEEN | stage::SLANT | stage::CURTAIN_SEEN | stage::PROJECTION => true,
-        _ => false,
+/// What may hide something of a plan: a floor, and what else covers.
+#[derive(Clone, Copy, Default)]
+struct By {
+    floors: bool,
+    others: bool,
+}
+
+impl By {
+    fn any(self) -> bool {
+        self.floors || self.others
+    }
+
+    /// What of them may hide what pass `stage` drew, `said` where it says how high it is.
+    fn of(self, stage: u16, said: bool) -> By {
+        match stage {
+            // The ground's edges don't say how high they are: they show.
+            stage::GROUND if !said => By::default(),
+            // A component's symbols don't either: they show on what it stands under, and not through the floor over it.
+            stage::COMPONENT => By { others: self.others && said, ..self },
+            stage::GROUND
+            | stage::FLOOR_SOLID
+            | stage::FLOOR
+            | stage::SEEN
+            | stage::SLANT
+            | stage::RUN_LINE
+            | stage::CURTAIN_SEEN
+            | stage::PROJECTION => self,
+            _ => By::default(),
+        }
     }
 }
 
@@ -79,16 +101,18 @@ struct Low {
     id: Id,
     bounds: (P2, P2),
     z: f64,
+    by: By,
 }
 
-/// What of `d` may lie under something, by primitive.
+/// What of `d` may lie under something, by primitive: by what its pass says.
 fn lows(d: &mut Drawing) -> Vec<Option<Low>> {
     d.mark();
-    let (view, heights) = (d.view, &d.heights);
+    let (view, heights) = (d.view, &d.drawn_tops);
     let each = d.prims.par_iter().zip(&d.stages).zip(&d.owners).enumerate().with_min_len(SHARE);
     each.map(|(i, ((prim, stage), owner))| {
         let tall = heights.get(i).copied().flatten();
-        let id = owner.filter(|_| hideable(*stage, tall))?;
+        let by = By { floors: true, others: true }.of(*stage, tall.is_some());
+        let id = owner.filter(|_| by.any())?;
         let [x0, y0, x1, y1] = pick::bounds(prim);
         if x0 > x1 {
             return None;
@@ -96,7 +120,7 @@ fn lows(d: &mut Drawing) -> Vec<Option<Low>> {
         let corners = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)];
         let finite = corners.iter().all(|q| q.0.is_finite() && q.1.is_finite());
         let bounds = if finite { bounds(&corners.map(|q| view.mm(q)))? } else { EVERYWHERE };
-        Some(Low { id, bounds, z: tall.unwrap_or(f64::NEG_INFINITY) })
+        Some(Low { id, bounds, z: tall.unwrap_or(f64::NEG_INFINITY), by })
     })
     .collect()
 }
@@ -111,11 +135,11 @@ enum May<'e> {
 }
 
 impl May<'_> {
-    /// Whose it is, its box in plan and the highest it reaches.
-    fn reach(&self) -> (Id, (P2, P2), f64) {
+    /// Whose it is, its box in plan, the highest it reaches, and whether it is a floor.
+    fn reach(&self) -> (Id, (P2, P2), f64, bool) {
         match self {
-            May::Top(t) => (t.id, t.bounds, t.high),
-            May::Component { id, bounds, high, .. } => (*id, *bounds, *high),
+            May::Top(t) => (t.id, t.bounds, t.high, t.floor),
+            May::Component { id, bounds, high, .. } => (*id, *bounds, *high, false),
         }
     }
 }
@@ -135,17 +159,19 @@ impl<'a> Covers<'a> {
             Covers { m: see.m, underlay: see.underlay, tops: Vec::new(), grid: BoxGrid::owning(Vec::new()), under: Vec::new() };
         let mut lows = lows(d);
         // What nothing hides, by whose it is: asked once of each.
-        let mut hides: std::collections::HashMap<Id, bool> = std::collections::HashMap::new();
+        let mut hides: std::collections::HashMap<Id, By> = std::collections::HashMap::new();
         let mut last = None;
         let mut reach: Option<(P2, P2)> = None;
         for low in &mut lows {
-            let Some(Low { id, bounds: b, .. }) = *low else { continue };
-            let hid = match last {
-                Some((of, hid)) if of == id => hid,
+            let Some(Low { id, bounds: b, by: pass, .. }) = low else { continue };
+            let (id, b) = (*id, *b);
+            let by = match last {
+                Some((of, by)) if of == id => by,
                 _ => *hides.entry(id).or_insert_with(|| covers.hides(id)),
             };
-            last = Some((id, hid));
-            if hid {
+            last = Some((id, by));
+            *pass = By { floors: pass.floors && by.floors, others: pass.others && by.others };
+            if pass.any() {
                 let wider = |a: (P2, P2)| (P2(a.0.0.min(b.0.0), a.0.1.min(b.0.1)), P2(a.1.0.max(b.1.0), a.1.1.max(b.1.1)));
                 reach = Some(reach.map_or(b, wider));
             } else {
@@ -154,7 +180,7 @@ impl<'a> Covers<'a> {
         }
         let Some(reach) = reach else { return covers };
         let may = see.may(elements, components, reach);
-        let reaches: Vec<(Id, (P2, P2), f64)> = may.iter().map(May::reach).collect();
+        let reaches: Vec<(Id, (P2, P2), f64, bool)> = may.iter().map(May::reach).collect();
         let grid = BoxGrid::owning(reaches.iter().map(|r| r.1).collect());
         let over: Vec<AtomicBool> = may.iter().map(|_| AtomicBool::new(false)).collect();
         covers.under = lows
@@ -164,8 +190,9 @@ impl<'a> Covers<'a> {
                 let Some(low) = low else { return false };
                 let mut any = false;
                 grid.each_near(&low.bounds, |j| {
-                    if let (Some((id, _, high)), Some(over)) = (reaches.get(j), over.get(j))
+                    if let (Some((id, _, high, floor)), Some(over)) = (reaches.get(j), over.get(j))
                         && *id != low.id
+                        && if *floor { low.by.floors } else { low.by.others }
                         && *high >= low.z + LIFT - SLACK
                     {
                         over.store(true, Ordering::Relaxed);
@@ -209,55 +236,60 @@ impl<'a> Covers<'a> {
         self.tops.iter().all(Option::is_none)
     }
 
-    /// Whether element `id` is hidden by what is over it.
-    fn hides(&self, id: Id) -> bool {
+    /// What hides element `id` where it is over it.
+    fn hides(&self, id: Id) -> By {
         use crate::family::Category;
-        match self.m.elements.get(id) {
-            Some(Element::Component(c)) => {
+        let Some(e) = self.m.elements.get(id) else { return By::default() };
+        let others = match e {
+            Element::Component(c) => {
                 let shown = |f: &crate::family::Family| f.category == Category::Plumbing || f.routing.is_some();
                 !self.m.families.get(&c.family).is_some_and(shown) && !crate::irrigation::follow::fits(self.m, c)
             }
-            Some(
-                Element::Floor(_)
-                | Element::Wall(_)
-                | Element::Roof(_)
-                | Element::Stair(_)
-                | Element::Ramp(_)
-                | Element::Railing(_)
-                | Element::Toposolid(_)
-                | Element::Toposurface(_),
-            ) => true,
+            Element::Floor(_)
+            | Element::Wall(_)
+            | Element::Roof(_)
+            | Element::Stair(_)
+            | Element::Ramp(_)
+            | Element::Railing(_)
+            | Element::Toposolid(_)
+            | Element::Toposurface(_) => true,
             _ => false,
-        }
+        };
+        let floors = match e {
+            Element::Floor(_) | Element::Roof(_) => !self.underlay.contains(&id),
+            Element::Toposolid(_) | Element::Toposurface(_) => false,
+            Element::FramingMember(_) => true,
+            _ => others || matches!(e, Element::Component(_)) || e.column().is_some() || e.run().is_some(),
+        };
+        By { floors, others }
     }
 
-    /// Whether a floor hides element `id`.
-    fn under_floors(&self, id: Id) -> bool {
-        !self.underlay.contains(&id)
-            && matches!(self.m.elements.get(id), Some(Element::Floor(_) | Element::Wall(_) | Element::Roof(_) | Element::Component(_)))
-    }
-
-    /// What is seen of `prim`, drawn for `id`, which is `h` high, and whether any of it is hidden. `dot`: a mark of a pattern.
-    pub(super) fn seen(&self, prim: Prim, id: Id, h: &Height, dot: bool, view: &View) -> (Vec<Prim>, bool) {
-        let floors = self.under_floors(id);
+    /// What is seen of `prim`, drawn for `id`, which is `h` high, and whether any of it is hidden; the hidden stretches of a line
+    /// go to `behind`. `dot`: a mark of a pattern. `said`: whether its height is its own, and not its element's.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn seen(
+        &self,
+        prim: Prim,
+        id: Id,
+        h: &Height,
+        dot: bool,
+        said: bool,
+        view: &View,
+        behind: &mut Behind,
+    ) -> (Vec<Prim>, bool) {
+        let mut by = self.hides(id);
+        by.others &= said || !matches!(self.m.elements.get(id), Some(Element::Component(_)));
         let near = |pts: &[P2]| -> Vec<&Top> {
             let Some(b) = bounds(pts) else { return Vec::new() };
             let found = self.grid.near_box(&b).into_iter().filter_map(|i| self.tops.get(i)?.as_ref());
             let low = h.least() + LIFT - SLACK;
-            found
-                .filter(|t| {
-                    t.id != id
-                        && t.high >= low
-                        && meets(t.bounds, b)
-                        && (floors || !matches!(self.m.elements.get(t.id), Some(Element::Floor(_))))
-                })
-                .collect()
+            found.filter(|t| t.id != id && t.high >= low && meets(t.bounds, b) && if t.floor { by.floors } else { by.others }).collect()
         };
         match prim {
             Prim::Fill { rings, color } if !dot => {
                 let mm: Vec<Vec<P2>> = rings.iter().map(|r| r.iter().map(|p| view.mm(*p)).collect()).collect();
                 if mm.iter().map(|r| geom::area(r).abs()).sum::<f64>() < CUT_OUT {
-                    return under_roofs::seen(Prim::Fill { rings, color }, h, view, &near, LIFT);
+                    return under_roofs::seen(Prim::Fill { rings, color }, h, view, &near, LIFT, behind);
                 }
                 let points: Vec<P2> = mm.iter().flatten().copied().collect();
                 match left_of(&mm, &over(&near(&points), h, bounds(&points))) {
@@ -279,7 +311,7 @@ impl<'a> Covers<'a> {
                 }
                 (vec![Prim::Image { at, width, height, rgba, ink, angle, full }], took)
             }
-            prim => under_roofs::seen(prim, h, view, &near, LIFT),
+            prim => under_roofs::seen(prim, h, view, &near, LIFT, behind),
         }
     }
 }
@@ -392,7 +424,7 @@ impl Seen<'_> {
             .par_iter()
             .with_min_len(SHARE)
             .copied()
-            .filter(|(id, e)| near(*id, e) && self.look.shows(*id) && self.look.transparency(*id) == 0 && stands(e))
+            .filter(|(id, e)| near(*id, e) && self.look.shows(*id) && self.opaque_in_view(*id) && stands(e))
             .collect();
         let put = |id: Id, pieces: Vec<RoofPrism>| Top::new(id, Arc::new(pieces)).filter(|t| meets(t.bounds, reach)).map(May::Top);
         let mut out: Vec<May<'e>> = shown
@@ -404,14 +436,18 @@ impl Seen<'_> {
                     let (bounds, high) = box_of(candidate)?;
                     Some(May::Component { id, e, c, candidate, bounds, high })
                 }
-                Element::Floor(f) => put(id, self.floor(id, f)),
+                Element::Floor(f) => {
+                    let mut top = Top::new(id, Arc::new(self.floor(id, f))).filter(|t| meets(t.bounds, reach))?;
+                    top.floor = true;
+                    Some(May::Top(top))
+                }
                 Element::Stair(st) => put(id, self.stair(st)),
                 Element::Ramp(r) if r.level == self.level => put(id, self.flights(&stairs::ramp(m, r), 0.0)),
                 _ => None,
             })
             .collect();
         let low: Vec<(Id, &Element)> = shown.into_iter().filter(|(_, e)| self.low(e)).collect();
-        for (id, ring, top) in seen_below(m, &low, self.level, range, self.look, self.index, true) {
+        for (id, ring, top) in seen_below(m, &low, self.level, range, self.look, self.index, None) {
             // One that slopes hides what is under its lower end.
             let fall = m.elements.get(id).and_then(|e| m.run_geom(e)).map_or(0.0, |g| (g.a[2] - g.b[2]).abs());
             out.extend(put(id, vec![prism(ring, Plane::flat(top - fall))]));
@@ -430,9 +466,15 @@ impl Seen<'_> {
             // A pipe or a duct drawn as one line has no body in this plan.
             _ => match crate::routing::preference::routed(e) {
                 Some((carrier, _)) => crate::routing::display::double(carrier, self.detail),
-                None => e.column().is_some() || e.run().is_some(),
+                // Nor has a beam drawn as its centre line.
+                None => e.column().is_some() || e.run().is_some() && crate::runs::one_line(self.m, e, self.detail).is_none(),
             },
         }
+    }
+
+    /// Whether the view neither sees through element `id` nor draws it as its outline alone.
+    fn opaque_in_view(&self, id: Id) -> bool {
+        self.look.transparency(id) == 0 && !self.look.no_fill(id, false)
     }
 
     fn opaque(&self, material: &str) -> bool {

@@ -14,6 +14,7 @@ struct Locals {
     moved: vec2<f32>,
     // Physical pixels to a point: the motion shader fades the last pixel on screen, whatever the zoom.
     pixels_per_point: f32,
+    opacity: f32,
 };
 @group(0) @binding(0) var<uniform> r_locals: Locals;
 
@@ -39,12 +40,14 @@ fn linear_from_gamma_rgb(srgb: vec3<f32>) -> vec3<f32> {
 
 // [u8; 4] SRGB as u32 -> [r, g, b, a] in 0.-1
 fn unpack_color(color: u32) -> vec4<f32> {
-    return vec4<f32>(
+    let rgba = vec4<f32>(
         f32(color & 255u),
         f32((color >> 8u) & 255u),
         f32((color >> 16u) & 255u),
         f32((color >> 24u) & 255u),
-    ) / 255.0;
+    );
+    // As Painter's Color32::gamma_multiply, on premultiplied channels, including alpha.
+    return floor(rgba * r_locals.opacity + 0.5) / 255.0;
 }
 
 @vertex

@@ -1,10 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
 <title>Home</title>
 <g transform="translate(0.08 0.28) scale(1.3265)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M4.7 10.8 12 4.3l7.3 6.5v9H4.7Z" fill="#f4f4f2"/>
-<path d="M9.8 20v-6.4h4.4V20Z" fill="#b3b3b1"/>
-<path d="M2.7 12.1 12 3.7l9.3 8.4" fill="none"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4.7 10.8 12 4.3l7.3 6.5v9H4.7Z" fill="#8DA3C3" stroke="#1F2021" stroke-width="0.792"/>
+<path d="M9.8 20v-6.4h4.4V20Z" fill="#3A88EE" stroke="#1F2021" stroke-width="0.792"/>
+<path d="M2.7 12.1 12 3.7l9.3 8.4" fill="none" stroke="#1F2021" stroke-width="2.19"/>
+<path d="M2.7 12.1 12 3.7l9.3 8.4" fill="none" stroke="#3A88EE" stroke-width="1.06"/>
 </g>
 </g>
 </svg>

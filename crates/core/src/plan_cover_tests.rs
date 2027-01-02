@@ -202,6 +202,54 @@ fn a_platform_a_stair_and_a_low_wall_hide_the_floor_under_them() {
     assert_eq!(inside(&d, floor, [210.0, 100.0, 900.0, 900.0]), 0.0, "the stair's first steps");
 }
 
+/// Where the view shows hidden lines, the edges one thing hides of another are dashed, and the floor's boards, which are no
+/// edges, stay hidden. A thing drawn as its outline alone hides nothing.
+#[test]
+fn hidden_edges_are_dashed_where_the_view_shows_them() {
+    let (mut s, floor, counter) = kitchen();
+    boxes(&mut s, "Box", &[[0.0, 0.0, 300.0, 300.0, 0.0, 200.0]], json!({}));
+    // Half out of the counter's front.
+    let low = put(&mut s, "Box", 2300.0, 850.0);
+    let (under, out) = ([2290.0, 1005.0, 2610.0, 1160.0], [2290.0, 840.0, 2610.0, 995.0]);
+    let on = level(&s);
+    let d = plan(&s);
+    assert!(inside(&d, low, under) == 0.0 && inside(&d, low, out) > 500.0);
+    run(&mut s, "graphics", json!({"view": on, "show_hidden_lines": "all"}));
+    let (d, kept) = render::draw_near_kept(&s.model, on, view(), false, None);
+    assert!(inside(&d, low, under) > 500.0 && inside(&d, low, out) > 500.0);
+    let dashed = |d: &Drawing, of: Id| {
+        let own = d.prims.iter().zip(&d.owners).filter(|(_, o)| **o == Some(of));
+        own.filter(|(p, _)| matches!(p, Prim::Line { dash: Some(_), .. })).count()
+    };
+    assert!(dashed(&d, low) == 3 && dashed(&d, counter) == 0 && dashed(&d, floor) == 0);
+    assert_eq!(inside(&d, floor, COUNTER), 0.0, "the boards are no hidden edges");
+    run(&mut s, "move", json!({"ids": [counter], "by": [2000, 0]}));
+    let (d, _) = render::draw_near_kept(&Arc::clone(&s.model), on, view(), false, Some(kept));
+    assert_eq!(dashed(&d, low), 0, "nothing is over it now");
+    run(&mut s, "undo", json!({}));
+    run(
+        &mut s,
+        "graphics",
+        json!({"view": on, "show_hidden_lines": "none", "categories": {"casework": {"projection": {"no_fill": true}}}}),
+    );
+    let d = plan(&s);
+    assert!(inside(&d, low, under) > 500.0 && inside(&d, floor, COUNTER) > 1000.0, "an outline alone hides nothing");
+}
+
+/// A beam under the cut plane hides what is under it, and not where the plan draws it as its centre line.
+#[test]
+fn a_beam_drawn_as_one_line_hides_nothing() {
+    let (mut s, ..) = kitchen();
+    boxes(&mut s, "Box", &[[0.0, 0.0, 300.0, 300.0, 0.0, 200.0]], json!({}));
+    let low = put(&mut s, "Box", 4300.0, 2050.0);
+    run(&mut s, "type", json!({"category": "beam", "name": "Wide", "width": 400, "depth": 200}));
+    run(&mut s, "beam", json!({"points": [[3500, 2200], [5500, 2200]], "offset": 1000, "type": "Wide"}));
+    let (on, whole) = (level(&s), [4290.0, 2040.0, 4610.0, 2360.0]);
+    assert_eq!(inside(&plan(&s), low, whole), 0.0);
+    run(&mut s, "detail", json!({"view": on, "detail": "coarse"}));
+    assert!(inside(&plan(&s), low, whole) > 1000.0);
+}
+
 fn plan_name(s: &Session) -> String {
     s.model.levels().into_iter().next().unwrap().1.name.clone()
 }

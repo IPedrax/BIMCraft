@@ -373,6 +373,10 @@ fn sources(d: &Drawing, m: &Model, picture: Option<(Vec<Prim>, bool)>) -> (Sourc
         .enumerate()
         .filter_map(|(i, p)| {
             let Prim::Fill { rings, .. } = p else { return None };
+            // What is under a fill seen through shows, so it covers nothing.
+            if d.alpha(i) < 255 {
+                return None;
+            }
             let rings: Vec<Vec<P2>> = rings.iter().map(|r| r.iter().map(|p| d.view.mm(*p)).collect()).collect();
             let (lo, hi) = bounds(&rings.iter().flatten().copied().collect::<Vec<_>>())?;
             let boxes = rings.iter().map(|r| bounds(r)).collect();
@@ -437,7 +441,7 @@ fn keeps_ink(m: &Model, prim: &Prim, owner: Option<Id>, part: Part) -> bool {
     let model = owner.and_then(|id| m.elements.get(id)).is_some_and(|e| crate::graphics::is_model(e.category()));
     match prim {
         Prim::Line { .. } => model && part != Part::Text,
-        Prim::Fill { .. } => model && part == Part::Pattern,
+        Prim::Fill { .. } => model && part.is_pattern(),
         _ => false,
     }
 }
@@ -811,7 +815,7 @@ impl<'a> Area<'a> {
             let (outline, holes) = self.rings.split_first().map_or((&[][..], &[][..]), |(o, h)| (o.as_slice(), h));
             #[cfg(test)]
             spend(self.rings.iter().map(Vec::len).sum());
-            let cut = holes.iter().fold(walls::convex_pieces(outline), |ps, hole| walls::minus(&ps, hole));
+            let cut = walls::minus_each(walls::convex_pieces(outline), holes);
             cut.into_iter().filter_map(|p| Some((bounds(&p)?, p))).map(|(b, p)| (p, b)).collect()
         })
     }

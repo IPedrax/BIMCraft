@@ -88,6 +88,7 @@ pub(crate) fn of(tool: &Tool) -> Cursor {
         | Tool::Camera(_)
         | Tool::Level
         | Tool::Grid(_)
+        | Tool::RevisionRegion(_)
         | Tool::ScopeBox(_)
         | Tool::ReferencePlane(_)
         | Tool::Measure(_)
@@ -126,6 +127,7 @@ pub(crate) fn of(tool: &Tool) -> Cursor {
         Tool::Stand(_) => S(Icon::Column),
         Tool::Run(category, _) => S(run(category)),
         Tool::Member(_) => S(Icon::Beam),
+        Tool::Truss(_) | Tool::TrussRun(_) => S(Icon::Truss),
         Tool::Component => S(Icon::Component),
         Tool::Fixture(key) => S(mep::fixture(key).map_or(Icon::Component, |f| f.icon)),
         Tool::Stair(_) => S(Icon::Stair),
@@ -140,6 +142,7 @@ pub(crate) fn of(tool: &Tool) -> Cursor {
         Tool::Area => S(Icon::Area),
         Tool::Dormer => S(Icon::Dormer),
         Tool::DormerCut => S(Icon::DormerCut),
+        Tool::AlignMaterial => S(Icon::Align),
         Tool::DetailGroup => S(Icon::DetailGroup),
         Tool::ModelGroup => S(Icon::ModelGroup),
         Tool::RepeatingDetail(_) => S(Icon::RepeatingDetail),

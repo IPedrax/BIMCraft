@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use crate::family::Family;
 use crate::ids::Id;
 use crate::library::{Kind, family_and_type, graphics_refs, option_ref, rekey_names, rules_refs, schedule_style_refs};
-use crate::model::{ColumnType, Element, Model, OpeningType, SheetType, TitleBlockType, Types};
+use crate::model::{Element, Model, OpeningType, SheetType, TitleBlockType, Types};
 use crate::phasing::Status;
 
 /// `name` while it isn't taken; else the next like it that isn't. A name counts on only from one or two digits after a space,
@@ -116,7 +116,17 @@ pub(crate) fn material(name: &mut String, slot: Slot, f: &mut Sink) {
 /// The materials of `layers`, held in a file as `written`.
 pub(crate) fn layers(layers: &mut [crate::model::Layer], written: Written, f: &mut Sink) {
     for (i, l) in layers.iter_mut().enumerate() {
-        let crate::model::Layer { id: _, guid: _, function: _, material: name, thickness: _, variable: _, framed: _, demolished: _ } = l;
+        let crate::model::Layer {
+            id: _,
+            guid: _,
+            function: _,
+            material: name,
+            thickness: _,
+            variable: _,
+            framed: _,
+            demolished: _,
+            new: _,
+        } = l;
         material(name, Slot { part: Part::Layer(i), written }, f);
     }
 }
@@ -198,8 +208,10 @@ fn types_names(types: &mut Types, w: &mut Walk) {
         fascia,
         gutter,
         downspout,
+        creeper,
         framing,
         framing_system,
+        truss,
         sheet,
     } = types;
     let of = |category: &str| Kind::Type(category.into());
@@ -211,8 +223,7 @@ fn types_names(types: &mut Types, w: &mut Walk) {
     w.each(of("soffit"), soffit, |x, f| x.names_mut(f));
     for (category, types) in [("column", column), ("structuralcolumn", structural_column), ("footing", footing)] {
         w.each(of(category), types, |x, f| {
-            let ColumnType { width: _, depth: _, round: _, profile: _, material: made_of } = x;
-            material(made_of, Slot::MATERIAL, f);
+            x.names_mut(f);
         });
     }
     for (category, types) in runs {
@@ -224,12 +235,14 @@ fn types_names(types: &mut Types, w: &mut Walk) {
     w.each(of("fascia"), fascia, |x, f| x.names_mut(f));
     w.each(of("gutter"), gutter, |x, f| x.names_mut(f));
     w.each(of("downspout"), downspout, |x, f| x.names_mut(f));
+    w.each(of("creeper"), creeper, |x, f| x.names_mut(f));
     w.each(of("stair"), stair, |x, f| x.names_mut(f));
     w.each(of("ramp"), ramp, |x, f| x.names_mut(f));
     w.each(of("railing"), railing, |x, f| x.names_mut(f));
     w.each(of("room"), room, |x, f| x.names_mut(f));
     w.each(of("framing"), framing, |x, f| x.names_mut(f));
     w.each(of("framingsystem"), framing_system, |x, f| x.names_mut(f));
+    w.each(of("truss"), truss, |x, f| x.names_mut(f));
     w.each(of("sheet"), sheet, |x, f| {
         let SheetType { title_block } = x;
         if let Some(TitleBlockType { family, type_name }) = title_block {

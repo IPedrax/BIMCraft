@@ -16,6 +16,7 @@ pub fn library(language: Language) -> Vec<(String, Value)> {
     out.extend(electrical(language));
     out.extend(lightning(language));
     out.extend(telecom(language));
+    out.extend(hangers(language));
     out
 }
 
@@ -513,5 +514,78 @@ fn telecom(language: Language) -> Vec<(String, Value)> {
                 ]
             }),
         ),
+    ]
+}
+
+/// A parameter of `kind` (`yesno`).
+fn of_kind(name: &str, kind: &str, value: Value) -> Value {
+    json!({"name": name, "kind": kind, "value": value})
+}
+
+/// `p`, each instance's own.
+fn instance(mut p: Value) -> Value {
+    if let Some(o) = p.as_object_mut() {
+        o.insert("instance".into(), json!(true));
+    }
+    p
+}
+
+/// Hangers, their rods going up from z = 0 by `Rod Length` to the structure, which [`crate::hangers`] works out with the size of
+/// what they hold: a trapeze's bar under it, its rods either side; a clevis round it, its rod from its top; a rod alone.
+fn hangers(language: Language) -> Vec<(String, Value)> {
+    let w = |s: &str| language.word(s).to_string();
+    let (width, height, mat, metal) = (w("Width"), w("Height"), w("Material"), w("Metal"));
+    let (rod, diameter, supported) = (w(crate::hangers::ROD_LENGTH), w(msg!("Rod Diameter")), w(crate::hangers::SUPPORTED));
+    let n = |x: f64| json!(x);
+    let stem = |y: Value, z0: Value| post(n(0.0), y, f(format!("{diameter} / 2")), z0, f(rod.clone()), &mat);
+    // One from where the rod starts, drawn while it has a length: against the structure there is none.
+    let hung = || {
+        let mut s = stem(n(0.0), n(0.0));
+        if let Some(o) = s.as_object_mut() {
+            o.insert("visible".into(), f(rod.clone()));
+        }
+        s
+    };
+    let family = |kind: &str, sized: bool, forms: Value| {
+        let mut parameters = vec![
+            instance(size(&rod, 500.0)),
+            instance(of_kind(&supported, "yesno", json!(false))),
+            size(&diameter, 10.0),
+            material(&mat, &metal),
+        ];
+        if sized {
+            parameters.extend([instance(size(&width, 200.0)), instance(size(&height, 200.0))]);
+        }
+        json!({"category": "hanger", "kind": kind, "parameters": parameters, "types": {"M8": {&diameter: 8}, "M10": {}}, "forms": forms})
+    };
+    // A rod's place beside what the trapeze holds, and the end of its bar past it.
+    let (beside, over) = (format!("({width}) / 2 + 30"), format!("({width}) / 2 + 60"));
+    vec![
+        (
+            w(msg!("Trapeze Hanger")),
+            family(
+                "trapeze",
+                true,
+                json!([
+                    block([n(-20.0), f(format!("-({over})")), n(20.0), f(over.clone())], n(-40.0), n(0.0), &mat),
+                    stem(f(beside.clone()), n(-50.0)),
+                    stem(f(format!("-({beside})")), n(-50.0))
+                ]),
+            ),
+        ),
+        (
+            w(msg!("Clevis Hanger")),
+            family(
+                "clevis",
+                true,
+                json!([
+                    // A strap round it: a disc 4 mm larger, less what it holds.
+                    {"plane": "yz", "circle": {"centre": [0, format!("-({height}) / 2")], "radius": format!("({height}) / 2 + 4")}, "from": -12, "to": 12, "material": mat},
+                    {"plane": "yz", "circle": {"centre": [0, format!("-({height}) / 2")], "radius": format!("({height}) / 2")}, "from": -13, "to": 13, "void": true},
+                    hung()
+                ]),
+            ),
+        ),
+        (w(msg!("Rod Hanger")), family("rod", false, json!([hung()]))),
     ]
 }

@@ -9,7 +9,8 @@ view template controls them as groups of their own (`Group::Scale`, `Detail`, `S
 commands, which refuse what a template controls); `render::scale_of`, `detail_of` and `Look::with` read the value in force, never the view's own, and
 the bar and Properties show it greyed out, the template named on hover (`controlled_note`). A scale is the n of 1 : n (`graphics::SCALES`);
 `render::annotation` turns it and the zoom into `Drawing::k`, the factor annotation is drawn at (`Drawing::px`, `Drawing::grow`: annotation is
-laid out one pixel to the pixel and grown about its anchor), and 1 on a sheet (`draw_at`, `section_at`), where the viewport's scale already
+laid out one pixel to the pixel and grown about its anchor; it is the pens' factor at any zoom, so annotation keeps its size in the model as
+the model does, and a plan drawn near its view takes tags `TAG_REACH` mm of paper past it, for a tag's family may draw a line that long, and leaves out those that draw nothing near it), and 1 on a sheet (`draw_at`, `section_at`), where the viewport's scale already
 sets paper size. Every plan, section and elevation has a scale: one with none of its own is at its project units' default,
 1 : 100 or 1/8" = 1'-0" (`Units::default_scale`, `Graphics::scale_n`, `graphics::scale_of`), and `scale` refuses null. A viewport
 placed with no scale takes the view's, and follows it when the view's scale changes (`sheet::follow_scale`); one placed
@@ -27,12 +28,21 @@ as n, 1 : n, or two lengths (`1/4" = 1'-0"`).
 A viewport's frame is what its view draws and `ROOM` round it (`sheet::framing`). A cropped section, elevation or detail of
 one has its crop's middle for the frame's (`render::section_on_paper`), so its crop is centred where it is placed: names of
 levels take room, as much either side, only where the crop shows a level, and grids over and under it only where it shows a
-grid. Its paper and its picture cover its crop alone (`sheet::crop_box`), so its frame hides nothing of the view beside it.
+grid. Its paper and its picture cover its crop alone (`sheet::crop_box`), so its frame hides nothing of the view beside it; a
+cropped drafting view's paper does too. The papers of all the views lie under all their drawings, so what a view leaves blank
+(the `ROOM` round it, a corner nothing is drawn in) hides nothing of its neighbour's lines; a paper is there for a click over the
+view to pick it. A schedule or a panel schedule, whose table has no such room, keeps its paper right under it, over the views
+drawn before it, and a 3D view's or an uncropped section's picture covers what it covers.
 `keep_still` leaves such a viewport where it is when its heads take another room.
 
-With `detail_number`, `place` sets `Viewport::detail_number` on a section viewport to a positive integer unique on its
-sheet. Plans show a reference such as `3/A301` at the section head, and the sheet titles the viewport `N name`.
-Use `modify {detail_number: N}` on the viewport to renumber it or `modify {detail_number: null}` to clear its number.
+With `detail_number`, `place` sets `Viewport::detail_number`, the view's number on that sheet: a positive integer no other
+viewport there has, for any view but a schedule or a panel schedule, which have no title. It belongs to the viewport, so it
+stays as that is moved, turned or renumbered, and is apart from any code the view has of its own (a drafting view's or a
+callout's `number`). The sheet titles the viewport `N name`; a viewport type's title text puts both where it says
+(`{Detail Number}`, `{Number}`). A section's head and a callout's mark print a reference such as `3/A301` to the view they open, a
+reference callout's to its drafting view, read each time they are drawn. A plan that isn't cropped has room in its frame for a callout that prints
+one (`render::callout_extent`); a callout that prints none takes no room, as before. Use `modify {detail_number: N}` on the viewport to
+renumber it or `modify {detail_number: null}` to clear its number; in the desktop, Detail Number in its Properties.
 
 The names F2 in the Project Browser changes are the views' own fields: a plan view's, a level's own floor or ceiling plan's
 (see below), a section's or an elevation's, a callout's and a 3D view's. `rename` is the one command for them, by `id`, by
@@ -75,8 +85,9 @@ our own start for its units (`default_for`: metric or imperial columns, the mode
 and at 1 : 100 the pens' own widths, `Pen::mm`). A drawing keeps each line's pen (`Drawing::pens`, `stroke`), an override sets the pen
 (`Look::dress`), and the last step of drawing a plan, a section, a sketch or a sheet's own lines sizes each line (`Drawing::weigh`),
 as annotation where its owner is a dimension, tag, text, spot elevation, grid, level, room or mark (`annotates`), else as the model;
+a drafting view shows no model, so all it draws is annotation;
 a view on a sheet takes the line weights at its viewport's scale. A line right along where two pieces of one element meet, a gable roof's ridge, crosses neither piece; `view3d::seam_cuts` gives what both have there, so the roof is cut on its ridge as beside it. Cut outlines are inked over the poché: `cut_edges` keeps of each
-outline what isn't against another's on its outer side, so joins stay clean. Where two runs meet (two walls at a corner), `turn_corners` carries each a pixel on round the corner into the other, so the corner is a join inside a line, mitred square, not two ends with a notch between them; an outline nothing lies against is one closed line (`ink_cut`), no corner of it an end. A column the plan cuts is solid poché: a compound wall's layers (their fills and patterns, and the lines between them) are cut back to outside its outline (`outside_columns`, `geom::subtract_convex` and `geom::line_outside_convex`, for outlines are convex), so a wall that runs into or through a column shows nothing of itself inside it. PNG, SVG and PDF join a pen's lines mitred and lettering's round (`Part::mitred`), so a V's point doesn't stick out. A pen is as wide as on the paper however far the view is zoomed (`paper_of`, not clamped as lettering's size is), and a tool's preview draws its pens as the plan it is in does. So are a model line's dashes (a beam's or a pipe's centre line, what's overhead, an override's Dashed and Dotted: `Drawing::dash`, `render::on_paper`; an annotation line's, a grid's, a level's, a section's mark, are as big as its lettering) and a material's cut hatch, its lines 1.2 mm apart on the paper (`GAP`) where its layer is 0.8 mm across it or more (`PATTERN_ROOM`), so the scale, not the zoom, decides whether a layer is hatched; a repeat under two pixels draws solid and a hatch whose lines would run together is filled. The desktop draws a line its pixels at the zoom, at least one (`canvas::on_screen`); Thin Lines draws every line one. A
+outline what isn't against another's on its outer side, so joins stay clean. Where two runs meet (two walls at a corner), `turn_corners` carries each a pixel on round the corner into the other, so the corner is a join inside a line, mitred square, not two ends with a notch between them; an outline nothing lies against is one closed line (`ink_cut`), no corner of it an end. A column the plan cuts is solid poché: a compound wall's layers (their fills and patterns, and the lines between them) are cut back to outside its outline (`outside_columns`, `geom::subtract_convex` and `geom::line_outside_convex`, for outlines are convex), so a wall that runs into or through a column shows nothing of itself inside it. PNG, SVG and PDF join a pen's lines mitred and lettering's round (`Part::mitred`), so a V's point doesn't stick out. A pen is as wide as on the paper however far the view is zoomed (`paper_of`), and a tool's preview draws its pens as the plan it is in does. So are a model line's dashes (a beam's or a pipe's centre line, what's overhead, an override's Dashed and Dotted: `Drawing::dash`, `render::on_paper`; an annotation line's, a grid's, a level's, a section's mark, are as big as its lettering) and a material's cut hatch, its lines 1.2 mm apart on the paper (`GAP`) where its layer is 0.8 mm across it or more (`PATTERN_ROOM`), so the scale, not the zoom, decides whether a layer is hatched; a repeat under two pixels draws solid and a hatch whose lines would run together is filled. The desktop draws a line its pixels at the zoom, at least one (`canvas::on_screen`); Thin Lines draws every line one. A
 file from before pens (format 3) held weights in pixels of a sheet's drawing, and opens with each the nearest pen (`pens_from_pixels`).
 Which pen each kind of line draws with is named once, in `pen.rs` (`Pen::CUT`, `Pen::PROJECTION`, `Pen::HEAVY` and the rest), never a number at the draw site: a cut is `Pen::CUT` in plan and in section alike. A category's own lines are its Object Styles'
 (`styles.rs`, `Model::object_styles`, the `object_styles` command, Manage > Object Styles in the desktop, `objectstyles.rs`): the
@@ -133,6 +144,9 @@ the element's own override). Object Styles has a row for each (`styles::model_su
 Doors > Opening), drawing in its category's pens until given its own (`styles::inherited`). Rooms' subcategories have no Object
 Styles row. Revit's Plan Swing and Elevation Swing aren't rows: BIMCraft has no elevation symbols, and the swing is Opening. A view,
 template or Object Styles naming either key is part of what FORMAT 18 says an older build would refuse.
+Columns > Column Finish, Structural Columns > Column Finish and Beams > Beam Finish (`columnfinish`, `structuralcolumnfinish`,
+`beamfinish`; `graphics::member_finish_key`) are the finish round a [member's core](structure-and-mep.md#columns-and-beams-types-three-kinds-and-segments):
+hidden, a plan draws the core alone and a 3D view leaves its solids out.
 A family's own subcategories ([families](families.md#plan-symbols), `crate::subcategory`) are a project's from when the family
 is loaded (`Model::subcategories`), each by its key, `category:name` in lower case (`lighting:lens`): a row under its category in
 Visibility/Graphics and in Object Styles (Lighting Fixtures > Lens), drawing in its category's style until given its own
@@ -220,6 +234,12 @@ a side, 819 mm of paper. `section_picture_in` draws a longer one in parts and jo
 seam so that an edge on the seam is whole; `MAX_PARTED`, the most
 pixels so joined, is more than the largest custom sheet has.
 
+In the window a section, an elevation and a 3D view are a picture under lines, grips and picks. Where the drawing area is wider or
+taller than `MAX_SIDE` pixels (a wide window on a sharp screen), a section or an elevation keeps the screen's own pixels and is drawn in
+tiles that overlap by the same few pixels (`render::tiled_section`), up to `MAX_PARTED` in all, past which the whole is scaled down
+evenly (`section_worker::section_pixels`). A 3D view stays one picture, with fewer pixels a point, both ways alike
+(`section_worker::density`, which its camera follows). Either way what is drawn over the picture stays on it.
+
 On screen a sheet shows no such picture (`sheet::draw_on_screen`, which the desktop's `paper.rs` calls): the edges past the line of a
 section, an elevation or a detail of one are lines, in their categories' projection pens, so they are sharp at every zoom. They are
 the lines a PDF has with **Vector projected edges** ([export](export.md)); `sheet::draw`, a PNG and a PDF without it keep the picture.
@@ -279,7 +299,8 @@ pattern; both are library entries (`Kind::LinePattern`, `Kind::LineStyle`), so a
 by GUID in a file, and a rename (`rename_entry`) follows everywhere. A project starts with ours, named in its language
 (`lines::patterns`, `lines::styles`); one in use can't be deleted. A `DetailLine` (category `line`, Lines in Visibility/Graphics) is
 drawn in one view, as a text note is: a level's plan or its ceiling plan (`ceiling`), a section or an elevation, or a sheet, in the view's own
-terms, and goes with it. `render::detail_line` draws it in its style's pen with the model's line weights, its colour and its
+terms, and goes with it. `render::detail_line` draws it in its style's pen with the model's line weights (the annotation's in a
+drafting view), its colour and its
 pattern's dashes in pixels at the view's paper (`LinePattern::dash`); a repeat under two pixels draws solid. A primitive's dash is
 any list of on and off lengths (`Prim::Line::dash`), which SVG, PDF, the PNG and the canvas all take. The desktop has Annotate >
 Detail Line (DL; a line a click, as walls are, chained until Enter or the first point again; the Options Bar's Line Style and
@@ -384,13 +405,28 @@ rename): Revit's font, size (its capitals' height on paper, mm), bold, italic, u
 negative tightening, `LETTER_SPACING_RANGE`, 0 unless set and left out of the file at 0), colour, and a border
 `border_offset` mm on paper round its text in pen `border_pen`, from whose side nearer its end a leader starts: straight from
 there, in two segments (a shoulder level with the note, its lettering's height long, then to the point), or as an arc bowing from
-that shoulder's corner (`LeaderKind`, the note's `leader_kind`; straight unless told). The type's `leader_arrowhead` ends it, from
+that shoulder's corner (`LeaderKind`, the note's `leader_kind`). The type's `leader_arrowhead` ends each line, from
 the list spot coordinates and tag types share (`spots::Arrowhead`: `filled`, `filled_wide`, `empty`, `dot`, `empty_dot`, `none`),
 `arrowhead_size` mm on paper long; unless told, `filled_wide` and 2 mm, the arrow notes had before they could choose, which the
 file leaves out. Its `background` (`dims::Background`, a dimension's: `opaque` or `transparent`, which the file leaves out)
 puts the paper behind the text of notes, viewport titles and annotation labels, out to the border where there is one
 (`render::text_background`), and a view draws such a note after the rest of its annotation (`render::opaque_note`), so it hides
-what it crosses whichever was placed first; a tag type and a dimension type have their own. A project starts
+what it crosses whichever was placed first; a tag type and a dimension type have their own.
+
+A note takes a single `leader` (straight by default) or a list of `leaders` (two segments by default). Each list entry
+is a target in view coordinates or a target and an explicit elbow. For example, this note points to two joints.
+
+```text
+text {"text":"SEAL","at":[244,190],"leaders":[[100,0],{"end":[500,0],"elbow":[385,177.5]}]}
+```
+
+Moving the note alone keeps its targets and explicit elbows fixed, a single `leader`'s target too. Automatic shoulders follow
+the text. Moving a selection together, copying, rotating or mirroring transforms the whole annotation. A straight leader
+with an elbow runs straight to it and on to its target, a curved one as an arc through it; a note whose `leader_kind` is made `straight` loses the elbows it
+had. `modify` replaces the list, and `"leaders":[]` clears it. Format 78 keeps readers that only understand one leader from
+silently discarding targets. Existing single-leader notes load unchanged.
+
+A project starts
 with 2.5mm, 3.5mm and 5mm in Arial; `text_type` makes, renames and deletes them, and lists what uses each type (`usage`: notes and annotation-family labels that fall back to it, `text::text_type_usage`). Deleting a type in use is refused with the note ids or family and symbol named, and a rename follows notes and fallback labels of annotation families; a family's own type of the same name is left alone. A type's font is a name:
 any font the system has, or one we carry (IBM Plex Sans, IBM Plex Mono, BIMCraft Lettering: `font.rs`'s single-stroke
 lettering, capitals and lower case). `text/system.rs` lists the system's fonts once (`system::index`): it looks through the folders Linux, Windows
@@ -509,7 +545,7 @@ element's (`lib_refs_mut`), so renames reach them; `Model::check` holds each to 
 a click on one picks its group (`groups::group_picks`), Tab the member. `ungroup` (UG) leaves its members as plain elements;
 `group_type` renames a type (its groups follow) or deletes it while nothing is of it. A `RepeatingDetail` places a group's type
 along a line every `spacing` from its start, each turned along it (at most `MAX_REPEATS`), as Revit's Repeating Detail
-Component does with a detail component; those are drawn, never elements. A view draws every member of every group and repeat in
+Component does with a detail component; those are drawn, never elements ([groups](groups.md#files) says which of its members). A view draws every member of every group and repeat in
 it each time, so `Model::check` caps what one view's detail groups and repeating details place: a group its type's members, a
 repeating detail its members once for each repeat, and `MAX_PLACED` (10,000) is the most in a view (measured with the probe `probe_the_cost_of_the_most_hatched_regions_a_view_may_place`,
 10,000 hatched regions take about 0.1 s to draw at 3 m across and 0.5 s at 30 m across, 2.8 million primitives, on a machine that
@@ -548,7 +584,7 @@ there are meshes a section slices (`view3d::slice`), their layers split in plan,
 a plan clears the voids' slice at its cut plane within the wall's faces (`render::level_slice`).
 
 `Drawing::detail` is the level the plan or the section is drawn at: coarse leaves out a compound element's layers and an opening's
-symbols, medium its patterns (`cut_layer`, a floor's `surface`), fine draws as before. In the 3D view `Look::style` picks how
+symbols, and draws a beam in plan as one line (`runs::one_line`), medium its patterns (`cut_layer`, a floor's `surface`), fine draws as before. In the 3D view `Look::style` picks how
 `Scene::picture` draws: shaded as ever, hidden line as a section's picture is (paper faces, edges), wireframe by `Scene::edges` (where
 surfaces meet at an angle or end, found once) drawn through the faces; a pixel within two of a line picks its element.
 
@@ -580,13 +616,18 @@ the filters' (the first applied prevailing), which beat the category's, and hidi
 view to what it hides and how it paints the rest; the drawing code asks `look.shows(id)` wherever it loops over elements (plans,
 sections, `cut_outlines`, `seen_below`, `view3d::Scene::picture`) and `look.dress` recolours the finished `Drawing` by owner and
 by `Part` (`Drawing::part` marks what is drawn as projection, cut, lettering or hatching (and the lines between layers), so a
-new drawing of what a view cuts sets `Part::Cut`; a hidden door's opening is drawn owned by none, the wall's; the cut walls' union fill has no owner and takes its colour at the draw site, `cut_unions`). A view template
+new drawing of what a view cuts sets `Part::Cut`; a hidden door's opening is drawn owned by none, the wall's; the cut walls' union fill has no owner and takes its colour at the draw site, `cut_unions`).
+A sheet's viewport has all of its view's drawing, what no element owns too (`sheet::view_into`): a hidden door's opening, the infill
+where one was demolished. So a drawing made for a sheet (`draw_at`, `section_at`) leaves out its own name, which the viewport letters. A view template
 (`Model::view_templates`), for a kind of view (`ViewKind`: plans, elevations and sections, or 3D views; `from` sets it, none is any),
 controls groups of the views that follow it (categories, filters, a plan's view range through
 `Model::view_range_of`, a phase with its phase filter, design options, scale, detail level, visual style), and they can't change those
 (`graphics`, `scale`, `detail`, `visual_style` and `modify` refuse). Snaps, Tag All, the desktop's Select All
 Instances and the framing of sections and 3D views take what `Look` shows too. A level's ceiling plan is its plan's view;
-transparency shows in 3D only. A surface is seen through as much as the greater of its material's `transparency` (`Tri::alpha`, in
+in a plan an override's transparency is that of its elements' surfaces alone: `render::see_through` makes the solid fills of a
+surface pattern (the material's or the view's) `Part::SeenThrough`, and a material's picture as clear, so the CAD drawings, scans,
+images and ground drawn before them show through in the window, PNG, SVG, PDF and DXF; a pattern's lines, outlines and what the
+view cuts stay opaque, and PDF/A-1, which has nothing see-through, prints a fill in the colour it has on white paper. In 3D a surface is seen through as much as the greater of its material's `transparency` (`Tri::alpha`, in
 plain views too) and the view's override for its element (not in a plain view); both painters take it from `Tri::alpha`.
 
 `graphics` hides individual elements with `hide_elements`/`show_elements` and whole groups with `hide_groups`/`show_groups`
@@ -643,7 +684,9 @@ section or an elevation at an angle is looked along without one. The command set
 What the box cuts is capped, as Revit fills it (`view3d/caps.rs`): `CapSource` holds the solids a section cuts (no mass, no
 component's form), in their layers (`layered_with`, which says which layer each piece is), found once for a model, and each face's
 cut is made once for where it stands (`CapSource::face`, kept for the last `KEPT` faces): a level face by `level`, an upright one
-by `Solid::cuts`, a section's own, so the caps match what a section at the face would show. `CapSource::caps` clips each ring to
+by `Solid::cuts`, a section's own, so the caps match what a section at the face would show. `CapSource::caps` leaves out what the view
+doesn't draw, as its shaded solids do (`Solid::seen_in`: a stair's headroom unless shown, any part whose subcategory is hidden, a
+curtain wall's panels or mullions; a demolished layer the phase filter doesn't display), clips each ring to
 the face, fills it as a section at the view's scale and detail fills it (`render::cap_fill`: the view's or its template's cut
 pattern override, else the layer's material's cut pattern, drawn by the 2D code into a drawing as dense as a sheet and read back
 as strokes; a solid pattern is the cap's colour, else the cut fill override, else the layer's material colour) and outlines it in
@@ -656,6 +699,13 @@ come back. Settings > Performance > Fill what the section box cuts turns it off 
 3D viewport are capped too. A mesh that isn't closed (some imports) or a component's form stays hollow. Its grips are the core's: `box_grips` (the middle of each face: west,
 east, south, north, bottom, top), `box_edges`, `move_box_face` (a face moved along its axis to 10 mm, stopping short of the face across
 from it) and `Camera::along` (how far, mm, a drag on the picture moves a point along an axis; none for an axis pointing at the camera).
+The box is a setting of its view, hidden in it as Revit hides one: its frame and grips go, and the cut stays. It is no element, so in
+its view's graphics the view's own id names it (`graphics::is_section_box`), and `sectionbox` (`graphics::SECTION_BOX`, Section Boxes
+among the annotation categories) is its category: `graphics` takes that id in `hide_elements`, `show_elements` and `elements`, in that
+view alone, and a view template hides the category (FORMAT 76). `graphics::section_box_frame` is what a front end asks: how the frame is drawn (the
+box's own override over its category's), or none where either hides it. `category_in` and `draws_in` are `category_of` and `draws` for
+one view, which knows its own box. Nothing of it goes into a `Look`, so hiding the box keeps the scene and the mesh. A copy of the view
+(`duplicate_view`) hides its own box, by its own id.
 A plan may follow the box (`section_box` on a `Level` or a `PlanView`, set by `modify`; a dependent view follows its parent's,
 `Model::plan_box`; Duplicate View copies it): while the default 3D view's box is on, the plan shows what the box keeps, its range
 from the box's bottom up to its top, where it cuts (`Model::shown_range`), and its crop the box's sides, within its own crop if it has
@@ -666,7 +716,8 @@ Visibility/Graphics lists each tab's categories alphabetically by the name the i
 cells edit independent foreground and background overrides, using the project's fill patterns (including imported PAT patterns),
 colours and a combined preview. Unchecked layers inherit; `<None>` explicitly hides a layer. OK/Apply submits the draft as one
 `graphics` command; Clear Overrides clears only that cell. Annotation categories expose projection patterns for filled regions.
-The Annotation Categories tab lists `graphics::ANNOTATION`, Cameras (a camera view's mark on a plan) among them.
+The Annotation Categories tab lists `graphics::ANNOTATION`, Cameras (a camera view's mark on a plan) and Section Boxes (a 3D view's
+own box) among them.
 Styles hold `foreground` and `background` as optional `{pattern: name | null, color: [r,g,b]}` layers, alongside the existing
 `fill` colour. Element, filter and category precedence resolves each layer separately. Plans, reflected ceiling plans, section
 cuts and regions draw the layers with the same bounded pattern renderer as filled region types; the pattern's drafting/model
@@ -681,6 +732,32 @@ inherited `true`, or patch it with `null` to inherit again. The phase override i
 change sections or 3D. Hiding both pattern layers with null patterns is not the same as suppressing the surface paint.
 For example, `phase {"overrides":{"demolished":{"cut":{"no_fill":true},"projection":{"no_fill":true}}}}`
 keeps the demolished line style while suppressing both fills.
+
+**Hidden edges in floor plans**
+
+In **Properties → Graphics**, set **Discipline** and **Show Hidden Lines** on the plan. A duplicate plan can show a different
+discipline on the same level. The two settings affect the drawing of hidden edges only. They leave the workspace, model and
+view range alone.
+
+| Show Hidden Lines | Result |
+| --- | --- |
+| By Discipline (default) | Architectural (default) and Coordination omit concealed edges. Structural, Mechanical, Electrical and Plumbing show them dashed. |
+| All | Show the concealed edges in any discipline. |
+| None | Omit the concealed edges in any discipline. |
+
+For example, `graphics {"view": "Level 2", "discipline": "structural", "show_hidden_lines": "by_discipline"}`.
+Use `"all"` or `"none"` to override the discipline. Pass `null` for either field to restore its default. A plan template can
+control `discipline` and `show_hidden_lines` independently. Older files use the defaults and retain their existing template controls.
+
+Only elements the view shows and its range reaches contribute edges. A wall cut above a column keeps its fill and hatching.
+The column's own projection draws over the cut where covered (`render/hidden.rs`, `stage::HIDDEN`). A line on the cut boundary
+is left to the cut. For a visible floor or roof, and whatever else stands over something (`render/covers.rs`: a table over the chair
+under it), `render/under_roofs.rs` splits projected lines at the cover, including the edges of openings. Exposed portions keep their usual line style. A beam's centre mark stops at the slab. Anything drawn as its outline
+only (`no_fill`) does not mask edges. Hidden lines have the same owner and take the same projection overrides as visible ones.
+
+The setting lives on the view. Filters and categories still govern visibility and line appearance. The framing system contour,
+framing-line subcategories, lines above the cut and how services cross each other (`mep_hidden`) have separate controls.
+Ceiling plans, sections, elevations and 3D views keep their existing rendering.
 
 A 3D view may be seen in perspective, as through a camera, rather than parallel (axonometric): `View3D::perspective`, a `Perspective`
 with the `lens` it is seen through (its focal length, mm on a 35 mm camera, whose 36 mm of film, `FILM`, is the picture's width; 10 to
@@ -736,7 +813,8 @@ Visibility/Graphics, as Revit's (`graphics::ANNOTATION`; `category_of` gives it 
 stays `view3d`, which the lookup and the commands ask by): a plan hides it with the category, as an element (Hide in View, the
 `graphics` command's `hide_elements`, `camera`/`cameras` in its `hide`) or for the moment (HH, HC, HI, IC), and then
 neither draws nor picks it, nor snaps to it (`render::camera_at` asks the plan's `Look`); other plans of the level still show it.
-`graphics::draws` is what every hide path asks of an element (whether views draw its `category_of`), not of its `category()`.
+`graphics::draws_in` is what every hide path asks of an element (whether views draw its `category_of`, not its `category()`) or of the
+view's own section box.
 A camera view selected alone in Modify shows the mark's interactive grips in the window: a square at the eye (`E`) and a
 circle at the target (`T`) with the sight line highlighted, drawn as overlay (`BimApp::camera_grip_overlay`) and never in
 `render::camera_mark`, `render::plan`, export or sheets. `render::camera_part_at` gives the visible camera part under a
@@ -841,10 +919,12 @@ camera written back or a 3D dimension: `Orbit::keep_for_a_new_box`, `view3d::sce
 same projection and barycentric test for triangles (the nearest seen through where it is nearer than the nearest opaque one), and for levels the same `LevelMarks` that `Scene::picture` draws (`level_marks`: one
 definition of a level's lines and head). The desktop's `gpu.rs` and `gpu.wgsl` draw it in passes into a texture egui shows like the
 processor's picture: the opaque surfaces (lit as `picture` lights them, textured as `Sampler::at` looks up), those seen through (the
-nearest in front of the opaque depth, in targets of their own), then an edge wherever the opaque plane changes between a pixel and the one
+nearest in front of the opaque depth, with their own planes, owners and depths), then an edge in each layer wherever the plane changes between a pixel and the one
 to its right or below, and across all of a surface only two pixels across between others (`view3d::edge_at`, `gpu.wgsl`'s `sliver`: a
 face seen nearly edge on, a door leaf's top under its head, would otherwise show its colour between its two lines a pixel here and there, a
-broken line), else the surface tinted halfway where selected, with what is seen through blended over it, and the levels' lines
+broken line), else the surface tinted halfway where selected. The nearest translucent surface's edges and silhouette blend over the
+opaque picture at the surface's opacity, including the part of a stroke just outside the surface. There the stroke takes its colour
+and opacity from a visible neighbour without covering a nearer opaque object or changing what a click picks. The levels' lines draw
 where nothing opaque nearer hides them. What changes between pictures is the camera and the lines; the owners' tints and the textures'
 lookups are written again only when they change. A change to how
 the processor shades, draws an edge or marks a level goes in the shader too: `the_card_draws_what_the_processor_does` and the core's
@@ -1211,8 +1291,10 @@ through it. They are picked in a ceiling plan alone, as a floor plan draws none.
 
 Sections and elevations show the surface patterns of what lies past the cut (`render/surfaces.rs`): a wall's outermost layer on
 its exterior and its interior, a roof's, a floor's or a ceiling's on its top and bottom, or the paint over them, and a
-component's painted faces. The material must name a fill pattern (`Material::surface_pattern`, or its background's `fill`); its
-built-in hatch shows in plans only. Every detail level shows them. A wall's ends and openings' sides, a slab's edge, sweeps,
+component's painted faces. The material's surface, or its background, must have a pattern of lines (`surfaces::of_lines`): one of the
+project's fill patterns, or a ready-made one (`Material::surface`: brick, a grid), whose lines `fills::ready_made` says as a model fill
+pattern, the ones a plan hatches. A solid one, concrete's dots, insulation's zigzag and an image fill show in plans only, and the Materials
+window warns of it (`render::pattern_shows_in_section`). Every detail level shows them. A wall's ends and openings' sides, a slab's edge, sweeps,
 fascias, framing members, curtain walls and curved faces but an upright curved wall's sides show none, nor a wall some of whose layers the view hides.
 
 - **Lines, not pixels.** The picture (`Image`) is as it was. Whoever draws it, the processor (`surfaces::attach`) or the card
@@ -1271,7 +1353,7 @@ Tests: `surface_pattern_tests.rs`, `component_paint_plan_tests.rs`.
 ## The 3D scene's modules
 
 `view3d.rs` is the 3D scene, its software rasterizer and picking; `view3d/projected_edges.rs` and `view3d/projected_lines.rs` a section's edges as lines, `view3d/view_lines.rs` a 3D view's; `view3d/background.rs` its background; `view3d/light.rs` its light
-and `view3d/shadow.rs` its shadows; `view3d/gpu.rs` its graphics card mesh and picking; `view3d/caps.rs` what a section box cuts, filled; `view3d/tris.rs` its triangles, each shape held once; `view3d/sight.rs` how a view sees an edge a tool picks.
+and `view3d/shadow.rs` its shadows; `view3d/gpu.rs` its graphics card mesh and picking; `view3d/caps.rs` what a section box cuts, filled; `view3d/tris.rs` its triangles, each shape held once; `view3d/lay.rs` how a picture is rolled round a curved surface ([materials](materials.md#how-a-picture-lies-on-a-surface)); `view3d/face_align.rs` where a face's picture and pattern start, turned and scaled ([Align Material](materials.md#align-material)); `view3d/sight.rs` how a view sees an edge a tool picks.
 
 ## A 3D view's background
 
@@ -1321,12 +1403,14 @@ Halftone is how far toward the paper (`Model::halftone`, 1 to 100 percent, 50 as
 Visibility/Graphics' Halftone, a link and a stair's halftone part all take it (`Look::fade`). The `halftone` command sets it, and Manage >
 Annotation Settings > Halftone/Underlay is its slider (`crates/ui-egui/src/halftone.rs`). The desktop's View Range dialog
 (`crates/ui-egui/src/viewrange.rs`, Properties' View Range: Edit…, and the template editor's View Range row) shows each plane as a list
-of what it is measured from and its offset, under a picture of the four planes (`assets/help/view-range.jpg`, the project's own).
+of what it is measured from and its offset, under a picture of the four planes (`assets/help/view-range.jpg`, the project's own, without words:
+`viewrange/picture.rs` sets them over it in the interface's language).
 One plan's lists are its levels by name and Unlimited (`Mode::Plan`: its own level is written as `associated`, the level above and
 below by name); plans picked together and a template's are Associated Level, Level Above or Below, and Unlimited (`Mode::Relative`),
 each plan measuring from its own level. A plan following a template that controls its range shows it greyed, the template named.
 An order the core refuses names the plane out of place and the one it crosses, each where it is (`view_range::clash`): "the bottom
 (+2000 over the plan's level) is above its cut plane (+1200 over the plan's level): the bottom can't be higher than the cut plane".
+That is English, for agents; the dialog asks `Model::range_clash` first and says the same in the interface's language.
 
 A floor plan that looks down on a roof hides what stands under it (`render/under_roofs.rs`): the lines of walls, columns, runs,
 stairs, ramps, railings, floors, components and lower roofs are left out where a roof the view shows is over them, and stay where they rise through it, as a
@@ -1342,13 +1426,16 @@ the edges of lower components, walls and floors, and model lines stop at whateve
   floors, less their openings; the stairs and ramps the plan looks down on, up to their cut; walls, columns and beams lower than the
   cut plane; ducts and pipes drawn with two lines. A family whose forms are hidden in plans still hides by its solids, under its
   symbolic lines.
-- What doesn't: anything of a see-through material; an element or category Visibility/Graphics makes see-through, which is how a view
-  shows what's under one; what's over the cut plane or under the view range's bottom; demolished or temporary work; plants; pipes and
+- What doesn't: anything of a see-through material; an element or category Visibility/Graphics makes see-through or draws as its
+  outline alone, which is how a view shows what's under one; a beam drawn as its centre line; what's over the cut plane or under the view range's bottom; demolished or temporary work; plants; pipes and
   fittings of one line. Two things of one height leave each other whole.
-- What is never hidden: detail lines, notes, tags and dimensions, rooms and their colour, a family's own symbolic lines, plumbing
-  fixtures (a sink set in a counter with no hole for it), and, but by roofs, beams, columns, footings, pipes and ducts, and the stairs
-  that go up from here. A floor hides floors, walls, roofs and components only, so
-  the ground shows across it; a table hides the ground's pattern as it does a floor's.
+- What is never hidden: detail lines, notes, tags and dimensions, and rooms and their colour.
+- What a floor and a roof hide, and nothing else does: beams, columns, footings, pipes, ducts, plumbing fixtures (so a sink set in a
+  counter with no hole for it shows) and a family's own symbolic lines.
+- A floor doesn't hide the ground, which shows across it, nor the floors and roofs of the plan's underlay; a table hides the ground's
+  pattern as it does a floor's.
+Hidden edges are dashed where the view shows hidden lines (above); a surface's pattern is no edge. Where something cuts a floor's
+solid fill out, a fill of the paper's colour and of no element stays under it, so a CAD drawing under the floor doesn't show there.
 A thing that is wholly covered can't be picked in that plan. `Covers` asks first, of boxes alone (`BoxGrid`), what has something
 lower under it, and works out what covers only of that: a plan with nothing under anything costs the asking. What a family's
 shape covers is kept with the shape (`shape::Built::covers`), from draw to draw; an outline of many sides is asked by bands
@@ -1556,6 +1643,13 @@ text_size + half the laid-out name)`), and its name is laid out by `text::layout
 A view's Visibility/Graphics is applied after the type, so it still overrides the dash, the colour and the weight, and
 hides the category; the type is only the default.
 
+The type says what a head is, and the view at which ends of the line it stands: `Override::heads` (`start`, `end`, `both` or
+`none`; without it, both), for one grid (`graphics` with `elements`) or for the category (a filter picks no grids), so a view
+template can hold it too. `start` and `end` are the grid's own in a plan, its foot and its top in a section or an elevation.
+The grid, its extent and what is dimensioned to it stay as they are. In the desktop (`gridheads.rs`) a grid selected with
+Modify in a plan has a tick box past each end, for this view only, and Properties has one for each end in plans, sections and
+elevations. Ticked back to what the view's category says, the grid's own override goes (`graphics::grid_heads_patch`).
+
 A project starts with six types (`grids::types`), one reading of each standard rather than an exhaustive one — lengths in
 the standards are fixed in line-weight groups, and bubble sizes may be an office standard of their own:
 
@@ -1663,7 +1757,9 @@ them along the way the dimension measures (`measured_along`): a linear one's `or
 else from its first point to the next elsewhere. `Model::check` refuses a line not parallel to the first, or not square to a linear one's line,
 and points all in one place. Mirror keeps the end of a line along the element and flips the one across it (`Reference::mirrored`); Flip swaps
 both. A column, which Mirror turns by its reflection rather than running it back, swaps its left and right faces and the ends of what runs across
-it instead (`Reference::mirrored_column`). A linear one given no `orient` runs vertical where `at` is east or west of everything it measures, else horizontal; the desktop's Auto
+it instead (`Reference::mirrored_column`), and so do footings. A plan measures to the footings it shows (issue 1411): an isolated one has a column's
+lines, a strip one its centre line, its faces, as far as its mitred outline runs, and its ends (`Model::strip_reference_line`). A point given to the
+command where a footing's line lies with that of the wall or the column it carries is on what stands there. A linear one given no `orient` runs vertical where `at` is east or west of everything it measures, else horizontal; the desktop's Auto
 (`dims::Placing::kind`) also lays an aligned one where the cursor is among the points (`Orient::follow`), as Archicad does. Radial and diameter
 dimensions measure round columns, curved walls (centre line or a face) and circles and arcs (`reference_arc`); arc length, a curved wall's or an
 arc's length along it (`reference_sweep`), all of it or, with two point references after the arc, between them (`Model::arc_span`), its line an arc through `at` round the same centre. `dims::round_at` picks the face nearest a click.
@@ -1672,9 +1768,13 @@ Each dimension has a dimension type (`dims.rs`, `Model::dimension_types`, a libr
 Revit's type parameters with lengths in mm on paper: Dimension String Type (continuous, baseline, ordinate), tick mark (diagonal, arrow, open
 arrow, dot, none) and its size, line and tick pens, colour, dimension line extension, Witness Line Control (gap to element, or fixed to the
 dimension line with its length), witness line gap (a witness line may have its own instead: `Dimension::gaps`, model millimetres
-from what it measures, the command's `gaps`, file format 47) and extension, baseline spacing, centre marks, and its text: font (as text types take one,
+from what it measures, the command's `gaps`, file format 47; a grid's in a section or elevation starts at
+the grid's end there, as `drawing_plane::grid_stands` has it drawn: 600 mm past the crop, or past all an uncropped view shows, or
+at its scope box's top or bottom) and extension, baseline spacing, centre marks, and its text: font (as text types take one,
 `DimensionType::lettering`), size, bold, italic, underline, width factor, offset, opaque or transparent background, Read Convention, units and
-rounding (`DimensionType::length`), and the radius and diameter symbols and the equality text. A project starts with `Diagonal - 2.5mm Arial`,
+rounding (`DimensionType::length`: places after the point, or in inches and feet and inches the binary fraction of an inch, as a project's
+`decimals`: 3 is an eighth; spot coordinate types round alike, all through `dims::rounded`), and the radius and diameter symbols and the
+equality text. A project starts with `Diagonal - 2.5mm Arial`,
 which aligned, linear, angular and arc length dimensions start in, and `Arrow - 2.5mm Arial`, which radial and diameter ones do
 (`dims::default_type`); a file of format 9 gives its dimensions their kind's (`Model::typed_dimensions`). A dimension's own text, Revit's
 instance values, is a prefix, a suffix, text above and below, Replace With Text and Equality Display, and a segment may have its own over it
@@ -1708,7 +1808,10 @@ where it differs from its type's; set to what the type says, it follows the type
 Modify and drag it, and `dimension_text {id, segment, offset: [dx, dy]}` puts it there by command (model mm in the view's plane from its natural place;
 `offset: null` clears it). `SegmentText::offset` keeps it; a number farther than `text_offset + 1.5 * text_size` paper mm from its
 segment's centre on the dimension line draws a leader line from that centre to the number's edge, as Revit's moved dimension text does,
+or to the edge of the text above or below the number where that comes first (none from under the words themselves),
 and the core's `render::dimension_text_places` gives the front end where each number stands for its overlay and drag.
+When the value and the lower text straddle a dimension line, each stands off it by the type's `text_offset` in paper mm.
+Both rows follow a dragged value. Radial and diameter labels and three-line stair labels keep their rows together beside the line.
 While it is dragged a number snaps, with a thin guide, to the row it stands in off its dimension line, the middle of its segment, the
 place the dimension lays it (dropped there it has no offset of its own), and the rows and columns of other moved numbers that read the
 same way within 100 paper mm (`render::TextSnaps`, found once as the drag begins, so moving the pointer walks no model). It works in plans,
@@ -1760,6 +1863,7 @@ lettering are the family's symbols, drawn by `sheet::draw` as any annotation is,
   sheet type with a title block, else No Title Block. The reply says its `type` and `title_block`.
 - **`title_block {sheet, type}`** gives a sheet the sheet type of that title block, the same way; `modify {type}` gives it
   another sheet type. Without a sheet it lists the title block families, the sheet types and the parameters a label may read.
+  `sheet` alone reads what its labels say, and `values: {parameter: value}` changes it (below).
   `annotation` refuses a title block family, and `rotate_project_north` passes title blocks by.
 - **A sheet's built-in parameters** (`model::SHEET_FIELDS`), which every sheet has, `modify` changes, schedules list and
   title block labels letter by name: Sheet Number (`number`), Sheet Name (`name`), Created By, Approved By, Revision, Date,
@@ -1771,6 +1875,13 @@ lettering are the family's symbols, drawn by `sheet::draw` as any annotation is,
   type's, for a type parameter), one for Title Blocks the placed title block's, one for the project its value there. A placed
   title block's value of a parameter for sheets or the project is refused (`title_block::read_from`).
   `title_block::lettered` says what a sheet's title block letters.
+- **Labels typed over** (`family/title_block/labels.rs`): `labels::on` lists a sheet's labels that read a parameter, each with
+  its box on the paper, its text and, for every parameter it reads, the value as it is typed and whose it is (`Of`: the project,
+  the sheet, its sheet type, the title block or its type), or why it can't be typed (worked out, read-only, a picture). A label
+  that says nothing has the box its parameters' names would take. `title_block {sheet, values}` writes each value where it is
+  kept, by `project_info` or as the parameter's cell in a schedule is written (`schedule::cells::set`), all in one undo step or
+  not at all; whose a value is follows the order `values_on` reads it in, so the label always says what was typed. The desktop's
+  field over a label is `crates/ui-egui/src/title_block_labels.rs` ([the desktop](desktop.md#a-title-blocks-labels)).
 - **Making one:** `family {category: "title_block"}` in full, or New Family > Title Blocks in the desktop, which starts from
   `title_block::starter`: one type of the standard's paper, its edges reference planes held to Sheet Width and Sheet Height,
   no lines, and a drawing area 10 mm in from each edge. The Family Editor's Edit Label lists, under Project Parameters, the
@@ -1797,14 +1908,14 @@ with `title_source` = `family`, the annotation family `title_family` (its `famil
 instance `params` and `bindings` of its instance text parameters to templates such as `{View Name}`, `{View Scale}`,
 `{Detail Level}`, `{Detail Number}`, `{Number}`, `{Type}`, `{Parent View}`, the view's parameters and the project's
 parameters for its category) whose symbols draw the title at the title's base place plus the viewport's `title_offset` and the family's offset, its bounds from its
-marks; the standard title fields are then unused but kept for switching back. The
+marks, each text's where it is lettered (`family::annotation::bounds`, the frame of every annotation family's instance); the standard title fields are then unused but kept for switching back. The
 automatic scale line under the rule can be hidden (`title_scale_visible`, Show
 Scale in Viewport Type Properties): the name and rule stay, and a hidden scale line takes no room in `footprint` or
 `title_bounds`. The rule itself can be hidden (`title_rule_visible`, Show Rule), made wider than the name by
 `title_rule_extra` mm, and the name and its automatic scale each sit at its left end, centre or right end
 (`title_alignment`); hidden rule, scale and extra width all stay out of `title_bounds`. `title_offset` (Title Offset X/Y in the viewport's Properties, paper mm from the title's base place, `[0, 0]` by default)
 is the viewport instance's own: typing it there or dragging a title changes only that viewport's title, one Undo, leaving
-its type and the other viewports of it alone. The viewport instance's Properties has no other title parameter (they are
+its type and the other viewports of it alone. The viewport instance's Properties has no other title parameter but Detail Number (they are
 reached by Edit Type, Viewport Type Properties); the viewport keeps its sheet, view, place, scale, angle, follow-scale
 flag, `title_offset` and detail number. `place` and `modify` still accept the old flat `title_*` fields: a change picks the
 type with those settings or makes one from the viewport's, so an old script keeps its per-viewport effect without changing
@@ -1923,6 +2034,9 @@ View**, and the browser lists it in the **Drafting Views** group. The model keep
 optional crop (`crop`, south-west and north-east corners in its own coordinates; absent, everything drawn with a metre
 round it) and number (`DR-01`, `DR-02`, …). `elements` gives `kind: "drafting"` and the crop.
 
+All it draws is in the annotation's pens, whatever its scale: a detail line, a region's boundary and a dimension in the same pen
+are as wide as one another, in the window, on a sheet and while a line is being drawn.
+
 The browser's organisation (`browser.rs`) has it as `RowKind::Drafting`, a type of view like the others. On the desktop its
 annotation symbols and detail items are the Component tool's: Annotate > Annotation Symbol and Detail Component start it, as in a
 plan.
@@ -1944,9 +2058,15 @@ scale (1 : n), and it prints to PNG/PDF/SVG with the sheet. IFC and glTF leave i
 copies the view and all annotation whose `view` is it, with a new number; `crop {view}` crops it or, with `region: null`,
 shows everything again; what the copies measure, tag or group is the copy's own; `scale` changes its 1 : n as a Callout's, and its viewports follow when they do.
 
+**Insert from File.** When `ids` explicitly selects a drafting view, `insert` brings its drawing in the same undo step.
+For example, `insert {"path":"details.bimc","ids":[100002]}` brings the view and its own notes, pictures, dimensions and
+detail items. The dimensions measure the imported lines, including when the source view has been inserted before.
+Sheet placements and reference callouts stay behind. Use `with_contents: false` to bring only the requested elements and
+their dependencies. Selecting a single note never selects all the other notes in its view.
+
 **Replace View** (Revit's Replace View on Sheet) is `replace_view {sheet?, view, with, delete_source?}`. It changes only
 `Viewport::view`: the viewport keeps its place, turn, scale policy and detail number (a section's number is taken afresh
-when it has none), and a `warning` says when the two views' paper sizes part or the new one reaches past the paper. The
+when it has none, a schedule drops it), and a `warning` says when the two views' paper sizes part or the new one reaches past the paper. The
 replaced view stays in the project, unplaced, with its annotation, unless `delete_source` and nothing else holds it (no
 other sheet, no reference callout or [reference section](#reference-sections) opening it). One command is one undo step.
 
@@ -2108,7 +2228,8 @@ project because the printed drawing depends on them.
 A label's units and places are its type's: `SpotElevationType` and `LevelType` (`crate::elevation_types`, the
 `spot_elevation_type` and `level_type` commands). `units` is the type's own or the project's, and `decimals` is the type's own or
 the project's precision. A type may therefore read metres to three places while the plans are in millimetres, and a spot
-elevation now keeps the project's precision: with `units m, decimals 3` it prints `+3.600`, not `+3.60`. The sign stays a
+elevation now keeps the project's precision: with `units m, decimals 3` it prints `+3.600`, not `+3.60`, and in feet and
+inches to an eighth it reads to an eighth (a type in inches in a metric project reads sixteenths). The sign stays a
 project setting; a type has no field for it.
 
 The type also draws the marker: a spot elevation's filled triangle, none, a rectangle or an annotation family (`symbol`,

@@ -613,7 +613,9 @@ impl BimApp {
             self.browser_search(ui);
         });
         ui.separator();
-        let scroll = egui::ScrollArea::vertical().auto_shrink([false, false]).min_scrolled_height(0.0);
+        // A long, unwrapped row must scroll within the tree. Otherwise it widens the whole dock past
+        // its limit and the view covers the left edge of every palette on the right (#1393).
+        let scroll = egui::ScrollArea::both().auto_shrink([false, false]).min_scrolled_height(0.0);
         scroll.id_salt("browser").show(ui, |ui| egui::Frame::new().inner_margin(8.0).show(ui, |ui| self.browser(ui)));
     }
 
@@ -910,7 +912,7 @@ impl BimApp {
         };
         if reveal {
             if self.browser_scroll {
-                header_response.scroll_to_me(Some(egui::Align::Center));
+                reveal_row(ui, header_response.rect);
             }
             ui.painter().rect_filled(header_response.rect, 4.0, pal().accent.gamma_multiply(0.12));
             ui.painter().rect_stroke(header_response.rect, 4.0, Stroke::new(1.5, pal().accent), egui::StrokeKind::Inside);
@@ -1030,7 +1032,7 @@ impl BimApp {
             drag_ghost(ui, &r, &node.label);
         }
         if scroll_to {
-            r.scroll_to_me(Some(Align::Center));
+            reveal_row(ui, r.rect);
         }
         // A drag's release can still report a click on the row. Remember that a drag is in progress and ignore the click; the
         // flag is cleared on the next frame after release.
@@ -2120,7 +2122,11 @@ impl BimApp {
             {
                 items.push((msg!("Edit Type"), Act::EditType("framingsystem", sys.type_name.clone())));
             }
-            items.push((msg!("Place Members"), Act::PlaceFraming(id)));
+            // One that lays beams lays its own.
+            let lays = |sys| bimcraft_core::framing::beams::settings(m, sys).is_some();
+            if !matches!(m.elements.get(id), Some(Element::FramingSystem(sys)) if lays(sys)) {
+                items.push((msg!("Place Members"), Act::PlaceFraming(id)));
+            }
             items
         };
         let mut systems: Vec<(&str, Id, Node)> = m
@@ -2133,6 +2139,10 @@ impl BimApp {
                         .iter()
                         .filter_map(|g| m.elements.id(*g))
                         .filter_map(|mid| {
+                            if let Some(Element::Beam(r)) = m.elements.get(mid) {
+                                let label = format!("{} ({})", r.type_name, m.shown(mid));
+                                return Some(Node::leaf(&label, Act::Select(mid), self.selection == [mid]));
+                            }
                             Some(Node::leaf(&member(mid)?, Act::Select(mid), self.selection == [mid]).with_menu(member_menu(mid)))
                         })
                         .collect();
@@ -2349,6 +2359,7 @@ pub(crate) fn family_category(c: Category) -> (&'static str, String) {
         Category::PipeAccessory => "pipeaccessory",
         Category::DuctFitting => "ductfitting",
         Category::DuctAccessory => "ductaccessory",
+        Category::Hanger => "hanger",
         Category::CableTrayFitting => "cabletrayfitting",
         Category::ConduitFitting => "conduitfitting",
         Category::IrrigationSprinkler => "irrigationsprinkler",
@@ -2381,6 +2392,7 @@ pub(crate) fn family_category(c: Category) -> (&'static str, String) {
         Category::Annotation => "annotation",
         Category::TitleBlock => "titleblock",
         Category::Profile => "profile",
+        Category::Truss => "truss",
         Category::Baluster => "baluster",
     };
     let label = match c {
@@ -2449,6 +2461,11 @@ fn common_menu(ui: &mut Ui, act: &mut Option<Act>, picks: Vec<Pick>) {
         *act = Some(Act::Fold(false));
         ui.close();
     }
+}
+
+/// Center the row vertically, keeping its icon and the beginning of a long name in sight.
+fn reveal_row(ui: &Ui, row: Rect) {
+    ui.scroll_to_rect(row.with_max_x(row.left()), Some(Align::Center));
 }
 
 /// A row of the tree as wide as `width`: its icon in its ink, then its name, filled when picked or hovered. Its name stands in

@@ -277,7 +277,7 @@ pub static ALL: [&Given; 20] = [
 ];
 
 /// The categories whose types have a mark.
-pub const CATEGORIES: [&str; 25] = [
+pub const CATEGORIES: [&str; 27] = [
     "wall",
     "floor",
     "ceiling",
@@ -302,12 +302,14 @@ pub const CATEGORIES: [&str; 25] = [
     "curb",
     "soffit",
     "downspout",
+    "truss",
     "irrigationpipe",
+    "creeper",
 ];
 
 /// The categories whose types hold what is said of them. A toposolid's type is no entry of the library, so nothing can be
 /// given to it yet; a hardscape's is a floor's.
-const TYPED: [&str; 24] = [
+const TYPED: [&str; 26] = [
     "wall",
     "floor",
     "ceiling",
@@ -331,11 +333,13 @@ const TYPED: [&str; 24] = [
     "curb",
     "soffit",
     "downspout",
+    "truss",
     "irrigationpipe",
+    "creeper",
 ];
 
 /// Those of them that may be of one maker's: not what is poured on site.
-const BOUGHT: [&str; 22] = [
+const BOUGHT: [&str; 24] = [
     "wall",
     "floor",
     "ceiling",
@@ -357,7 +361,9 @@ const BOUGHT: [&str; 22] = [
     "curb",
     "soffit",
     "downspout",
+    "truss",
     "irrigationpipe",
+    "creeper",
 ];
 
 /// The categories IFC's common sets have a `FireRating` for, of those with types.
@@ -369,7 +375,7 @@ const SOUND_RATED: [&str; 6] = ["wall", "floor", "ceiling", "roof", "door", "win
 
 /// The categories whose elements have a Mark by this: every built one but rooms, which have a number, and those that hold
 /// one of their own.
-const MARKED: [&str; 26] = [
+const MARKED: [&str; 27] = [
     "wall",
     "floor",
     "hardscape",
@@ -396,10 +402,11 @@ const MARKED: [&str; 26] = [
     "curb",
     "soffit",
     "irrigationpipe",
+    "creeper",
 ];
 
 /// The categories whose elements have Comments: every built one, and rooms.
-const COMMENTED: [&str; 31] = [
+const COMMENTED: [&str; 33] = [
     "wall",
     "floor",
     "hardscape",
@@ -430,7 +437,9 @@ const COMMENTED: [&str; 31] = [
     "curb",
     "soffit",
     "downspout",
+    "truss",
     "irrigationpipe",
+    "creeper",
 ];
 
 /// Those of category `cat` a project has no parameter for yet: fields all the same, with no values.

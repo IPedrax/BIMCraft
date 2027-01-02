@@ -247,12 +247,13 @@ impl Index {
             refs.insert(owner);
             if let Some(host) = m.elements.get(owner) {
                 refs.extend(host.refs());
-                // A joined roof's faces are trimmed against the other roof's slopes at its current level.
+                // Each host roof and its level can change which part of the next slope remains.
                 if let Element::Roof(roof) = host
-                    && let Some(join) = roof.join
-                    && let Some(Element::Roof(other)) = m.elements.get(join)
+                    && let Ok(hosts) = m.roof_hosts(roof.join)
                 {
-                    refs.insert(other.level);
+                    for (join, other) in hosts {
+                        refs.extend([join, other.level]);
+                    }
                 }
             }
         }

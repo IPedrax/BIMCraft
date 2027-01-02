@@ -202,7 +202,7 @@ pub(crate) fn reach(m: &Model, l: &Level, t: &LevelType, scale: f64) -> (f64, f6
         && let Some(placed) = &t.heading.family
         && let Some(family) = m.heading_family(&t.heading)
         && let Ok(values) = m.heading_values(&t.heading, &crate::render::level_values(m, l, scale), &m.level_heading_text(l))
-        && let Ok(Some([lo, hi])) = crate::family::annotation::bounds(family, &values)
+        && let Ok(Some([lo, hi])) = crate::family::annotation::bounds(m, family, &values)
     {
         // A family that doesn't scale with its view is drawn in the model's millimetres.
         let k = if family.scale_with_view { 1.0 } else { 1.0 / scale };

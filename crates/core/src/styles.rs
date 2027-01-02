@@ -133,7 +133,8 @@ pub fn model_sub(key: &str) -> Option<&'static crate::graphics::Sub> {
 
 /// The keys of the subcategories Object Styles has rows for, in order.
 pub fn model_subs() -> impl Iterator<Item = &'static str> {
-    crate::graphics::SUBCATEGORIES.iter().filter(|s| STYLED_SUBS.contains(&s.parent)).map(|s| s.key)
+    // One that is a category too (creepers, a kind of element) has its row there.
+    crate::graphics::SUBCATEGORIES.iter().filter(|s| STYLED_SUBS.contains(&s.parent) && !MODEL.contains(&s.key)).map(|s| s.key)
 }
 
 /// An error saying what to fix, unless `category` is one of `m`'s Object Styles rows: [`known`], or a subcategory one of

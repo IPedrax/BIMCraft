@@ -284,7 +284,7 @@ fn a_parameter_made_a_type_s_is_wiped_off_elements_and_set_in_type_properties() 
 fn many_categories_break_onto_new_lines_and_the_window_stays_its_width() {
     // The Studio dialog's bars take more of a short window: a tall one gives the form the room it had.
     let mut h = app_tall(BOX);
-    let all: Vec<&str> = bimcraft_core::model::PARAMETER_CATEGORIES.to_vec();
+    let all: Vec<&str> = bimcraft_core::parameters::binding_categories().to_vec();
     h.state_mut().run("parameter", json!({"name": "Few", "categories": ["wall"]}));
     open(&mut h);
     let right = |h: &Harness<BimApp>| h.get_by_role_and_label(Role::Button, "Close").rect().right();
@@ -622,6 +622,20 @@ fn project_parameters_pages_in_three_looks() {
         press(&mut h, "Add Checked to Project");
         shot(&mut h, "import");
     }
+}
+
+#[test]
+fn editing_a_member_parameter_in_categories_keeps_it_on_members() {
+    let mut h = app(BOX);
+    h.state_mut().run("parameter", json!({"name": "Joist Note", "categories": ["framing"]}));
+    open(&mut h);
+    press(&mut h, "Categories");
+    pick(&mut h, Role::CheckBox, "Check Joist Note");
+    let checked = h.get_by_role_and_label(Role::CheckBox, "Framing Members").accesskit_node().toggled();
+    assert_eq!(checked, Some(egui::accesskit::Toggled::True));
+    pick(&mut h, Role::CheckBox, "Walls");
+    press(&mut h, "Apply");
+    assert_eq!(h.state().session.model.parameters["Joist Note"].categories, ["structuralframing", "wall"]);
 }
 
 #[test]

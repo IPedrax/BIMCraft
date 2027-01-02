@@ -190,18 +190,63 @@ fn each_pattern_is_picked_from_a_list_that_shows_it() {
     assert_eq!(library(&h).materials["Brick"].surface_pattern.as_ref(), Some(&name));
 }
 
+/// One list: a surface's pattern that sections leave out says so on its row, and under the row once it is chosen.
 #[test]
-fn a_surfaces_patterns_say_which_show_in_elevations_and_a_cuts_do_not() {
+fn a_surfaces_pattern_that_plans_alone_show_is_warned_of_and_a_cuts_is_not() {
     let mut h = app(BOX);
     open_materials(&mut h);
     press(&mut h, "Brick");
+    let warned = |h: &Harness<BimApp>, name: &str| {
+        let text = format!("{name} shows in plans only: sections and elevations leave it out.");
+        h.query_by_label(&text).is_some()
+    };
+    // The last of that name is the open list's: a material may share it.
+    let choose = |h: &mut Harness<BimApp>, list: &str, item: &str| {
+        pick(h, Role::ComboBox, list);
+        let rows: Vec<_> = h.get_all_by_label(item).collect();
+        let row = rows.into_iter().max_by(|a, b| a.rect().left().total_cmp(&b.rect().left())).unwrap();
+        row.scroll_to_me();
+        row.click_accesskit();
+        h.run();
+        if egui::Popup::is_any_open(&h.ctx) {
+            pick(h, Role::ComboBox, list);
+        }
+    };
+    assert!(!warned(&h, "Brick"), "the ready-made brick shows in every drawing");
+    let any = |h: &Harness<BimApp>| h.query_by_label_contains("shows in plans only").is_some();
+    assert!(!any(&h));
+    for (name, only) in
+        [("Concrete", true), ("Square Grid", false), ("Insulation", true), ("Tile 300", false), ("Solid fill", true), ("None", false)]
+    {
+        choose(&mut h, "Surface Foreground Pattern", name);
+        assert_eq!(warned(&h, name), only, "{name}");
+        assert_eq!(any(&h), only, "{name}");
+    }
+    // The background is warned of as the foreground is; a cut's patterns show wherever it is cut.
+    choose(&mut h, "Surface Background Pattern", "Solid Fill");
+    assert!(warned(&h, "Solid Fill"));
+    choose(&mut h, "Surface Background Pattern", "None");
+    choose(&mut h, "Cut Foreground Pattern", "Concrete");
+    assert!(!any(&h));
+}
+
+/// The list of a surface's patterns and the warning under one that plans alone show, to look at: run with `BIMCRAFT_PATTERN_DUMP` a folder.
+#[test]
+fn a_surface_patterns_gallery() {
+    let Ok(folder) = std::env::var("BIMCRAFT_PATTERN_DUMP") else { return };
+    let mut h = app(BOX);
+    open_materials(&mut h);
+    press(&mut h, "Brick");
+    let shot = |h: &mut Harness<BimApp>, name: &str| h.render().unwrap().save(std::path::Path::new(&folder).join(name)).unwrap();
+    shot(&mut h, "brick.png");
     pick(&mut h, Role::ComboBox, "Surface Foreground Pattern");
-    let y = |h: &Harness<BimApp>, name: &str| h.get_by_label(name).rect().center().y;
-    assert!(y(&h, "In plans only") < y(&h, "Square Grid"));
-    assert!(h.query_by_label("In plans, elevations and sections").is_some());
-    key(&mut h, Key::Escape);
-    pick(&mut h, Role::ComboBox, "Cut Foreground Pattern");
-    assert!(h.query_by_label("In plans only").is_none());
+    shot(&mut h, "list.png");
+    press(&mut h, "Insulation");
+    h.run();
+    shot(&mut h, "warned.png");
+    h.state_mut().load_fill_image("Brick", false, std::path::Path::new(FILL));
+    h.run();
+    shot(&mut h, "image.png");
 }
 
 #[test]
@@ -345,6 +390,7 @@ fn an_image_fill_takes_the_place_of_a_surfaces_patterns_and_is_sized_there() {
     h.run();
     assert!(library(&h).materials["Brick"].surface_image.is_some());
     assert!(h.query_by_label("Surface Foreground Pattern").is_none(), "the patterns make way for it");
+    assert!(h.query_by_label("An image fill shows in plans only: sections and elevations leave it out.").is_some());
     assert!(h.query_by_label("Cut Foreground Pattern").is_some(), "the cut keeps its own");
     assert!(h.query_by_label_contains("gradient (16 × 8 px)").is_some());
     type_into(&mut h, "Surface Image Width", "250");

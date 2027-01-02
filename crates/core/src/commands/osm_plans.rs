@@ -612,7 +612,7 @@ fn column_at(s: &mut Session, p: &Placed, level_id: Id, height: f64) -> Result<I
         Some((name, _)) => name.clone(),
         None => {
             let name = if round { format!("OSM {width:.0} round") } else { format!("OSM {width:.0} x {depth:.0}") };
-            let new = crate::model::ColumnType { width, depth, round, profile: None, material: String::new() };
+            let new = crate::model::ColumnType { width, depth, round, profile: None, material: String::new(), ..Default::default() };
             s.model_mut().types.column.entry(name.clone()).or_insert(new);
             name
         }
