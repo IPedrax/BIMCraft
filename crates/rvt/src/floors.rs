@@ -382,6 +382,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                         void_cuts: Vec::new(),
                         shaft_exclusions: Vec::new(),
                         compositions: Vec::new(),
+                        outlines: Vec::new(),
                     };
                     let id = cx.model.insert(Element::Floor(floor));
                     cx.from.insert(id, format!("Floor {}", r.id));
@@ -429,6 +430,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                         joined_by: Vec::new(),
                         void_cuts: Vec::new(),
                         compositions: Vec::new(),
+                        outlines: Vec::new(),
                     };
                     let id = cx.model.insert(Element::Ceiling(ceiling));
                     cx.from.insert(id, format!("Ceiling {}", r.id));

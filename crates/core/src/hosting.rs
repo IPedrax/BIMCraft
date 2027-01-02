@@ -554,9 +554,17 @@ impl Model {
             }
         };
         let plane = if face == FaceRole::Top { piece.2 } else { piece.1 };
+        // On a floor's top, what stands there stands on the finished floor of
+        // the room's cell holding the point, raised by its rise as drawn; a
+        // ceiling's underside is pinned and rises nothing.
+        let rise = if face == FaceRole::Top && matches!(e, Element::Floor(_)) {
+            self.elements.id(element).map_or(0.0, |id| self.floor_region_rise_at(e, id, q, None))
+        } else {
+            0.0
+        };
         let up = view3d_unit([-plane.g.0, -plane.g.1, 1.0]);
         let normal = if face == FaceRole::Top { up } else { up.map(|v| -v) };
-        Some(HostAt { point: [q.0, q.1, plane.at(q)], normal, across: None, on })
+        Some(HostAt { point: [q.0, q.1, plane.at(q) + rise], normal, across: None, on })
     }
 
     /// The place on face `face` of element `element` of a point `b` on it (or near it): on a wall's side, its nearest point,

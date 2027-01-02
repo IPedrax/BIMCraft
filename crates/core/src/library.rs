@@ -2108,6 +2108,24 @@ impl crate::model::Element {
                 c.names_mut(sink);
             }
         }
+        // What a wall is made of from a phase on, and what a region of a floor, a ceiling
+        // or a wall is made of in its phase, likewise.
+        if let Element::Wall(x) = self {
+            for c in &mut x.compositions {
+                crate::names::layers(&mut c.layers, crate::names::Written::Name, sink);
+            }
+        }
+        let outlines = match self {
+            Element::Floor(x) => Some(&mut x.outlines),
+            Element::Ceiling(x) => Some(&mut x.outlines),
+            Element::Wall(x) => Some(&mut x.outlines),
+            _ => None,
+        };
+        if let Some(outlines) = outlines {
+            for c in outlines {
+                c.names_mut(sink);
+            }
+        }
         let f: &mut dyn FnMut(&Kind, &mut String) = &mut |k, n| sink(Slot::PLAIN, k, n);
         let category = self.category().to_string();
         // The materials its imported shape is drawn in.

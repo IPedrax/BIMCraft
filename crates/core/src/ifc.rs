@@ -77,6 +77,10 @@ const CONNECTOR: u64 = 55;
 const CONNECTOR_DEFINES: u64 = 56;
 /// A sub-division's curbs, a product of their own.
 const KERB: u64 = 111;
+/// A room region of a floor, a ceiling or a wall, its aggregation to the element, and its material.
+const REGION_PART: u64 = 125;
+const REGION_PARTS: u64 = 126;
+const REGION_MATERIALS: u64 = 127;
 const TYPE_MATERIALS: u64 = 57;
 const USAGE_MATERIALS: u64 = 58;
 const CLASSIFIES: u64 = 59;
@@ -2740,7 +2744,9 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 // No view: the last phase's composition and top.
                 let depth = m.floor_depth_at(f, None);
                 let top = m.floor_top_at(f, None);
-                let offset = m.floor_snapshot_at(f, None).and_then(|c| c.top_offset).unwrap_or(f.offset);
+                // The top as the layer set's usage below already has it: a
+                // demolished top layer inherited past its phase took it down.
+                let offset = m.floor_top_offset_at(f, None);
                 let level = top.g == P2(0.0, 0.0) && f.shape.is_empty();
                 let solid = m.shape_solid(f);
                 let shape = if level {
@@ -4361,6 +4367,113 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
         let usage = w.add(format!("IFCMATERIALLAYERSETUSAGE(#{set},.AXIS2.,.NEGATIVE.,{offset},$)"));
         w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,({}),#{usage})", w.guid(MATERIALS, k as u64), refs(&ents)));
     }
+    // The regions the rooms of the last phase cut a floor, a ceiling or a wall into, each
+    // a part of its element with the layer set it stands with there: the element is one
+    // product, its regions are its parts, aggregated to it.
+    for (id, e) in &m.elements {
+        // A floor or ceiling from the one division every reader has, so a part
+        // here is the cell the drawing paints and the takeoff counts.
+        let regions = match e {
+            Element::Floor(_) | Element::Ceiling(_) => m
+                .phases
+                .last()
+                .map(|phase| crate::room_outline::division(m, e, *id, phase))
+                .filter(|regions| {
+                    regions.iter().any(|region| region.layers.is_some())
+                        || match e {
+                            // The strip closing into a ceiling part is
+                            // outside its outline: a part of it here even
+                            // where no finish of its own was written, or
+                            // the IFC ceiling keeps the gap the room closed.
+                            Element::Ceiling(c) => crate::room_outline::outside_area(&c.boundary, &c.openings, regions) > 1.0,
+                            _ => false,
+                        }
+                })
+                .unwrap_or_default(),
+            _ => crate::room_outline::regions_at(m, e, None).map(|regions| regions.to_vec()).unwrap_or_default(),
+        };
+        if regions.is_empty() {
+            continue;
+        }
+        let (host, level) = match e {
+            Element::Floor(f) => (hosts.get(id).map(|h| h.0), f.level),
+            Element::Ceiling(c) => (hosts.get(id).map(|h| h.0), c.level),
+            Element::Wall(w) => (placed.get(id).map(|p| p.0), w.level),
+            _ => continue,
+        };
+        let (Some(host), Some(&(_, storey))) = (host, storeys.get(&level)) else { continue };
+        let mut parts = Vec::new();
+        for (i, region) in regions.iter().enumerate() {
+            let layers = crate::room_outline::region_layers(m, e, region, None);
+            let depth: f64 = layers.iter().map(|l| l.thickness.max(0.0)).sum();
+            let (profile, bottom, rise, axis, offset) = match e {
+                Element::Floor(f) => {
+                    // The cell's top: the element's plus its rise, its
+                    // structure staying put and its finish growing up, as
+                    // drawn — body and layer set usage alike.
+                    let top_cell = m.floor_top_offset_at(f, None) + m.floor_region_rise(e, region, None);
+                    (w.profile(&region.boundary, &region.openings), top_cell - depth, depth, ".AXIS3.", real(top_cell))
+                }
+                Element::Ceiling(_) => {
+                    // The cell's own underside, the structure staying
+                    // put and its lining dropping the finished face, as
+                    // drawn — body and layer set usage alike.
+                    let bottom_cell = m.ceiling_region_bottom_offset_at(e, region, None);
+                    (w.profile(&region.boundary, &region.openings), bottom_cell, depth, ".AXIS3.", real(bottom_cell + depth))
+                }
+                Element::Wall(wall) => {
+                    let Some([from, to]) = region.span else { continue };
+                    let length = wall.start.dist(wall.end);
+                    if length <= 0.0 {
+                        continue;
+                    }
+                    let dir = (wall.end - wall.start) * (1.0 / length);
+                    let (ext, int) = walls::faces(m, wall);
+                    let ring = vec![
+                        wall.start + dir * from + dir.perp() * ext,
+                        wall.start + dir * to + dir.perp() * ext,
+                        wall.start + dir * to + dir.perp() * int,
+                        wall.start + dir * from + dir.perp() * int,
+                    ];
+                    let base = m.own_base(wall) - m.elevation(wall.level);
+                    (w.profile(&ring, &[]), base, m.own_top(wall) - m.own_base(wall), ".AXIS2.", real(ext))
+                }
+                _ => continue,
+            };
+            if rise <= 0.0 {
+                continue;
+            }
+            let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
+            let shape = w.body(profile, bottom, rise, &[]);
+            let name_of = |guid: Option<crate::model::Guid>| {
+                guid.and_then(|g| m.elements.id(g)).and_then(|room| match m.elements.get(room) {
+                    Some(Element::Room(r)) => Some(r.name.clone()),
+                    _ => None,
+                })
+            };
+            // A wall stretch is named by the rooms against its faces, each face's
+            // finish its own; a slab region by its room.
+            let room_name = match (name_of(region.exterior_room), name_of(region.interior_room)) {
+                (Some(ext), Some(int)) => format!("{ext} / {int}"),
+                (Some(name), None) | (None, Some(name)) => name,
+                (None, None) => name_of(region.room).or_else(|| region.name.clone()).unwrap_or_else(|| "Rest".to_string()),
+            };
+            let part = w.add(format!(
+                "IFCBUILDINGELEMENTPART({},$,$,$,{},#{at},#{shape},'{id}',.USERDEFINED.)",
+                w.guid(REGION_PART, w.part(*id, i)),
+                s(&format!("Room region: {room_name}"))
+            ));
+            parts.push(part);
+            if !layers.is_empty() {
+                let set = layer_set(&mut w, &format!("{} region {}", e.category(), i + 1), &layers);
+                let usage = w.add(format!("IFCMATERIALLAYERSETUSAGE(#{set},{axis},.NEGATIVE.,{offset},$)"));
+                w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,(#{part}),#{usage})", w.guid(REGION_MATERIALS, w.part(*id, i))));
+            }
+        }
+        if !parts.is_empty() {
+            w.add(format!("IFCRELAGGREGATES({},$,$,$,#{host},({}))", w.guid(REGION_PARTS, *id), refs(&parts)));
+        }
+    }
     // A system is an IfcSystem its runs are assigned to; its GlobalIds follow its name, so they stay when another is added.
     for (name, members) in &systems {
         let key = key_of(name);
@@ -4619,14 +4732,14 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     // ponytail: JSON inside an IfcText, which only BIMCraft reads; IfcComplexProperty records if another tool needs them.
     let changed = [
         (ui_msg!("Phase Filters"), !phasing::is_default_filters(&m.phase_filters), serde_json::to_string(&m.phase_filters)),
-        ("Phase Overrides", !phasing::is_default_overrides(&m.phase_overrides), serde_json::to_string(&m.phase_overrides)),
+        ("Phase Overrides", !phasing::is_new_project_overrides(&m.phase_overrides), serde_json::to_string(&m.phase_overrides)),
         ("Design Option Sets", !m.option_sets.is_empty(), serde_json::to_string(&m.option_sets)),
     ];
     let own = (phasing::phases(m.language), phasing::filters(m.language));
     let used = phasing::any(m)
         || m.phases != own.0
         || m.phase_filters != own.1
-        || !phasing::is_default_overrides(&m.phase_overrides)
+        || !phasing::is_new_project_overrides(&m.phase_overrides)
         || !m.option_sets.is_empty();
     if used {
         let phases: Vec<String> = m.phases.iter().map(|p| format!("IFCTEXT({})", s(p))).collect();

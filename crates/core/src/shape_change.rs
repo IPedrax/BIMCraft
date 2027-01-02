@@ -294,6 +294,7 @@ fn patch(was: &Floor, held: &Floor, moved: &[P2], cut: Box2) -> Option<Patch> {
         void_cuts: Vec::new(),
         shaft_exclusions: Vec::new(),
         compositions: held.compositions.clone(),
+        outlines: held.outlines.clone(),
         imported: None,
         hardscape: None,
     };

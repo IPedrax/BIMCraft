@@ -1781,7 +1781,9 @@ pub fn hole_in_phase(m: &Model, w: &Wall, e: &Element, o: &Opening, phase: Optio
     }
     let t = m.opening_type_in_phase(e, phase)?;
     let (middle, sill) = m.opening_middle(o);
-    let bottom = m.own_base(w) + sill;
+    // The hole rises with the opening where the room's floor cell finished
+    // thicker in this phase, so the cut and the leaf stand on the same floor.
+    let bottom = m.own_base(w) + sill + m.opening_sill_rise_in_phase(o, phase);
     Some(Hole { s0: middle - t.width / 2.0, s1: middle + t.width / 2.0, bottom, top: bottom + t.height })
 }
 
