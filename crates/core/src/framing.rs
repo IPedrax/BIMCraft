@@ -32,6 +32,7 @@ pub mod edit;
 pub mod floor;
 mod posts;
 pub mod roof;
+pub mod spacing;
 pub mod tags;
 
 /// The framing type `frame` makes when the project has none: 2x4 studs 16 inches apart.

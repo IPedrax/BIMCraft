@@ -26,7 +26,8 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::family::Family;
-use crate::framing::Role;
+use crate::framing::spacing::{AT_LIMIT, Spacing, SpacingRule};
+use crate::framing::{Layout, Role};
 use crate::geom::{self, P2};
 use crate::ids::{Guid, Id};
 use crate::model::{Element, MAX_TEXT, Model, TOL};
@@ -265,18 +266,19 @@ impl Truss {
         if !(far.is_finite() && by.is_finite() && far > 1.0 && by >= 1.0) {
             return vec![0.0];
         }
-        let whole = ((far + 0.5) / by).floor().min(MOST as f64) as usize;
-        let mut at: Vec<f64> = (0..=whole).map(|i| i as f64 * by).collect();
-        let last = whole as f64 * by;
-        if whole > 0 && far - last < wide.max(0.5) {
+        // Fixed centres from the first, so sheathing's joints land on them. One within half a millimetre of the end is the last.
+        let spacing = Spacing { each: by, rule: SpacingRule::Fixed, layout: Layout::Start };
+        let mut at = vec![0.0];
+        at.extend(spacing.between(0.0, far - 0.5 + AT_LIMIT).take(MOST - 2));
+        let last = at.last().copied().unwrap_or(0.0);
+        if at.len() > 1 && last + by > far + 0.5 && far - last < wide {
             at.pop();
             let beside = far - wide;
-            if far - last > 0.5 && beside - at.last().copied().unwrap_or(0.0) >= wide {
+            if beside - at.last().copied().unwrap_or(0.0) >= wide {
                 at.push(beside);
             }
         }
         at.push(far);
-        at.truncate(MOST);
         at.into_iter().map(|x| x.copysign(run)).collect()
     }
 

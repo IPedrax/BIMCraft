@@ -579,6 +579,8 @@ With `spacing_rule` set to `fixed` (the default), `layout` measures the specifie
 With `maximum`, the distance between the two limits is divided into the fewest equal spaces that satisfy the limit. A
 7200 mm span at a maximum of 1500 mm gives five spaces of 1440 mm and four intermediate beams. Properties shows the
 result as **Actual Spacing**. Holes leave this distribution unchanged.
+Where members stand between two limits is worked out in `framing/spacing.rs` (`Spacing::between`), which rows of
+[trusses](#trusses) use too: what stands at the limits is the caller's.
 The `direction` is `x`, `y` or degrees from east. An instance's `rule` stores
 overrides only. Its `members` point to ordinary `Element::Beam` instances that participate in tags, schedules, quantities, views and IFC.
 

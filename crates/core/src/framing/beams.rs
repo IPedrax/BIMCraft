@@ -18,6 +18,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use super::Layout;
+pub use super::spacing::SpacingRule;
+use super::spacing::{AT_LIMIT, Spacing};
 use crate::engine::Session;
 use crate::geom::{P2, Similarity, micron};
 use crate::model::{Element, FramingSystem, FramingSystemType, Guid, Id, Justify, MAX_COORD, Model, Run, SystemKind, TOL};
@@ -30,30 +32,6 @@ pub const MAX_MEMBERS: usize = 5000;
 pub const SPACING: f64 = 1200.0;
 /// How far apart two points may be and still be one, mm: what rounding leaves of a contour that was turned.
 const SAME: f64 = 0.1;
-
-/// How to use the spacing across a bay. Fixed centres start at the chosen reference. A maximum divides the
-/// distance between the two limits into equal spaces, including the spaces next to those limits.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum SpacingRule {
-    #[default]
-    Fixed,
-    Maximum,
-}
-
-impl SpacingRule {
-    fn pitch(self, span: f64, spacing: f64) -> f64 {
-        match self {
-            Self::Fixed => spacing,
-            Self::Maximum => {
-                let count = span / spacing;
-                // Unit conversions can put a whole number of spaces just above an integer.
-                let n = if (count.round() - count).abs() < 1e-9 { count.round() } else { count.ceil() };
-                span / n.max(1.0)
-            }
-        }
-    }
-}
 
 /// What a system of beams lays: its beam type, how far apart its beams stand and what that is measured from, the way they
 /// run, in degrees from east, 0 up to 180, and the two limits of the layout measured from the contour
@@ -187,22 +165,12 @@ pub fn lines(ring: &[P2], holes: &[Vec<P2>], grid: &Grid) -> Result<Vec<Line>, S
     }
     let over = || format!("its contour needs more than {MAX_MEMBERS} members: use a wider spacing");
     let mut stations = if grid.include_edges { vec![first] } else { Vec::new() };
-    if last - first > 0.01 {
-        let spacing = grid.spacing_rule.pitch(last - first, grid.spacing);
-        let fit = (last - first) / spacing;
-        if fit > (MAX_MEMBERS + 1) as f64 {
+    if last - first > AT_LIMIT {
+        let spacing = Spacing { each: grid.spacing, rule: grid.spacing_rule, layout: grid.layout };
+        if spacing.spaces(last - first) > (MAX_MEMBERS + 1) as f64 {
             return Err(over());
         }
-        // Treat an integral number of spaces as such even after a rotation or a unit conversion.
-        let between = if (fit.round() - fit).abs() < 1e-9 { fit.round() } else { fit.floor() };
-        let rest = (last - first) - between * spacing;
-        let lead = match grid.layout {
-            Layout::Start => 0.0,
-            Layout::End => rest,
-            Layout::Centre => rest / 2.0,
-        };
-        let inner = (0..=between as usize).map(|k| first + lead + k as f64 * spacing);
-        stations.extend(inner.filter(|s| *s > first + 0.01 && *s < last - 0.01));
+        stations.extend(spacing.between(first, last));
         if grid.include_edges {
             stations.push(last);
         }
