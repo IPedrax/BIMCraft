@@ -42,6 +42,9 @@ fn a_face_locked_triangle_cuts_the_same_wall_at_zero_and_offset_family_origins()
         assert_eq!([shape.min[1], shape.max[1]], [f64::from(origin - 100), f64::from(origin + 100)], "solved cutter");
         let meshes = s.model.opening_voids(&s.model.elements[&door]);
         assert_eq!(meshes.len(), 1, "origin {origin}: a wall-cutting triangle");
+        let (e, local) = (&s.model.elements[&door], s.model.opening_voids_local(&s.model.elements[&door]));
+        let solids = s.model.opening_void_solids_local(e);
+        assert!(solids.iter().map(|(tris, _)| tris).eq(&local) && solids[0].1.is_some(), "origin {origin}: the same void, exact");
         let ys = meshes[0].iter().flatten().map(|v| v[1]);
         assert_eq!((ys.clone().fold(f64::INFINITY, f64::min), ys.fold(f64::NEG_INFINITY, f64::max)), (-100., 100.));
         for y in [-77., 77.] {
@@ -56,6 +59,7 @@ fn a_face_locked_triangle_cuts_the_same_wall_at_zero_and_offset_family_origins()
 fn a_host_void_near_the_family_datum_but_outside_the_actual_wall_is_excluded() {
     let (s, _, id, warnings) = door(250, false);
     assert!(s.model.opening_voids_local(&s.model.elements[&id]).is_empty(), "the fixed cutter spans −100…100, the wall spans 150…350");
+    assert!(s.model.opening_void_solids_local(&s.model.elements[&id]).is_empty(), "nor does it cut exactly");
     assert!(warnings.to_string().contains("cuts nothing"), "{warnings}");
 }
 
@@ -69,7 +73,9 @@ fn a_face_locked_void_reaching_the_offset_wall_is_recognised_by_family_validatio
 fn the_ifc_opening_is_the_face_locked_triangle_placed_at_the_offset_origin() {
     use crate::step::V;
     let (s, _, _, _) = door(250, true);
-    let text = crate::ifc::export(&s.model);
+    // Exact, it is the triangle swept through the wall; as triangles, each corner is told where it stands.
+    assert_eq!(opening_items(&crate::ifc::export(&s.model)), ["IFCEXTRUDEDAREASOLID"]);
+    let text = crate::ifc::exact::faceted(|| crate::ifc::export(&s.model));
     assert_eq!(opening_items(&text), ["IFCTRIANGULATEDFACESET"]);
     let file = crate::step::parse(text.as_bytes()).unwrap();
     let product = file.entities.values().find(|e| e.name == "IFCOPENINGELEMENT").unwrap();
@@ -114,6 +120,7 @@ fn a_format_17_triangular_door_keeps_its_wall_cut_after_the_family_is_normalized
         assert_eq!(meshes.len(), 1);
         let volume = crate::ifc_geometry_tests::volume(&meshes[0]).abs();
         assert!((volume - 189_000_000.).abs() < 1e-3, "900 × 2100 / 2 × 200 mm³: {volume}");
-        assert_eq!(opening_items(&crate::ifc::export(m)), ["IFCTRIANGULATEDFACESET"]);
+        assert_eq!(opening_items(&crate::ifc::export(m)), ["IFCEXTRUDEDAREASOLID"]);
+        assert_eq!(opening_items(&crate::ifc::exact::faceted(|| crate::ifc::export(m))), ["IFCTRIANGULATEDFACESET"]);
     }
 }

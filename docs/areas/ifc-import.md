@@ -11,8 +11,9 @@ how a file builds a body is what decides whether it comes in.
 ## Bodies
 
 `Reader::faces` reads a representation item as faces in its own coordinates: an extruded profile (tapered as its first
-profile), a disk swept along a curve (polygonal or not), a faceted B-rep, a shell or face set, a triangulated or polygonal
-face set, a mapped item, a box, a boolean result's first operand (and its second, a union's). `import/shapes.rs` reads the
+profile), a disk swept along a curve (polygonal or not), a faceted B-rep, a shell or face set, a triangulated or
+polygonal face set, a mapped item, a box, a boolean result's first operand (and its second, a union's; less its second,
+a difference's, where both are closed solids, and for a component less a plain half space). `import/shapes.rs` reads the
 rest that BIMCraft builds:
 
 - **Turned** (`IfcRevolvedAreaSolid`, tapered as its first profile): the profile turned about its axis in 32 steps a turn,

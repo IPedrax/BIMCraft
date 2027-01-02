@@ -16,7 +16,8 @@ cuts when the line's plane crosses its box, as it does a round run's. The
 3D view takes a form's triangles that share an edge and turn under 20° there as one curved surface, so a curve draws no
 edge between its facets (`view3d::facets`) and shades smoothly across them, each corner lit by the angle-weighted mean of
 its own surface's normals there, so a crease keeps its step (`corner_normals`); IFC writes each form as a closed face set,
-triangles turned out, and reads one family per family name the file gives.
+triangles turned out (IFC4 and IFC4.3 write a component's extrusions, revolves and sweeps exactly from their recipe, see
+[IFC exchange](ifc-exchange.md#family-forms-from-their-recipe)), and reads one family per family name the file gives.
 
 A form is swept, or with an `axis` turned about it (`family::revolve`: `from` to `to` degrees, 32 steps to a turn, the profile to
 one side of the axis); a `void` cuts the solid forms listed before it by default (`csg::subtract`: convex polygons in binary space
@@ -1751,7 +1752,10 @@ along a level path the band between the profile's farthest corners to each side,
 taken together (`Piece::holes` carries the hole of one round a closed path, which `render::component` draws). Any other form
 not flat on a level plane has the hull of its triangles; a solid a script makes has its triangles' own outline seen from above
 (`family/silhouette.rs`: an H column's flanges, a tube's hole), or their hull where it hangs over itself. A component's symbols
-draw in the line style they name, in the category's pen when the project hasn't it. IFC writes the triangles as every form's (a closed face set).
+draw in the line style they name, in the category's pen when the project hasn't it. IFC4 and IFC4.3 write a Sweep as a solid
+for each line and arc of its path where they can. Else IFC writes the triangles: as a closed face set, or in IFC4 and IFC4.3
+as a closed B-rep where the form stands beside exact solids
+([IFC exchange](ifc-exchange.md#family-forms-from-their-recipe)).
 
 Constraints (F7) reach a Blend's base and top and a sweep's path: they are `Form::plane_lines`, the sketch then the top,
 whose vertices join within one group only (a base corner and a top corner over each other stay two); a Blend's First and
@@ -3068,6 +3072,8 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 - `family/sketch.rs`: forms' sketches. `family/handles.rs`: shape handles on a profile's edges. `family/linework.rs`: ellipses and splines as symbolic lines.
 - `family/fineness.rs`: chord tolerances for plans, sections, and elevations.
 - `family/forms.rs`: Blend, Sweep and Swept Blend: their kinds, paths, vertex mapping and triangles.
+- `family/exact.rs`: `ExactKernel`, a form's exact solids beside its triangles, for IFC.
+- `family/exact/sweeps.rs`: a Sweep's exact solids, one for each line and arc of its path.
 - `family/faces.rs`: face tags: `FormFace`, the key table a piece's triangles index, and the lines ring edges lie along.
 - `family/paint.rs`: painted faces of a form: what a build paints, which faces a form has, dead paint dropped, the `paint` edit,
   and the face under a point and the element it is painted on. A placed component's own face paint is in the project's `paint.rs`.

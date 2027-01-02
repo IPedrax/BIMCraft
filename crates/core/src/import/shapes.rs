@@ -34,6 +34,16 @@ use crate::walls;
 pub(super) const MAX_FACES: usize = MAX_TRIANGLES;
 /// Why an item past them is left out.
 pub(super) const TOO_MANY: &str = "it would take more than 100000 faces";
+pub(super) const TOO_DEEP: &str = "its shapes are nested more than 16 deep";
+pub(super) const TOO_MANY_CUTS: &str = "it is cut more times than BIMCraft reads";
+/// Said of a body that came in with some of its cuts not made.
+pub(super) const UNCUT: &str = "it came in without all its cuts, which are too many or too detailed to make";
+/// Cuts one solid may have, each made in what the one before left.
+pub(super) const MAX_CHAIN: usize = 256;
+/// What every cut of an item may cost together, in cuts' own budgets ([`crate::csg::Meter`]).
+const CUTS_WORTH: u64 = 10;
+/// Unions, differences and intersections one item's body may be made by in all, in every branch of it.
+pub(super) const MAX_BOOLEANS: usize = 4096;
 const BSPLINE: &str = "a B-rep with B-spline surfaces, which BIMCraft doesn't tessellate";
 const SURFACE: &str = "a B-rep with a face on a surface BIMCraft doesn't tessellate";
 const EDGE: &str = "a B-rep with an edge along a curve BIMCraft doesn't read";
@@ -544,6 +554,13 @@ impl Reader<'_> {
         }
     }
 
+    /// Starts on another item: nothing given up yet, and the whole of its budget for cuts.
+    pub(super) fn start_item(&self) {
+        self.why.set(None);
+        self.booleans.set(0);
+        *self.cutting.borrow_mut() = crate::csg::Meter::of(CUTS_WORTH);
+    }
+
     /// The profile of swept area solid `e`, in convex pieces where it has holes.
     fn pieces(&self, e: &Entity, depth: usize) -> Vec<Vec<P2>> {
         let Some(outer) = self.profile(reference(e.args.first()), depth + 1).filter(|r| r.len() >= 3) else { return Vec::new() };
@@ -924,9 +941,116 @@ impl Reader<'_> {
     }
 }
 
+/// The faces of a body to cut or to cut with, and whether they are known to be a closed solid's, turned out. That is looked
+/// at once: what a cut leaves of closed solids is closed, though its edges, split again by each cut, may no longer match
+/// each other to the last digit as [`crate::project_geometry::occupied`] has them do.
+#[derive(Default)]
+pub(super) struct Body {
+    pub(super) faces: Vec<Vec<P3>>,
+    closed: bool,
+}
+
+impl From<Vec<Vec<P3>>> for Body {
+    fn from(faces: Vec<Vec<P3>>) -> Body {
+        Body { faces, closed: false }
+    }
+}
+
+impl Body {
+    /// Whether it is a closed solid: if so, in triangles turned out, whichever way the file wound its faces.
+    fn is_closed(&mut self) -> bool {
+        if !self.closed {
+            let mut tris: Vec<[P3; 3]> = self.faces.iter().flat_map(|f| super::triangles(f)).collect();
+            let Some(volume) = crate::project_geometry::occupied(&tris) else { return false };
+            if volume < 0.0 {
+                tris.iter_mut().for_each(|t| t.swap(1, 2));
+            }
+            *self = Body { faces: tris.into_iter().map(|t| t.to_vec()).collect(), closed: true };
+        }
+        true
+    }
+
+    fn triangles(&self) -> Vec<[P3; 3]> {
+        self.faces.iter().filter_map(|f| f.as_slice().try_into().ok()).collect()
+    }
+
+    /// This and `other`, one body.
+    pub(super) fn join(&mut self, mut other: Body) {
+        // One that was cut is known to be closed: the other is looked at on its own, not the two together.
+        let closed = (self.closed || other.closed) && self.is_closed() && other.is_closed();
+        self.faces.append(&mut other.faces);
+        self.closed = closed;
+    }
+}
+
+/// Takes what lies past the plane through `at` along unit `out` from `body`, as [`cut`]: by a box past the plane round all of it.
+pub(super) fn clipped(body: &mut Body, at: P3, out: P3, item: &mut crate::csg::Meter) -> Result<bool, String> {
+    let (lo, hi) = body.faces.iter().flatten().fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(lo, hi), p| {
+        (std::array::from_fn(|k| lo[k].min(p[k])), std::array::from_fn(|k| hi[k].max(p[k])))
+    });
+    let middle: P3 = std::array::from_fn(|k| (lo[k] + hi[k]) / 2.0);
+    let size = sub(hi, lo);
+    let reach = dot(size, size).sqrt() + 1.0;
+    let past = dot(sub(middle, at), out);
+    if !(reach.is_finite() && past.is_finite()) {
+        return Ok(false);
+    }
+    // Clear of the plane on either side: all of it stays, or all goes.
+    let ahead = body
+        .faces
+        .iter()
+        .flatten()
+        .map(|p| dot(sub(*p, at), out))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), t| (a.min(t), b.max(t)));
+    if ahead.1 <= 1e-6 {
+        return Ok(true);
+    }
+    if ahead.0 >= -1e-6 {
+        body.faces.clear();
+        return Ok(true);
+    }
+    let foot = sub(middle, mul(out, past));
+    let x = unit(cross(if out[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] }, out));
+    let y = cross(out, x);
+    let corner = |a: f64, b: f64| add(foot, add(mul(x, a * reach), mul(y, b * reach)));
+    let mut tool = Vec::new();
+    super::prism(&mut tool, vec![corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)], mul(out, 2.0 * reach));
+    cut(body, &mut tool.into(), item)
+}
+
+/// Takes `tool` from `body`. Whether it did: where either isn't a closed solid `body` stays as it is, and so it does at an
+/// error, where the cut is past what [`crate::csg`] takes, or what `item`, the budget of every cut of its item, has left.
+pub(super) fn cut(body: &mut Body, tool: &mut Body, item: &mut crate::csg::Meter) -> Result<bool, String> {
+    if !(tool.is_closed() && body.is_closed()) {
+        return Ok(false);
+    }
+    let (solid, void) = (body.triangles(), tool.triangles());
+    // Near the tool alone: a body cut in many places isn't split all over by each of them.
+    let (left, _) = crate::csg::Meter::default().together(item, |budget| crate::csg::subtract_near(&solid, &[], &void, &[], budget))?;
+    body.faces = left.into_iter().map(|t| t.to_vec()).collect();
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cut_past_its_items_budget_is_told_from_one_that_isnt_of_closed_solids() {
+        let block = |x: f64, w: f64| {
+            let mut out = Vec::new();
+            super::super::prism(&mut out, vec![[x, x, x], [x + w, x, x], [x + w, x + w, x], [x, x + w, x]], [0.0, 0.0, w]);
+            out
+        };
+        let (body, tool) = (|| Body::from(block(0.0, 100.0)), || Body::from(block(50.0, 100.0)));
+        let (mut left, mut item) = (body(), crate::csg::Meter::of(1));
+        assert_eq!(cut(&mut left, &mut tool(), &mut item), Ok(true));
+        assert!(left.closed && left.faces.len() > 12);
+        let mut open = tool();
+        open.faces.remove(0);
+        assert_eq!(cut(&mut body(), &mut open, &mut item), Ok(false));
+        assert!(cut(&mut body(), &mut tool(), &mut crate::csg::Meter::poor(3)).is_err());
+    }
 
     #[test]
     fn the_note_of_too_many_faces_names_the_cap() {
