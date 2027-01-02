@@ -1654,32 +1654,39 @@ pub enum LayerStatus {
 /// like it with no demolition marked — the designer's `new` mark says.
 pub fn classify_layers(current: &[Layer], previous: &[Layer]) -> Vec<LayerStatus> {
     let mut standing: Vec<&Layer> = previous.iter().filter(|l| !l.demolished).collect();
-    current
-        .iter()
-        .map(|layer| {
-            if layer.demolished {
-                return LayerStatus::Demolished;
-            }
-            // A marked layer does not spend a standing one: the layer it replaces may
-            // still be answered for by the rest of the build-up as it stands.
-            if layer.new {
-                return LayerStatus::New;
-            }
-            match standing.iter().position(|before| {
-                before.function == layer.function
-                    && before.material == layer.material
-                    && (before.thickness - layer.thickness).abs() <= TOL
-                    && before.framed == layer.framed
-                    && before.variable == layer.variable
-            }) {
-                Some(at) => {
-                    standing.remove(at);
-                    LayerStatus::Existing
-                }
-                None => LayerStatus::New,
-            }
-        })
-        .collect()
+    let same = |a: &Layer, b: &Layer| {
+        a.function == b.function
+            && a.material == b.material
+            && (a.thickness - b.thickness).abs() <= TOL
+            && a.framed == b.framed
+            && a.variable == b.variable
+    };
+    // Match unchanged layers by GUID first. Otherwise a new finish placed before an
+    // identical one takes its match and the old finish is counted as new work.
+    let mut statuses = vec![LayerStatus::New; current.len()];
+    for (layer, status) in current.iter().zip(&mut statuses) {
+        if layer.demolished {
+            *status = LayerStatus::Demolished;
+        } else if !layer.new
+            && !crate::parts::unnamed(layer.guid)
+            && let Some(at) = standing.iter().position(|old| old.guid == layer.guid && same(old, layer))
+        {
+            standing.remove(at);
+            *status = LayerStatus::Existing;
+        }
+    }
+    // Unidentified or renumbered layers still match by build-up. An explicit mark
+    // never consumes a standing layer that could match another finish.
+    for (layer, status) in current.iter().zip(&mut statuses) {
+        if *status == LayerStatus::New
+            && !layer.new
+            && let Some(at) = standing.iter().position(|old| same(old, layer))
+        {
+            standing.remove(at);
+            *status = LayerStatus::Existing;
+        }
+    }
+    statuses
 }
 
 /// Where a layer of a type is variable: its index, and how thick the layers above it and below it are, mm.
