@@ -266,6 +266,8 @@ enum Act {
     Duplicate(Id, &'static str),
     /// A 3D view's: a duplicate of it, none for the default `{3D}` before anything has made it.
     Duplicate3D(Option<Id>, &'static str),
+    /// Advanced Duplicate…: what the duplicate takes along is asked first. None for the default `{3D}`.
+    AskDuplicate(Option<Id>),
     /// A duplicate of the schedule on this page.
     DuplicateSchedule(Sheet),
     /// A right-click menu's Delete: what the browser's selection holds goes, as Delete takes it.
@@ -1257,6 +1259,7 @@ impl BimApp {
             }
             Act::Duplicate(view, mode) => self.duplicate_view_of(view, mode),
             Act::Duplicate3D(view, mode) => self.duplicate_3d(view, mode),
+            Act::AskDuplicate(view) => self.ask_duplicate(view),
             Act::DuplicateSchedule(schedule) => self.duplicate_schedule(schedule),
             Act::Underlay(source) => self.show_as_underlay(source),
             Act::DeleteSel => self.browser_delete(),
@@ -1969,6 +1972,7 @@ impl BimApp {
                 (msg!("Duplicate"), Act::Duplicate(id, "duplicate")),
                 (msg!("Duplicate with Detailing"), Act::Duplicate(id, "detailing")),
                 (msg!("Duplicate as Dependent"), Act::Duplicate(id, "dependent")),
+                (msg!("Advanced Duplicate…"), Act::AskDuplicate(Some(id))),
             ];
             if self.underlay_target().is_some_and(|on| on != id) {
                 menu.push((msg!("Show as Underlay"), Act::Underlay(id)));
@@ -1996,6 +2000,7 @@ impl BimApp {
                 .with_menu(vec![
                     (msg!("Duplicate"), Act::Duplicate3D(view, "duplicate")),
                     (msg!("Duplicate with Detailing"), Act::Duplicate3D(view, "detailing")),
+                    (msg!("Advanced Duplicate…"), Act::AskDuplicate(view)),
                 ])
                 .with_drag(drag)
             }
@@ -2003,6 +2008,7 @@ impl BimApp {
                 let mut menu = vec![
                     (msg!("Duplicate"), Act::Duplicate(id, "duplicate")),
                     (msg!("Duplicate with Detailing"), Act::Duplicate(id, "detailing")),
+                    (msg!("Advanced Duplicate…"), Act::AskDuplicate(Some(id))),
                 ];
                 if self.underlay_target().is_some_and(|on| on != id) {
                     menu.push((msg!("Show as Underlay"), Act::Underlay(id)));
@@ -2014,7 +2020,10 @@ impl BimApp {
                 let own = r.element.unwrap_or(id);
                 let leaf = self.view_leaf(&r.name, Sheet::Drafting(id)).renamed(Ren::View(own));
                 match kind {
-                    RowKind::Drafting => leaf.with_menu(vec![(msg!("Duplicate"), Act::Duplicate(id, "duplicate"))]),
+                    RowKind::Drafting => leaf.with_menu(vec![
+                        (msg!("Duplicate"), Act::Duplicate(id, "duplicate")),
+                        (msg!("Advanced Duplicate…"), Act::AskDuplicate(Some(id))),
+                    ]),
                     _ => leaf,
                 }
             }
