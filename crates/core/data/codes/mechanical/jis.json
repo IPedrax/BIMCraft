@@ -1,0 +1,43 @@
+{
+ "code": "jis",
+ "discipline": "mechanical",
+ "name": "Japanese mechanical (reference)",
+ "edition": "Enforcement Order, rev. 2026-11-24",
+ "region": "Japan",
+ "references": [
+  "Building Standards Act Enforcement Order, articles 20 and 28 (lighting, ventilation)"
+ ],
+ "note": "HVAC duct and ventilation rates come from Japanese industrial standards (JIS) and the Act's ventilation provisions. Only the Act's provisions are cited; duct numbers are not encoded. Values marked assumption.",
+ "sections": {
+  "ventilation": {
+   "toilet_requires_window": true,
+   "article": 28,
+   "note": "Toilets require a window for light and ventilation, unless water-closet with substitute equipment (article 28)"
+  },
+  "ducts": {
+   "note": "Not specified in the Act; see JIS standards (assumption)"
+  },
+  "design_conditions": {
+   "note": "Not specified in the Act (assumption)"
+  }
+ },
+ "sources": {
+  "ventilation": "Building Standards Act Enforcement Order, article 28",
+  "ducts": "Assumption: no value in the Act",
+  "design_conditions": "Assumption: no value in the Act"
+ },
+ "documents": {
+  "order": {
+   "title": "Building Standards Act Enforcement Order (e-Gov)",
+   "edition": "rev. 2026-11-24",
+   "publisher": "e-Gov",
+   "url": "https://laws.e-gov.go.jp/law/325CO0000000338",
+   "accessed": "2026-12-31"
+  }
+ },
+ "kinds": {
+  "ventilation": "practice",
+  "ducts": "assumption",
+  "design_conditions": "assumption"
+ }
+}

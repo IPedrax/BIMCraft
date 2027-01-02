@@ -1,0 +1,38 @@
+{
+ "code": "jis",
+ "discipline": "electrical",
+ "name": "Japanese electrical (reference)",
+ "edition": "Enforcement Order, rev. 2026-11-24",
+ "region": "Japan",
+ "references": [
+  "Building Standards Act Enforcement Order (lighting, ventilation, wiring not in the Act)"
+ ],
+ "note": "Electrical wiring values come from the Electrical Installation Technical Standards (JIS/IEC), not from the Building Standards Act. Only the Act's lighting and ventilation provisions are cited here; wiring numbers are not encoded. Values marked assumption.",
+ "sections": {
+  "lighting": {
+   "natural_light_min_fraction": 0.142857,
+   "article": 19,
+   "note": "Rooms: natural light area >= 1/7 of floor area (article 19)"
+  },
+  "working_space": {
+   "note": "Not specified in the Act; see Electrical Installation Technical Standards (assumption)"
+  }
+ },
+ "sources": {
+  "lighting": "Building Standards Act Enforcement Order, article 19",
+  "working_space": "Assumption: no value in the Act"
+ },
+ "documents": {
+  "order": {
+   "title": "Building Standards Act Enforcement Order (e-Gov)",
+   "edition": "rev. 2026-11-24",
+   "publisher": "e-Gov",
+   "url": "https://laws.e-gov.go.jp/law/325CO0000000338",
+   "accessed": "2026-12-31"
+  }
+ },
+ "kinds": {
+  "lighting.natural_light_min_fraction": "practice",
+  "working_space": "assumption"
+ }
+}
