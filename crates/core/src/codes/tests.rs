@@ -63,6 +63,50 @@ fn every_rule_of_the_vietnamese_codes_names_its_source() {
 }
 
 #[test]
+fn every_rule_of_the_japanese_codes_names_its_source() {
+    let codes: Vec<&BuildingCode> = Discipline::ALL.iter().flat_map(|d| of(*d)).filter(|c| c.region == "Japan").collect();
+    assert_eq!(codes.len(), 5);
+    for c in codes {
+        for (key, rules) in &c.sections {
+            for rule in rules.as_object().into_iter().flatten().map(|(k, _)| k).filter(|k| k.as_str() != "note") {
+                assert!(c.source(key, rule).is_some_and(|s| !s.is_empty()), "{}: {key}.{rule} names no source", c.code);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_japanese_codes_keep_their_verified_numbers() {
+    let jis = |d: Discipline| of(d).find(|c| c.code == "jis").unwrap_or_else(|| panic!("no jis code for {d:?}"));
+    let arch = jis(Discipline::Architectural);
+    let kitchen = arch.sections["rooms"]["kinds"].as_array().unwrap().iter().find(|k| k["kind"] == "kitchen").unwrap();
+    assert_eq!(kitchen["light_min"], json!(0), "a kitchen is not in the article 19(3) daylight table");
+    let structural = jis(Discipline::Structural);
+    assert_eq!(structural.sections["loads"]["fixed_loads_n_per_m2"]["roof_tiles_without_soil"], json!(640));
+    assert_eq!(structural.sections["loads"]["allowable_bearing_capacity_kpa"]["rock"], json!(1000));
+    assert_eq!(structural.sections["loads"]["site_climate"]["values_bundled"], json!(false));
+    assert_eq!(structural.sections["loads"]["site_climate"]["wind_speed_v0_m_per_s_range"], json!([30, 46]));
+    let electrical = jis(Discipline::Electrical);
+    assert_eq!(electrical.sections["wiring"]["leakage_current_divisor_max"], json!(2000));
+    let mechanical = jis(Discipline::Mechanical);
+    assert_eq!(mechanical.sections["ventilation"]["cooling_tower"]["storeys_min"], json!(11));
+    let plumbing = jis(Discipline::Plumbing);
+    assert_eq!(plumbing.sections["water_sewage"]["sewage_treatment"]["e_coli_cfu_per_ml_max"], json!(800));
+    assert_eq!(plumbing.sections["water_sewage"]["water_fixtures"]["test_pressure_mpa"], json!(1.75));
+    assert_eq!(plumbing.sections["water_sewage"]["water_fixtures"]["frost_test_c"], json!(-20));
+}
+
+#[test]
+fn choosing_the_japanese_code_brings_its_values() {
+    let mut s = Session::new();
+    let r = run(&mut s, "building_code", json!({"set": "jis"}));
+    assert_eq!(r["code"], "jis");
+    assert_eq!(r["stairs"]["riser_max"], 220.0);
+    assert_eq!(r["stairs"]["riser"], 180.0);
+    assert_eq!(r["stairs"]["going"], 260.0);
+}
+
+#[test]
 fn a_project_has_no_code_until_one_is_chosen_and_then_its_rules() {
     let mut s = Session::new();
     let r = run(&mut s, "building_code", json!({}));

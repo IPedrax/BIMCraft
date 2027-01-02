@@ -1,0 +1,103 @@
+{
+ "code": "jis",
+ "discipline": "electrical",
+ "name": "Japanese electrical (reference)",
+ "edition": "Enforcement Order, rev. 2026-11-24",
+ "region": "Japan",
+ "references": [
+  "Building Standards Act Enforcement Order, articles 19 (daylight), 126-4 and 126-5 (emergency lighting)",
+  "Electrical Installation Technical Standards Ordinance (METI Ordinance No. 52 of 1997), articles 2, 14, 15, 22, 58, 63, 64 and 65 (voltage classes, insulation resistance, protection)"
+ ],
+ "note": "Lighting is a reference section: daylight ratios come from Enforcement Order article 19(3): 1/5 for a school, kindergarten or nursery room, 1/7 for a dwelling's habitable room, a hospital room or a dormitory room, and 1/10 for other school classrooms and other listed rooms. Emergency lighting comes from articles 126-4 and 126-5: at least 1 lux at the floor, direct lighting, a reserve power source and automatic lighting on power failure. Wiring and Grounding is a reference section: voltage classes (article 2), insulation resistance (article 58), leakage current (article 22), overcurrent protection (articles 14, 63 and 65), earth-fault protection (articles 15 and 64), grounding (articles 10 to 12) and high-voltage clearances (article 9) come from the Electrical Installation Technical Standards Ordinance. Working space is not set in the Act or in that Ordinance, so it is left out.",
+ "sections": {
+  "lighting": {
+   "natural_light_min_fraction": 0.142857,
+   "natural_light_fractions_by_room": {
+    "school_or_kindergarten_or_nursery_classroom": 0.2,
+    "dwelling_habitable_room": 0.142857,
+    "hospital_room": 0.142857,
+    "dormitory_sleeping_room": 0.142857,
+    "other_school_classroom": 0.1,
+    "other_listed_rooms": 0.1
+   },
+   "emergency_illuminance_min_lx": 1,
+   "emergency_lighting": {
+    "required_in": "rooms of special buildings of appended table 1 (i) items 1 to 4; rooms of a building with 3 or more storeys and over 500 m2 total area; windowless rooms; rooms of a building over 1000 m2 total area; and the corridors, stairs and passages from them to the ground",
+    "exempt": "a detached house or a dwelling unit of a row house or common dwelling; hospital rooms, lodging rooms and dormitory sleeping rooms; schools; rooms on the evacuation floor or next to it where evacuation is safe",
+    "direct_lighting": true,
+    "reserve_power": true,
+    "auto_on_power_failure": true
+   },
+   "daylight_article": 19,
+   "emergency_lighting_article": "126-4 and 126-5",
+   "note": "daylight 1/7 is a dwelling's habitable room (Order article 19(3)); the 1/7 field is the dwelling value; the table lists the other rooms"
+  },
+  "wiring": {
+   "voltage_classes": {
+    "low": {
+     "dc_max_v": 750,
+     "ac_max_v": 600
+    },
+    "high": {
+     "dc_over_v": 750,
+     "ac_over_v": 600,
+     "max_v": 7000
+    },
+    "extra_high_over_v": 7000
+   },
+   "insulation_resistance_min_mohm": {
+    "up_to_300v_earth_150v_or_less": 0.1,
+    "up_to_300v_other": 0.2,
+    "over_300v": 0.4
+   },
+   "leakage_current_divisor_max": 2000,
+   "overcurrent_protection": [
+    "circuits: overcurrent breaker where needed to protect wires and equipment from overheat (article 14)",
+    "low-voltage mains and final circuits: switch and overcurrent breaker (article 63)",
+    "indoor motors above 0.2 kW: overload protection (article 65)"
+   ],
+   "earth_fault_protection": "article 15: earth-fault breaker or other step where a fault could damage, shock or start a fire; article 64: required for electric heating, pool underwater lighting and similar places open to the public",
+   "grounding": [
+    "article 10: earth or another step where voltage rise or intrusion could cause shock, fire or damage",
+    "article 11: the earth connection must carry current safely and surely into the earth",
+    "article 12: a transformer coupling high or extra-high voltage to low voltage is earthed"
+   ],
+   "high_voltage_clearance": "article 9: live parts not easily touched by persons other than operators; arc-producing switchgear kept from combustible walls and ceilings",
+   "leakage_current_note": "article 22: leakage current to earth and between cores must not exceed 1/2000 of the maximum supply current (insulation resistance divides the voltage by this current)",
+   "note": "Electrical Installation Technical Standards Ordinance, articles 2, 9 to 12, 14, 15, 22, 58, 63, 64 and 65; no section here is checked yet"
+  }
+ },
+ "sources": {
+  "lighting": "Building Standards Act Enforcement Order, article 19(3); articles 126-4 and 126-5 for emergency lighting",
+  "lighting.natural_light_min_fraction": "Building Standards Act Enforcement Order, article 19(3), table item (3): 1/7 for a dwelling's habitable room",
+  "lighting.natural_light_fractions_by_room": "Building Standards Act Enforcement Order, article 19(3), table items (1) to (8)",
+  "lighting.emergency_illuminance_min_lx": "Building Standards Act Enforcement Order, article 126-5, item 1: 1 lux or more at the floor",
+  "lighting.emergency_lighting": "Building Standards Act Enforcement Order, articles 126-4 and 126-5",
+  "wiring": "Electrical Installation Technical Standards Ordinance (METI Ordinance No. 52 of 1997), articles 2, 9 to 12, 14, 15, 22, 58, 63, 64 and 65; reference section, not checked",
+  "wiring.voltage_classes": "Electrical Installation Technical Standards Ordinance, article 2",
+  "wiring.insulation_resistance_min_mohm": "Electrical Installation Technical Standards Ordinance, article 58, table",
+  "wiring.leakage_current_divisor_max": "Electrical Installation Technical Standards Ordinance, article 22: 1/2000 of the maximum supply current",
+  "wiring.overcurrent_protection": "Electrical Installation Technical Standards Ordinance, articles 14, 63 and 65",
+  "wiring.earth_fault_protection": "Electrical Installation Technical Standards Ordinance, articles 15 and 64",
+  "wiring.grounding": "Electrical Installation Technical Standards Ordinance, articles 10, 11 and 12",
+  "wiring.high_voltage_clearance": "Electrical Installation Technical Standards Ordinance, article 9",
+  "wiring.leakage_current_note": "Electrical Installation Technical Standards Ordinance, article 22"
+ },
+ "documents": {
+  "order": {
+   "title": "Building Standards Act Enforcement Order (e-Gov)",
+   "edition": "rev. 325CO0000000338_20261124_508CO0000000355",
+   "publisher": "e-Gov",
+   "url": "https://laws.e-gov.go.jp/law/325CO0000000338",
+   "accessed": "2027-01-01"
+  },
+  "electrical_ordinance": {
+   "title": "Electrical Installation Technical Standards Ordinance (METI Ordinance No. 52 of 1997)",
+   "edition": "rev. 409M50000400052_20230320_504M60000400096",
+   "publisher": "e-Gov",
+   "url": "https://laws.e-gov.go.jp/law/409M50000400052",
+   "accessed": "2027-01-01"
+  }
+ },
+ "checked": "Checked against the text of the Building Standards Act Enforcement Order (articles 19, 126-4 and 126-5) and the Electrical Installation Technical Standards Ordinance (articles 2, 9, 10, 11, 12, 14, 15, 22, 58, 63, 64 and 65) on e-Gov, by Daii1414. Wiring numbers not in those texts are not encoded."
+}

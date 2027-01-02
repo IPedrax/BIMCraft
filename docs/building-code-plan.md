@@ -860,7 +860,7 @@ Each one is an entry per discipline. "Checked" only when a contributor has check
 | USA | IBC 2024 + ICC A117.1 / ADA 2010, IRC 2024 | ASCE 7-22, ACI 318-19, AISC 360, NDS + IRC span tables | NEC 2023 | IMC 2024 / ASHRAE 62.1 | IPC 2024 (UPC as an alternative) |
 | UK | Approved Documents K, M, B, F | Eurocodes + UK NA | BS 7671 | Approved Document F | Approved Document H, BS EN 12056 |
 | Germany | DIN 18065, MBO, DIN 18040 | Eurocodes + DE NA | DIN VDE 0100 | DIN EN 16798 | DIN 1988, DIN 1986-100 |
-| Japan | the existing stairs entry | | | | |
+| Japan | Building Standards Act and Enforcement Order: stairs, ramps, handrails, guards, doors, rooms, egress, accessibility, fire, envelope, stairs table, zoning | Building Standards Act (loads, snow, wind, seismic) | Electrical Installation Technical Standards Ordinance, Enforcement Order (lighting, wiring) | Building Sanitation Act and Enforcement Order (ventilation, ducts, design conditions) | Building Standards Act and Enforcement Order, Water Supply Fixtures Ordinance (water supply and sewage) |
 | Ukraine | DBN V.2.2-15:2019, DBN V.2.2-9:2018, DBN V.2.2-40:2018 and DBN V.1.1-7:2016 (stairs, ramps, doors, rooms, egress, accessibility, fire), DBN V.2.6-31:2021 (envelope) | | | | |
 
 Only today's numbers are moved as they are. Every new entry starts unchecked and says so in its `checked`. The words in the

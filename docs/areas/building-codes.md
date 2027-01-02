@@ -285,6 +285,15 @@ every source says `unchecked` until someone reads the official text, and a stair
 practice, not a requirement (a test in `codes/tests.rs` asks every rule for its source). The drawing standard, TCVN 5671 / 5570,
 is `standards/vn.rs`.
 
+**Japan.** `architectural/jis.json`, `structural/jis.json`, `electrical/jis.json`, `mechanical/jis.json` and
+`plumbing/jis.json` hold the Building Standards Act, its Enforcement Order, the barrier-free order, the Energy
+Consumption Performance ordinance, the Building Sanitation Act and the Electrical Installation Technical Standards
+Ordinance, read on e-Gov by Daii1414. The architectural code has typed sections checked by the code (stairs, ramps,
+handrails, guards, doors, rooms) and reference sections (egress, accessibility, fire, envelope, stairs_table,
+zoning_districts) from articles 52 to 56-2 and the schedule tables. The other four disciplines are reference sections
+only: no JIS industrial standard is encoded; working space and fixture counts are left out, because these texts give no values for them.
+The Japan preset chooses all five JIS codes.
+
 Stairs, what they check and why: [an advanced stair tool](../stair-tool-plan.md). Their geometry and commands:
 [levels, walls and roofs](levels-walls-roofs.md). The plumbing commands and the concrete check:
 [structure and MEP](structure-and-mep.md).
