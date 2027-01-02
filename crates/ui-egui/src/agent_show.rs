@@ -6,11 +6,11 @@
 
 use std::sync::Arc;
 
-use bimcraft_core::bridge::{self, Place, Show};
+use bimcraft_core::bridge::{self, Close, Place, Show};
 use bimcraft_core::geom::P2;
 use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::{inquiry, render, schedule};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::orbit::Asked;
 use crate::{BimApp, SCHEDULES, Sheet, Tool};
@@ -32,14 +32,7 @@ enum Found {
 impl BimApp {
     /// Does `show`, and answers with the desktop's context after it. `held`: a button of the pointer is down.
     pub(crate) fn agent_show(&mut self, show: &Show, held: bool) -> Result<Value, String> {
-        if !self.agents.show {
-            return Err(bridge::LET_SHOW.into());
-        }
-        let m = Arc::clone(&self.session.model);
-        if m.uid != self.project {
-            return Err("the window is not ready: it is switching projects; retry the request".into());
-        }
-        self.free_to_show(held)?;
+        let m = self.let_show(held)?;
         let ids = match &show.ids {
             Some(names) => Some(elements(&m, names)?),
             None => None,
@@ -75,6 +68,41 @@ impl BimApp {
             self.go_there(place, show.margin);
         }
         self.desktop_context()
+    }
+
+    /// Closes the views `close` names, as their tabs' own buttons do, and answers with the desktop's context and the views still
+    /// open. One that isn't open is no error, and the last one stays. `held`: a button of the pointer is down.
+    pub(crate) fn agent_close(&mut self, close: &Close, held: bool) -> Result<Value, String> {
+        let m = self.let_show(held)?;
+        match close {
+            Close::Inactive => self.close_inactive_views(),
+            Close::Views(named) => {
+                let views = named.iter().map(|v| self.view_asked(&m, v, false)).collect::<Result<Vec<_>, _>>()?;
+                let shown_3d = self.active_3d();
+                for (sheet, three_d) in views {
+                    // The 3D views share a tab: it is closed by the name of the one it shows.
+                    if sheet != Sheet::View3D || three_d.or_else(|| m.default_3d()) == shown_3d {
+                        self.close_view(sheet);
+                    }
+                }
+            }
+        }
+        let mut context = self.desktop_context()?;
+        let open = self.views.iter().copied().chain(self.floating.iter().map(|f| f.sheet));
+        context["open_views"] = open.filter(|s| !matches!(s, Sheet::Family(..))).map(|s| json!(self.view_name(s))).collect();
+        Ok(context)
+    }
+
+    /// The model, where an agent may move what the window shows now: the user lets it, and their hand is free.
+    fn let_show(&self, held: bool) -> Result<Arc<Model>, String> {
+        if !self.agents.show {
+            return Err(bridge::LET_SHOW.into());
+        }
+        if self.session.model.uid != self.project {
+            return Err("the window is not ready: it is switching projects; retry the request".into());
+        }
+        self.free_to_show(held)?;
+        Ok(Arc::clone(&self.session.model))
     }
 
     /// Whether the user's hand is free: a view that moved, or another selection, would change what they are in the middle of.

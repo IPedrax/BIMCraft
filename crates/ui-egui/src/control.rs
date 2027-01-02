@@ -513,6 +513,8 @@ impl BimApp {
                 self.desktop_context()
             } else if let Request::Show(show) = &request {
                 self.agent_show(show, ctx.input(|i| i.pointer.any_down()))
+            } else if let Request::Close(close) = &request {
+                self.agent_close(close, ctx.input(|i| i.pointer.any_down()))
             } else if self.central.is_some() {
                 self.made_in();
                 crate::central::inspect(&mut self.session, &request)

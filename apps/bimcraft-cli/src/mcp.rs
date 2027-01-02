@@ -109,6 +109,17 @@ impl Backend {
         }
     }
 
+    /// Closes views the window has open: `args` are the request's own (`bridge::Close`), which the window reads and checks.
+    fn desktop_close(&mut self, mut args: Value) -> Result<Value, String> {
+        match self {
+            Backend::Own(_) | Backend::Replica(_) => Err(bridge::NO_CONTEXT.into()),
+            Backend::Window(w) => {
+                args["op"] = json!("close");
+                w.ask(args)
+            }
+        }
+    }
+
     fn execute(&mut self, command: &str, params: &Value) -> Result<Value, String> {
         match self {
             Backend::Own(s) => s.execute(command, params),
@@ -233,7 +244,7 @@ impl crate::pyaddins::Target for Backend {
                 Request::Hello => w.ask(json!({"op": "hello"})),
                 Request::Context => w.ask(json!({"op": "context"})),
                 // A PyAddin has no way to ask it (`bimcraft_pyaddins::run::message`).
-                Request::Show(_) => Err("a PyAddin does not move what the window shows".into()),
+                Request::Show(_) | Request::Close(_) => Err("a PyAddin does not move what the window shows".into()),
                 Request::Catalog => w.ask(json!({"op": "catalog"})),
                 Request::Execute { command, params, .. } => w.ask(json!({"op": "execute", "command": command, "params": params})),
                 Request::Script { text, atomic, dry_run, .. } => {
@@ -449,6 +460,12 @@ fn core_tools() -> Value {
             "extent": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "array", "minItems": 2, "maxItems": 3, "items": {"type": "number"}}},
             "fit": {"type": "boolean"}, "margin": {"type": "number", "minimum": 0}}, "additionalProperties": false},
          "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true}},
+        {"name": "desktop_close", "description": "Close views open in the connected desktop window, as their tabs' own close buttons do: clear away what desktop_show opened once it is no longer needed. \
+            `views` names them (each a name, a plan by its level's, a sheet by its number, `{3D}`, or an ID or GUID), or `inactive: true` closes every view but the one on screen. One that is not open is skipped, and the last view stays open. \
+            It deletes no view from the project and adds no undo step, and answers with the desktop's context and `open_views`, the names of those still open. Refused when desktop_show would be. Requires mcp --connect.",
+         "inputSchema": {"type": "object", "properties": {
+            "views": {"type": "array", "minItems": 1, "items": {"type": ["string", "integer"]}}, "inactive": {"type": "boolean"}}, "additionalProperties": false},
+         "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true}},
         {"name": "execute", "description": "Run any BIMCraft command with JSON params, e.g. wall {points: [[0,0],[5000,0]]}, door {at: [2500, 0]}, \
             room {point: [x, y], name}, modify {id, …fields}, delete {ids}, undo. On a central folder undo drops one pending line and assigns new GUIDs to elements recreated by replay. list_commands names all commands, and gives a command's parameters with its id as `filter`.",
          "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}, "params": {"type": "object"}}, "required": ["command"]}},
@@ -658,6 +675,10 @@ impl Server {
             "desktop_show" => {
                 only_keys(name, &args, &bridge::Show::KEYS)?;
                 b.desktop_show(args)
+            }
+            "desktop_close" => {
+                only_keys(name, &args, &bridge::Close::KEYS)?;
+                b.desktop_close(args)
             }
             "execute" => {
                 let params = args.get("params").cloned().unwrap_or_else(|| json!({}));
@@ -1022,6 +1043,22 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
         // No argument stands in for the request's own words.
         for bad in [json!({"zoom": 2}), json!({"fit": true, "op": "execute"}), json!({"fit": true, "token": "x"})] {
             let reply = call(&mut s, 3, "tools/call", json!({"name": "desktop_show", "arguments": bad}));
+            assert_eq!(reply["error"]["code"], INVALID_PARAMS);
+        }
+    }
+
+    #[test]
+    fn desktop_close_is_discoverable_takes_only_its_own_keys_and_needs_a_window() {
+        let mut s = Server::new();
+        let list = call(&mut s, 1, "tools/list", json!({}));
+        let tool = list["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "desktop_close").unwrap();
+        let keys: Vec<&str> = tool["inputSchema"]["properties"].as_object().unwrap().keys().map(String::as_str).collect();
+        assert!(keys.len() == bridge::Close::KEYS.len() && keys.iter().all(|k| bridge::Close::KEYS.contains(k)), "{keys:?}");
+        let reply = call(&mut s, 2, "tools/call", json!({"name": "desktop_close", "arguments": {"inactive": true}}));
+        assert_eq!(reply["result"]["isError"], true);
+        assert_eq!(reply["result"]["content"][0]["text"], bimcraft_core::bridge::NO_CONTEXT);
+        for bad in [json!({"view": "Level 1"}), json!({"inactive": true, "op": "execute"})] {
+            let reply = call(&mut s, 3, "tools/call", json!({"name": "desktop_close", "arguments": bad}));
             assert_eq!(reply["error"]["code"], INVALID_PARAMS);
         }
     }
