@@ -2456,8 +2456,9 @@ fn the_ceiling_plan_draws_no_line_where_the_demolished_partition_stood() {
     let xs = long_verticals(&s, &ceilings);
     assert!(!at_face(&xs), "no line at the demolished wall's faces in New Construction: {xs:?}");
     assert!(outer(&xs), "the ceiling's outer perimeter stands in New Construction: {xs:?}");
+    let view = level_of(&s);
     for phase in ["Existing", "Demolition"] {
-        run(&mut s, "graphics", json!({"view": level_of(&s), "phase": phase}));
+        run(&mut s, "graphics", json!({"view": view, "phase": phase}));
         let xs = long_verticals(&s, &ceilings);
         assert!(at_face(&xs), "the wall limits in {phase}, its faces drawn: {xs:?}");
     }
