@@ -49,3 +49,5 @@ bimcraft-rvt = { workspace = true, features = ["testing"] }
 # hand on. Handling them needs Objective-C, so unsafe, which this workspace forbids: this small crate (the
 # one PhotoCraft uses) does it behind a safe API. Pinned exactly: read the diff before bumping.
 fmv-macos-events = "=0.1.0"
+# The app's menu, whose Quit asks about unsaved changes (`mac_menu.rs`), behind a safe API; MIT OR Apache-2.0.
+muda = { version = "=0.22.3", default-features = false }
