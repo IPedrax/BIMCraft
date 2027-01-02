@@ -4,6 +4,7 @@ use super::*;
 
 const COPY: &str = "Copy Graphic Overrides";
 const PASTE: &str = "Paste Graphic Overrides";
+use crate::overrides::{COPY_VIEW, PASTE_VIEW};
 
 /// The Override list of the right-click menu, over an empty spot of the plan.
 fn open_override(h: &mut Harness<BimApp>) {
@@ -56,6 +57,53 @@ fn they_are_pasted_in_another_view() {
     h.state_mut().act(crate::context::Action::PasteOverrides);
     h.run();
     assert_eq!(colour(&h, wall), Some([255, 0, 0]));
+}
+
+#[test]
+fn a_views_overrides_are_pasted_on_the_views_picked_in_the_browser() {
+    let mut h = app(BOX);
+    h.state_mut().session.execute("level", &json!({"elevation": 3000, "name": "Upper"})).unwrap();
+    let wall = ids(&h, "wall")[0];
+    let red = json!({(wall.to_string()): {"projection": {"color": [255, 0, 0]}}});
+    h.state_mut().run("graphics", json!({"view": 100000, "elements": red})).unwrap();
+    h.run_steps(15);
+    let menu = |h: &mut Harness<BimApp>, row: &str| {
+        planviews::in_browser(h, row).scroll_to_me();
+        h.run();
+        let at = planviews::in_browser(h, row).rect().center();
+        right_click_at(h, at);
+    };
+    menu(&mut h, "Upper");
+    assert!(h.query_by_label(COPY_VIEW).is_none(), "a view that overrides nothing");
+    h.key_press(Key::Escape);
+    h.run();
+    menu(&mut h, "Level 1");
+    assert!(h.query_by_label(PASTE_VIEW).is_none(), "nothing copied yet");
+    press(&mut h, COPY_VIEW);
+    menu(&mut h, "Upper");
+    press(&mut h, PASTE_VIEW);
+    let app = h.state();
+    let upper = app.session.model.levels().into_iter().find(|(_, l)| l.name == "Upper").unwrap().0;
+    let there = app.graphics_for(upper).elements.get(&app.session.model.guid(wall)).and_then(|o| o.projection.color);
+    assert_eq!(there, Some([255, 0, 0]), "{}", app.status.text);
+}
+
+#[test]
+fn a_views_overrides_go_to_the_3d_view_from_the_canvas_menu() {
+    let mut h = app(BOX);
+    let wall = ids(&h, "wall")[0];
+    let red = json!({(wall.to_string()): {"projection": {"color": [255, 0, 0]}}});
+    h.state_mut().run("graphics", json!({"view": 100000, "elements": red})).unwrap();
+    h.run();
+    let at = h.state().screen(P2(4000.0, 3000.0));
+    right_click_at(&mut h, at);
+    assert!(off(&h, PASTE_VIEW), "nothing copied yet");
+    press(&mut h, COPY_VIEW);
+    h.state_mut().open_sheet(Sheet::View3D);
+    h.run();
+    h.state_mut().act(crate::context::Action::PasteViewOverrides);
+    h.run();
+    assert_eq!(colour(&h, wall), Some([255, 0, 0]), "{}", h.state().status.text);
 }
 
 /// The boxes and menus of these tools, for a person to look at: `BIMCRAFT_SHOTS=dir`.

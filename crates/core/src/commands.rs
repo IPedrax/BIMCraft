@@ -7061,6 +7061,18 @@ pub static ALL: &[Command] = &[
         overrides::match_overrides,
     ),
     edit(
+        "copy_view_overrides",
+        ui_msg!("Copy View Overrides"),
+        &[],
+        "{from: a view's name or id, or {3D}, to: [view, …], hidden?: true | false (false unless given)} gives views `to` the graphic \
+         overrides view `from` has of single elements (`graphics`' `elements`). Each replaces the one the other view has of that \
+         element; those of other elements stay. What the other view doesn't draw is left out: another view's dimensions, tags and \
+         notes. Elements hidden in `from` are hidden in the others only with `hidden: true`. Categories, filters, the template and \
+         the rest of Visibility/Graphics stay as they are; a grid's `heads` go only between views of one kind. Returns how many \
+         were `copied` to each of the `views`",
+        overrides::copy_view_overrides,
+    ),
+    edit(
         "orient_to_view",
         ui_msg!("Orient to View"),
         &[],

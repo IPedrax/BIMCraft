@@ -92,6 +92,9 @@ pub(crate) enum Action {
     /// How the view draws the element selected, kept; and given to those selected, in this view or another.
     CopyOverrides,
     PasteOverrides,
+    /// The view on screen's overrides of its elements, kept; and given to it from the view copied.
+    CopyViewOverrides,
+    PasteViewOverrides,
     CreateGroup,
     Ungroup,
     /// The group selected in Edit Group.
@@ -199,6 +202,8 @@ impl Action {
             Action::OverrideGraphics => "Override Graphics",
             Action::CopyOverrides => msg!("Copy Graphic Overrides"),
             Action::PasteOverrides => msg!("Paste Graphic Overrides"),
+            Action::CopyViewOverrides => crate::overrides::COPY_VIEW,
+            Action::PasteViewOverrides => crate::overrides::PASTE_VIEW,
             Action::CreateGroup => msg!("Create Group"),
             Action::Ungroup => msg!("Ungroup"),
             Action::EditGroup => msg!("Edit Group"),
@@ -637,6 +642,13 @@ impl BimApp {
                 groups.push(items);
             }
         }
+        // Nothing selected: the view's own overrides of its elements, for another view or from one.
+        if !some && !section_box && self.sketch.is_none() && self.graphic_view().is_some() {
+            groups.push(vec![
+                Item::new(Action::CopyViewOverrides, self.active_view_id().is_some_and(|v| self.view_has_overrides(v))),
+                Item::new(Action::PasteViewOverrides, self.view_overrides_from().is_some_and(|from| Some(from) != self.active_view_id())),
+            ]);
+        }
         // What the view hides of the selection comes back, as from the ribbon: each only where it would show something.
         // A dependent view's graphics are its parent's, and changed there.
         let (elements, hidden_groups, categories) =
@@ -750,6 +762,11 @@ impl BimApp {
             Action::OverrideGraphics => self.override_selection(),
             Action::CopyOverrides => self.copy_overrides(),
             Action::PasteOverrides => self.paste_overrides(),
+            Action::CopyViewOverrides => self.copy_view_overrides(self.active_view_id()),
+            Action::PasteViewOverrides => {
+                let to = self.graphic_view().into_iter().collect();
+                self.paste_view_overrides(to);
+            }
             Action::CreateGroup => self.create_group(),
             Action::Ungroup => self.ungroup(),
             Action::EditGroup => self.edit_group(),

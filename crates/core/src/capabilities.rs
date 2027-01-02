@@ -559,6 +559,7 @@ pub static ALL: &[Capability] = &[
             "graphic_display_options",
             "graphics",
             "match_overrides",
+            "copy_view_overrides",
             "object_styles",
             "line_weights",
             "halftone",

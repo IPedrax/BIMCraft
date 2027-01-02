@@ -104,3 +104,61 @@ fn what_it_cannot_do_is_refused() {
         assert!(e.contains(says), "{p}: {e}");
     }
 }
+
+#[test]
+fn a_views_overrides_go_to_other_views_and_leave_what_they_say_of_others() {
+    let (mut s, w) = walls();
+    let red = of(&s, PLAN, w[0]).unwrap();
+    let upper = id(&run(&mut s, "level", json!({"elevation": 3000})));
+    let own = json!({(w[3].to_string()): {"halftone": true}, (w[0].to_string()): {"halftone": true}});
+    run(&mut s, "graphics", json!({"view": upper, "elements": own}));
+    let r = run(&mut s, "copy_view_overrides", json!({"from": PLAN, "to": [upper, "{3D}", upper, PLAN]}));
+    let views = r["views"].as_array().unwrap();
+    assert_eq!(views.len(), 2, "each once and not the source: {r}");
+    assert!(views.iter().all(|v| v["copied"] == 2), "{r}");
+    let three = views[1]["view"].as_u64().expect("the default 3D view, made by it");
+    for v in [upper, three] {
+        assert_eq!(of(&s, v, w[0]), Some(red.clone()), "in place of its halftone");
+        assert!(of(&s, v, w[1]).is_some_and(|o| !o.hidden && o.cut.color == Some([0, 255, 0])), "the look, not that it is hidden");
+    }
+    assert!(of(&s, upper, w[3]).is_some_and(|o| o.halftone), "the source says nothing of it");
+    run(&mut s, "copy_view_overrides", json!({"from": PLAN, "to": [upper], "hidden": true}));
+    assert!(of(&s, upper, w[1]).is_some_and(|o| o.hidden));
+}
+
+#[test]
+fn a_views_annotation_and_its_dependents_stay_out_of_it() {
+    let (mut s, w) = walls();
+    let upper = id(&run(&mut s, "level", json!({"elevation": 3000})));
+    let note = id(&run(&mut s, "text", json!({"at": [1000, 1000], "text": "Here", "view": PLAN})));
+    run(&mut s, "graphics", json!({"view": PLAN, "elements": {(note.to_string()): {"halftone": true}}}));
+    run(&mut s, "copy_view_overrides", json!({"from": PLAN, "to": [upper]}));
+    assert_eq!((of(&s, upper, note), of(&s, upper, w[0]).is_some()), (None, true));
+    let dependent = id(&run(&mut s, "duplicate_view", json!({"view": PLAN, "mode": "dependent"})));
+    for (p, says) in [
+        (json!({"from": upper, "to": [dependent]}), "dependent view"),
+        (json!({"from": dependent, "to": [PLAN]}), "name another"),
+        (json!({"from": PLAN, "to": []}), "a list of 1 to"),
+        (json!({"to": [upper]}), "give `from`"),
+        (json!({"from": PLAN, "to": [upper], "hidden": "yes"}), "true or false"),
+        (json!({"from": w[0], "to": [upper]}), "view"),
+    ] {
+        let e = err(&mut s, "copy_view_overrides", p.clone());
+        assert!(e.contains(says), "{p}: {e}");
+    }
+}
+
+#[test]
+fn a_section_boxs_override_goes_to_the_other_views_box() {
+    let (mut s, _) = walls();
+    let a = id(&run(&mut s, "duplicate_view", json!({"view": "{3D}"})));
+    let b = id(&run(&mut s, "duplicate_view", json!({"view": a})));
+    let plain = id(&run(&mut s, "duplicate_view", json!({"view": a})));
+    for v in [a, b] {
+        run(&mut s, "section_box", json!({"view": v, "min": [0, 0, 0], "max": [5000, 5000, 3000]}));
+    }
+    run(&mut s, "graphics", json!({"view": a, "elements": {(a.to_string()): {"projection": {"color": [255, 0, 255]}}}}));
+    run(&mut s, "copy_view_overrides", json!({"from": a, "to": [b, plain]}));
+    assert_eq!(of(&s, b, b), of(&s, a, a));
+    assert_eq!((of(&s, b, a), of(&s, plain, plain), of(&s, plain, a)), (None, None, None));
+}

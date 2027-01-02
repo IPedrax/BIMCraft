@@ -680,6 +680,8 @@ pub(crate) fn sweep_payloads(s: &mut Session) -> (Payloads, Payloads) {
         ("duplicate_view", json!({"view": 100000, "include": {"dimensions": true, "overrides": false, "settings": false}})),
         ("duplicate_view", json!({"view": "{3D}", "include": {"dimensions": 1e300, "hidden": null}})),
         ("match_overrides", json!({"view": 100000, "from": 100002, "to": [100003, a, group]})),
+        ("copy_view_overrides", json!({"from": 100000, "to": ["{3D}", 100001, 100000], "hidden": true})),
+        ("copy_view_overrides", json!({"from": "{3D}", "to": [100000, null, -1, 1e300]})),
         ("match_overrides", json!({"view": "{3D}", "override": {"projection": {"color": "#zz", "weight": 1e300}}, "to": [100002]})),
         ("match_overrides", json!({"view": 100000, "override": {"heads": "start", "transparency": 255}, "to": [100002, 5]})),
         ("trim_extend", json!({"boundary": 100002, "ids": [a], "keep": [[1e300, 0]]})),

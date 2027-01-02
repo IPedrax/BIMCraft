@@ -1145,6 +1145,12 @@ to}` (`commands/overrides.rs`). Whether a view hides an element is never copied:
 A grid's `heads` go to grids alone and a scan's colours to scans; a group takes it as its members do. An element with no override
 copied takes those of others away.
 
+**Copy View's Graphic Overrides** and **Paste View's Graphic Overrides** do it for a whole view: from the right-click menu of a view
+in the Project Browser, or of the canvas with nothing selected. Copying keeps which view it was (`BimApp::view_overrides_held`), and
+pasting gives every override that view has of single elements then to the view clicked, or to all the views picked with it. It runs
+`copy_view_overrides {from, to: [view, …], hidden?}`. An override replaces the one the other view has of the same element and leaves
+those of other elements; another view's annotation is left out, and hidden elements go along only with `hidden: true`.
+
 Fill patterns, filled region types and filled regions (`fills.rs`) follow line patterns and styles. A `FillPattern` is
 families of parallel lines as a PAT file has them (`HatchLine`: an angle, an origin, a spacing across, a shift along, and
 dashes, a space negative and a dot 0), drafting (mm on paper, so the same at any scale) or model (mm in the building); no

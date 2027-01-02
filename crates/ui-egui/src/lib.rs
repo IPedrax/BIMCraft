@@ -1889,6 +1889,8 @@ pub struct BimApp {
     pub(crate) duplicate_include: bimcraft_core::duplicate::Include,
     /// An element's graphic overrides copied, which Paste Graphic Overrides gives to others.
     pub(crate) overrides_held: Option<bimcraft_core::graphics::Override>,
+    /// The view whose overrides of elements Paste View's Graphic Overrides gives to others.
+    pub(crate) view_overrides_held: Option<bimcraft_core::ids::Guid>,
     /// Ctrl+V's question in a 3D view, while it's asked: the clipboard it would paste.
     pub(crate) paste_where: Option<clipboard::Pasting>,
     /// Scale's popups: how it scales, the percentage and the length typed.
@@ -3486,6 +3488,7 @@ impl BimApp {
             duplicate_dialog: None,
             duplicate_include: bimcraft_core::duplicate::Include::ALL,
             overrides_held: None,
+            view_overrides_held: None,
             paste_where: None,
             scaling: scale::Options { percent: "100".into(), ..Default::default() },
             arraying: array::Options::default(),
