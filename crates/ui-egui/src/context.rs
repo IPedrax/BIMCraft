@@ -89,6 +89,12 @@ pub(crate) enum Action {
     /// Layers of its own for the element selected, from a phase on.
     OverrideLayers,
     OverrideGraphics,
+    /// How the view draws the element selected, kept; and given to those selected, in this view or another.
+    CopyOverrides,
+    PasteOverrides,
+    /// The view on screen's overrides of its elements, kept; and given to it from the view copied.
+    CopyViewOverrides,
+    PasteViewOverrides,
     CreateGroup,
     Ungroup,
     /// The group selected in Edit Group.
@@ -129,6 +135,8 @@ pub(crate) enum Action {
     SendBackward,
     /// Edit Dimension References: the selected dimension's references picked again.
     EditDimensionReferences,
+    /// The dimensions selected made one string.
+    MergeDimensions,
     /// Delete Witness Line, on a witness line's grip: what it measures to taken out of the selected dimension.
     DeleteWitnessLine,
     /// Of a curtain wall's mullion picked: every mullion along its grid.
@@ -194,6 +202,10 @@ impl Action {
             Action::Override => msg!("Override"),
             Action::OverrideLayers => msg!("Override Instance Layers"),
             Action::OverrideGraphics => "Override Graphics",
+            Action::CopyOverrides => msg!("Copy Graphic Overrides"),
+            Action::PasteOverrides => msg!("Paste Graphic Overrides"),
+            Action::CopyViewOverrides => crate::overrides::COPY_VIEW,
+            Action::PasteViewOverrides => crate::overrides::PASTE_VIEW,
             Action::CreateGroup => msg!("Create Group"),
             Action::Ungroup => msg!("Ungroup"),
             Action::EditGroup => msg!("Edit Group"),
@@ -220,6 +232,7 @@ impl Action {
             Action::SendToBack => msg!("Send to Back"),
             Action::SendBackward => msg!("Send Backward"),
             Action::EditDimensionReferences => msg!("Edit Dimension References"),
+            Action::MergeDimensions => msg!("Merge Dimension Strings"),
             Action::DeleteWitnessLine => msg!("Delete Witness Line"),
             Action::SelectAlongGrid => msg!("Select Along Grid"),
             Action::SplitTruss => msg!("Split Off This Truss"),
@@ -294,6 +307,9 @@ pub(crate) struct Lists {
     pub no_layers: Option<String>,
     /// Whether the view on screen has graphics to override.
     pub graphics: bool,
+    /// Whether one element is selected whose overrides there can be copied, and whether some are held to paste on the selection.
+    pub copy_overrides: bool,
+    pub paste_overrides: bool,
 }
 
 /// The menu of `groups` on `response`'s right click; the item clicked goes to `chosen`. Free of the
@@ -368,6 +384,25 @@ pub(crate) fn menu_body(ui: &mut Ui, groups: &[Vec<Item>], lists: &Lists, chosen
                     let graphics = Button::new(t(Action::OverrideGraphics.label())).shortcut_text(keys);
                     if ui.add_enabled(lists.graphics, graphics).clicked() {
                         *chosen = Some(Action::OverrideGraphics);
+                        ui.close();
+                    }
+                    ui.separator();
+                    let copy = ui.add_enabled(lists.copy_overrides, Button::new(t(Action::CopyOverrides.label())));
+                    if copy
+                        .on_hover_text(t(msg!("Keeps how this view draws this element, to paste on others here or in another view")))
+                        .on_disabled_hover_text(t(msg!("Select one element this view draws")))
+                        .clicked()
+                    {
+                        *chosen = Some(Action::CopyOverrides);
+                        ui.close();
+                    }
+                    let paste = ui.add_enabled(lists.paste_overrides, Button::new(t(Action::PasteOverrides.label())));
+                    if paste
+                        .on_hover_text(t(msg!("Draws the selected elements as the one copied from, in this view")))
+                        .on_disabled_hover_text(t(msg!("Copy an element's graphic overrides first")))
+                        .clicked()
+                    {
+                        *chosen = Some(Action::PasteOverrides);
                         ui.close();
                     }
                 });
@@ -610,6 +645,17 @@ impl BimApp {
                 groups.push(items);
             }
         }
+        // Several dimensions selected: one string made of them.
+        if let Some(can) = self.dimensions_to_merge() {
+            groups.push(vec![Item::new(Action::MergeDimensions, can.is_ok())]);
+        }
+        // Nothing selected: the view's own overrides of its elements, for another view or from one.
+        if !some && !section_box && self.sketch.is_none() && self.graphic_view().is_some() {
+            groups.push(vec![
+                Item::new(Action::CopyViewOverrides, self.active_view_id().is_some_and(|v| self.view_has_overrides(v))),
+                Item::new(Action::PasteViewOverrides, self.view_overrides_from().is_some_and(|from| Some(from) != self.active_view_id())),
+            ]);
+        }
         // What the view hides of the selection comes back, as from the ribbon: each only where it would show something.
         // A dependent view's graphics are its parent's, and changed there.
         let (elements, hidden_groups, categories) =
@@ -721,6 +767,13 @@ impl BimApp {
             Action::Override => {}
             Action::OverrideLayers => self.instance_layers_asked = self.instance_layers_subject().ok(),
             Action::OverrideGraphics => self.override_selection(),
+            Action::CopyOverrides => self.copy_overrides(),
+            Action::PasteOverrides => self.paste_overrides(),
+            Action::CopyViewOverrides => self.copy_view_overrides(self.active_view_id()),
+            Action::PasteViewOverrides => {
+                let to = self.graphic_view().into_iter().collect();
+                self.paste_view_overrides(to);
+            }
             Action::CreateGroup => self.create_group(),
             Action::Ungroup => self.ungroup(),
             Action::EditGroup => self.edit_group(),
@@ -778,6 +831,7 @@ impl BimApp {
             Action::SendBackward => self.arrange("backward"),
             Action::Unpin => self.set_pinned(false),
             Action::EditDimensionReferences => self.start_dimension_refs_edit(),
+            Action::MergeDimensions => self.merge_dimensions(),
             Action::DeleteWitnessLine => self.delete_witness_line(),
             Action::Repeat => self.repeat_tool(0),
             Action::Recent(None) | Action::ChangeLevel(None) | Action::LevelHeads(None) => {}
@@ -882,7 +936,15 @@ impl BimApp {
     pub(crate) fn menu_lists(&self) -> Lists {
         let recent = self.recent_tools.iter().filter_map(|tool| self.place_title(tool)).map(|name| t(name).to_string()).collect();
         let no_layers = self.instance_layers_subject().err();
-        Lists { levels: self.level_choices(), recent, no_layers, graphics: self.graphic_view().is_some() }
+        let graphics = self.graphic_view().is_some();
+        Lists {
+            levels: self.level_choices(),
+            recent,
+            no_layers,
+            graphics,
+            copy_overrides: graphics && self.overrides_source().is_some(),
+            paste_overrides: graphics && self.overrides_held.is_some() && !self.overrides_takers().is_empty(),
+        }
     }
 
     /// The menu on a view's `response`, doing what's chosen from it.

@@ -4,6 +4,8 @@
 //! show). Lengths are mm on paper, so a dimension reads the same at any scale. A project starts with two: diagonal
 //! ticks, which aligned, linear, angular and arc length dimensions take, and arrows, which radial and diameter ones do.
 
+pub mod merge;
+
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
