@@ -81,6 +81,12 @@ Its part keeps its survey data and reports a conflict without area, volume or ma
 The part inherits `Phase Demolished` from the last composition that names its layer by GUID if that
 composition marks it for demolition. A schedule for a later phase omits the part. A replacement with
 a different GUID has its own history. If the same GUID stands again, the old mark no longer applies.
+
+The part inherits `Phase Created` from the last phase in which the composition classifies its layer as
+new. This includes a finish marked `new` because its replacement looks just like the original. Carrying
+the finish into later phases keeps that creation date. If an identical layer is added next to it,
+the original keeps its date because an unchanged layer with the same GUID matches first.
+
 An explicit date on the part takes precedence. Clearing it restores inheritance. A layer date outside
 the host's lifetime or inconsistent with the part's explicit dates falls back to the host's date.
 

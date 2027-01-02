@@ -48,7 +48,7 @@ impl Model {
         let held = |name: &str| params.get(name).and_then(Value::as_str);
         let fallback = held(key);
         let Source::Layer(guid) = p.source else { return fallback };
-        if key != DEMOLISHED {
+        if !matches!(key, CREATED | DEMOLISHED) {
             return fallback;
         }
         let when = |value: &str| phasing::index(self, value);
@@ -59,10 +59,23 @@ impl Model {
                 continue;
             }
             let Some(layers) = snapshot_layers(host, phase) else { continue };
-            let Some(layer) = layers.iter().find(|l| l.guid == guid) else { continue };
-            // A later snapshot that carries the same layer standing cancels an earlier mark.
-            let made = p.params.get(CREATED).and_then(Value::as_str).and_then(when).unwrap_or(0);
-            return if layer.demolished && made <= at { Some(phase) } else { fallback };
+            let Some(k) = layers.iter().position(|l| l.guid == guid) else { continue };
+            if key == DEMOLISHED {
+                // A later snapshot that carries the same layer standing cancels an earlier mark.
+                let made = p.params.get(CREATED).and_then(Value::as_str).and_then(when).unwrap_or(0);
+                return if layers[k].demolished && made <= at { Some(phase) } else { fallback };
+            }
+            // Only a snapshot's own phase can be new work. Use the same classification as the drawing.
+            let statuses = match host {
+                Element::Wall(w) => self.wall_layer_statuses_at(w, Some(phase)),
+                Element::Floor(f) => self.floor_layer_statuses_at(f, Some(phase)),
+                Element::Ceiling(c) => self.ceiling_layer_statuses_at(c, Some(phase)),
+                _ => return fallback,
+            };
+            if statuses.get(k) == Some(&crate::model::LayerStatus::New) {
+                let down = p.params.get(DEMOLISHED).and_then(Value::as_str).and_then(when);
+                return if down.is_none_or(|d| at <= d) { Some(phase) } else { fallback };
+            }
         }
         fallback
     }

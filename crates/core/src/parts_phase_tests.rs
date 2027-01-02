@@ -6,7 +6,7 @@ use crate::engine::Session;
 use crate::model::{Guid, Id};
 use crate::parts::{BuildingPart, Source};
 use crate::parts_tests::{historic, id_of, layers, made, part, run, shown};
-use crate::phasing::{self, DEMOLISHED, Status};
+use crate::phasing::{self, CREATED, DEMOLISHED, Status};
 use crate::schedule::field_text;
 
 #[track_caller]
@@ -45,6 +45,8 @@ fn wall_parts_follow_the_layer_survey_through_demolition() {
 
     assert_eq!(field_text(&s.model, outer, DEMOLISHED).as_deref(), Some(phase.as_str()));
     assert_eq!(field_text(&s.model, core, DEMOLISHED), None);
+    assert_eq!(field_text(&s.model, inner, CREATED).as_deref(), Some(phase.as_str()));
+    assert_eq!(field_text(&s.model, core, CREATED).as_deref(), Some("Existing"));
     let at = s.model.phases.len() - 1;
     assert_eq!(phasing::status(&s.model, s.model.elements.get(outer).unwrap(), at), Some(Status::Demolished));
 
@@ -62,6 +64,8 @@ fn wall_parts_follow_the_layer_survey_through_demolition() {
     assert!(!before.same(&after) && after.same(&crate::walls::Index::new(&s.model)));
     assert_eq!(field_text(&s.model, outer, DEMOLISHED).as_deref(), Some(phase.as_str()));
     assert_eq!(phasing::status(&s.model, s.model.elements.get(outer).unwrap(), at + 1), None);
+    assert_eq!(field_text(&s.model, inner, CREATED).as_deref(), Some(phase.as_str()));
+    assert_eq!(phasing::status(&s.model, s.model.elements.get(inner).unwrap(), at + 1), Some(Status::Existing));
     let row = shown(&mut s, outer);
     assert!(row["conflict"].is_string() && row.get("volume_m3").is_none(), "{row}");
     check_layer(&mut s, wall, core, (masonry, 1, "Rubble Masonry", 460.0, 12.0, 5.52));
@@ -158,6 +162,9 @@ fn floor_and_ceiling_schedules_follow_the_demolished_layer_even_after_a_replacem
         assert_eq!(field_text(&back, finish, DEMOLISHED).as_deref(), Some("Strip out"));
         assert!(part(&back, finish).params.is_empty());
         assert_eq!(field_text(&back, replacement, DEMOLISHED), None);
+        assert_eq!(field_text(&back, replacement, CREATED).as_deref(), Some("New Construction"));
+        assert_eq!(schedule(&mut s, "New Construction", Some("Show New")), [replacement]);
+        assert!(!schedule(&mut s, "Existing", None).contains(&replacement));
     }
 }
 
@@ -211,4 +218,72 @@ fn the_effective_snapshot_during_the_hosts_life_decides_demolition() {
     corrected.layers.remove(0);
     w.compositions.push(corrected);
     assert_eq!(field_text(&s.model, finish, DEMOLISHED).as_deref(), Some("New Construction"));
+}
+
+#[test]
+fn a_new_finish_identical_to_the_old_one_keeps_its_date_through_later_edits() {
+    let (mut s, wall) = historic();
+    let [finish, core, inner] = crate::parts_tests::three(&mut s, wall);
+    let mut layers = s.model.types.wall["Historic - 500mm"].layers.clone();
+    layers[0].new = true;
+    run(&mut s, "wall_composition", json!({"id": wall, "phase": "New Construction", "layers": layers}));
+    assert_eq!(field_text(&s.model, finish, CREATED).as_deref(), Some("New Construction"));
+    for id in [core, inner] {
+        assert_eq!(field_text(&s.model, id, CREATED).as_deref(), Some("Existing"));
+    }
+    run(&mut s, "phase", json!({"name": "Repair"}));
+    layers[0].new = false;
+    layers[2].demolished = true;
+    run(&mut s, "wall_composition", json!({"id": wall, "phase": "Repair", "layers": layers}));
+    assert_eq!(field_text(&s.model, finish, CREATED).as_deref(), Some("New Construction"));
+    run(&mut s, "modify", json!({"id": finish, "params": {"Phase Created": "Demolition"}}));
+    assert_eq!(field_text(&s.model, finish, CREATED).as_deref(), Some("Demolition"));
+    run(&mut s, "modify", json!({"id": finish, "params": {"Phase Created": null, "Phase Demolished": "Demolition"}}));
+    assert_eq!(field_text(&s.model, finish, CREATED).as_deref(), Some("Existing"));
+    run(&mut s, "modify", json!({"id": finish, "params": {"Phase Demolished": null}}));
+    assert_eq!(field_text(&s.model, finish, CREATED).as_deref(), Some("New Construction"));
+    layers[0].demolished = true;
+    run(&mut s, "wall_composition", json!({"id": wall, "phase": "Repair", "layers": layers}));
+    assert_eq!(field_text(&s.model, finish, CREATED).as_deref(), Some("New Construction"));
+    assert_eq!(field_text(&s.model, finish, DEMOLISHED).as_deref(), Some("Repair"));
+}
+
+#[test]
+fn offset_and_grid_edits_keep_the_original_phase_of_a_new_finish() {
+    for (kind, setting) in [("floor", "top_offset"), ("ceiling", "bottom_offset"), ("ceiling", "grid")] {
+        let mut s = Session::new();
+        let host = id_of(&run(&mut s, kind, json!({"boundary": [[0, 0], [3000, 0], [3000, 2000], [0, 2000]]})));
+        let command = format!("{kind}_composition");
+        let layers = json!([
+            {"function": "finish", "thickness": 15, "guid": Guid::new(), "new": true},
+            {"function": "structure", "thickness": 150, "guid": Guid::new()}
+        ]);
+        run(&mut s, &command, json!({"id": host, "phase": "New Construction", "layers": layers}));
+        let finish = made(&run(&mut s, "create_parts", json!({"id": host})))[0];
+        run(&mut s, &command, json!({"id": host, "phase": "New Construction", (setting): 60}));
+        let marked = run(&mut s, &command, json!({"id": host, "phase": "New Construction"}));
+        assert_eq!(marked["layers"][0]["new"], true);
+        run(&mut s, "phase", json!({"name": "Later"}));
+        run(&mut s, &command, json!({"id": host, "phase": "Later", (setting): 75}));
+        assert_eq!(field_text(&s.model, finish, CREATED).as_deref(), Some("New Construction"));
+    }
+}
+
+#[test]
+fn inserting_identical_plaster_keeps_both_original_parts_existing() {
+    use crate::model::LayerStatus::{Existing, New};
+    let (mut s, wall) = historic();
+    let existing = crate::parts_tests::three(&mut s, wall);
+    let mut layers = s.model.types.wall["Historic - 500mm"].layers.clone();
+    let added = Guid::new();
+    layers.insert(0, crate::model::Layer { id: 0, guid: added, ..layers[0].clone() });
+    run(&mut s, "wall_composition", json!({"id": wall, "phase": "New Construction", "layers": layers}));
+    let [finish]: [Id; 1] = made(&run(&mut s, "create_parts", json!({"id": wall}))).try_into().unwrap();
+    assert_eq!(part(&s.model, finish).source, Source::Layer(added));
+    let statuses = s.model.wall_layer_statuses_at(s.model.wall(wall).unwrap(), Some("New Construction"));
+    assert_eq!(statuses, [New, Existing, Existing, Existing]);
+    assert_eq!(field_text(&s.model, finish, CREATED).as_deref(), Some("New Construction"));
+    for id in existing {
+        assert_eq!(field_text(&s.model, id, CREATED).as_deref(), Some("Existing"));
+    }
 }

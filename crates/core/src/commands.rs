@@ -21214,15 +21214,16 @@ fn floor_composition(s: &mut Session, p: &Value) -> R {
             })?)),
         };
     if p.get("layers").is_some() || top_offset.is_some() {
+        let floor_type = s.model.types.floor.get(&type_name).ok_or_else(|| bad(c, format!("floor type `{type_name}` does not exist")))?;
+        let seeded = floor.seeded_layers(&s.model.phases, &phase, floor_type);
         let layers: Vec<Layer> = match p.get("layers") {
             Some(value) => {
                 serde_json::from_value(value.clone()).map_err(|e| bad(c, format!("`layers` must be a list of layer objects: {e}")))?
             }
-            None => {
-                let floor_type =
-                    s.model.types.floor.get(&type_name).ok_or_else(|| bad(c, format!("floor type `{type_name}` does not exist")))?;
-                floor.composition_at(&s.model.phases, &phase, floor_type).0.to_vec()
-            }
+            // An offset edit carries the standing layers, without repeating a past `new` mark.
+            // Leave an implicit type layer implicit when no composition has been written.
+            None if floor_type.layers.is_empty() && floor.snapshot_at(&s.model.phases, &phase).is_none() => Vec::new(),
+            None => seeded.clone(),
         };
         if layers.len() > crate::model::MAX_LAYERS {
             return Err(bad(c, format!("a floor composition holds at most {} layers", crate::model::MAX_LAYERS)));
@@ -21257,11 +21258,6 @@ fn floor_composition(s: &mut Session, p: &Value) -> R {
         };
         // Applying what already stands there writes no snapshot: a floor that inherits its
         // type keeps inheriting it, and an unchanged snapshot stays the one it was.
-        let seeded = {
-            let floor_type =
-                s.model.types.floor.get(&type_name).ok_or_else(|| bad(c, format!("floor type `{type_name}` does not exist")))?;
-            current.seeded_layers(&s.model.phases, &phase, floor_type)
-        };
         let standing_top = s.model.floor_top_offset_at(current, Some(&phase));
         let unchanged = layers.len() == seeded.len()
             && layers.iter().zip(&seeded).all(|(a, b)| same_composition_layer(a, b))
@@ -21501,15 +21497,16 @@ fn ceiling_composition(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "`grid` is a tile size in mm, 0 for no tiles: it can't be negative"));
     }
     if p.get("layers").is_some() || bottom_given.is_some() || grid_given.is_some() {
+        let ty = s.model.types.ceiling.get(&type_name).ok_or_else(|| bad(c, format!("ceiling type `{type_name}` does not exist")))?;
+        let seeded = ceiling.seeded_layers(&s.model.phases, &phase, ty);
         let layers: Vec<Layer> = match p.get("layers") {
             Some(value) => {
                 serde_json::from_value(value.clone()).map_err(|e| bad(c, format!("`layers` must be a list of layer objects: {e}")))?
             }
-            None => {
-                let ty =
-                    s.model.types.ceiling.get(&type_name).ok_or_else(|| bad(c, format!("ceiling type `{type_name}` does not exist")))?;
-                ceiling.composition_at(&s.model.phases, &phase, ty).to_vec()
-            }
+            // An offset or grid edit carries the standing layers, without repeating a past `new` mark.
+            // Leave an implicit type layer implicit when no composition has been written.
+            None if ty.layers.is_empty() && ceiling.snapshot_at(&s.model.phases, &phase).is_none() => Vec::new(),
+            None => seeded.clone(),
         };
         if layers.len() > crate::model::MAX_LAYERS {
             return Err(bad(c, format!("a ceiling composition holds at most {} layers", crate::model::MAX_LAYERS)));
@@ -21535,10 +21532,6 @@ fn ceiling_composition(s: &mut Session, p: &Value) -> R {
         // Applying what already stands there writes no snapshot. A `new` mark alone
         // is a change, as a demolished mark is: marking the lining new and applying
         // writes the snapshot the mark lives in.
-        let seeded = {
-            let ty = s.model.types.ceiling.get(&type_name).ok_or_else(|| bad(c, format!("ceiling type `{type_name}` does not exist")))?;
-            current.seeded_layers(&s.model.phases, &phase, ty)
-        };
         let unchanged = layers.len() == seeded.len()
             && layers.iter().zip(&seeded).all(|(a, b)| same_composition_layer(a, b))
             && bottom_offset == standing.and_then(|x| x.bottom_offset)
