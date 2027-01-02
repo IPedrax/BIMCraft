@@ -34,6 +34,7 @@ bimcraft-assistant = { workspace = true }
 bimcraft-cowork = { workspace = true }
 bimcraft-pyaddins = { workspace = true }
 eframe = { workspace = true }
+winit = { workspace = true }
 # wgpu's and eframe's warnings, into bimcraft.log (`wgpu_log.rs`): the crate they already write through.
 log = { workspace = true }
 rfd = { workspace = true }
