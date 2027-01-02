@@ -3239,9 +3239,13 @@ fn slab_solids(m: &Model, id: Id, e: &Element, omitted: Option<&BTreeSet<Id>>, p
                         for region in &regions {
                             let layers = crate::room_outline::region_layers(m, e, region, phase);
                             let depth: f64 = layers.iter().map(|l| l.thickness.max(0.0)).sum();
+                            // The cell's own underside, as a floor cell's
+                            // top: the structure stays put and a lining
+                            // under it drops the finished face.
+                            let cell_bottom = m.elevation(c.level) + m.ceiling_region_bottom_offset_at(e, region, phase);
                             let tex = layers.last().map_or(0, |l| skin(m, &l.material)) & TEXTURE;
                             for piece in crate::room_outline::region_pieces(region) {
-                                let face: Vec<P3> = piece.iter().map(|q| [q.0, q.1, bottom]).collect();
+                                let face: Vec<P3> = piece.iter().map(|q| [q.0, q.1, cell_bottom]).collect();
                                 slabs(&mut out, m, id, CEILING, face, depth, tex, omitted, &[]);
                             }
                         }
@@ -5119,8 +5123,12 @@ pub(crate) fn layered_with_omitting(
 /// it is read in plan and in the takeoff.
 fn solid_layers<'a>(m: &'a Model, s: &Solid, phase: Option<&str>) -> Cow<'a, [Layer]> {
     let Some(e) = m.elements.get(s.owner()) else { return Cow::Borrowed(&[]) };
+    // The division as the boundary stands, the same reading that made
+    // the solid's geometry — not the snapshot in force, whose stale
+    // region over ground a wall now stands on painted the cell's
+    // composition under that wall.
     if matches!(e, Element::Floor(_) | Element::Ceiling(_))
-        && let Some(regions) = crate::room_outline::regions_at(m, e, phase)
+        && let Some(regions) = crate::room_outline::regions_read(m, e, s.owner(), phase)
         && regions.iter().any(|r| r.has_own())
     {
         let ring: Vec<P2> = match s {
@@ -5130,10 +5138,11 @@ fn solid_layers<'a>(m: &'a Model, s: &Solid, phase: Option<&str>) -> Cow<'a, [La
         };
         if let Some(p) = crate::geom::inner_point(&crate::geom::Region { outer: ring.clone(), holes: Vec::new() })
             .or_else(|| (!ring.is_empty()).then(|| crate::geom::centroid(&ring)))
-            && let Some(region) = crate::room_outline::region_holding(m, e, phase, p)
+            && let Some(region) =
+                regions.iter().find(|r| crate::geom::contains(&r.boundary, p) && !r.openings.iter().any(|o| crate::geom::contains(o, p)))
             && region.has_own()
         {
-            return crate::room_outline::region_layers(m, e, region, phase);
+            return Cow::Owned(crate::room_outline::region_layers(m, e, region, phase).into_owned());
         }
     }
     match e {
@@ -5176,9 +5185,14 @@ fn layers_of_omitting(m: &Model, s: Solid, shafts_not_cutting: Option<&BTreeSet<
                     Solid::Prism { ring, .. } => ring.clone(),
                     _ => Vec::new(),
                 };
+                let regions = crate::room_outline::regions_read(m, e, solid.owner(), phase).unwrap_or_default();
                 let region = crate::geom::inner_point(&crate::geom::Region { outer: ring.clone(), holes: Vec::new() })
                     .or_else(|| (!ring.is_empty()).then(|| crate::geom::centroid(&ring)))
-                    .and_then(|p| crate::room_outline::region_holding(m, e, phase, p))
+                    .and_then(|p| {
+                        regions
+                            .iter()
+                            .find(|r| crate::geom::contains(&r.boundary, p) && !r.openings.iter().any(|o| crate::geom::contains(o, p)))
+                    })
                     .filter(|r| r.has_own());
                 match (region, e) {
                     (Some(region), _) => crate::room_outline::region_statuses(m, e, region, phase),

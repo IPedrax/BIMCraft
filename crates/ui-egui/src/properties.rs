@@ -5432,8 +5432,9 @@ impl BimApp {
                         );
                     }
                     ui.separator();
-                    // The top's height over the level in this phase, as the project defines it: ceramic over an existing
-                    // floor raises it, demolishing back to concrete lowers it. Unchecked, the floor's own offset stands.
+                    // The top's height over the level in this phase: unchecked, the structure stands where it was
+                    // drawn and the build-up above it grows up — ceramic over an existing floor raises the top,
+                    // demolishing back to concrete lowers it. Checked, the designer sets the finished top itself.
                     // The whole element's alone: a region has no top offset of its own.
                     if regions.key.is_none() {
                     ui.horizontal(|ui| {
@@ -5441,7 +5442,7 @@ impl BimApp {
                         ui.add_enabled(top.0, egui::DragValue::new(&mut top.1).speed(0.5).range(-5000.0..=5000.0));
                         if !top.0 {
                             ui.label(
-                                RichText::new(tf("inherits the floor's offset, {} mm", &[&floor.offset.to_string()]))
+                                RichText::new(t("the structure stands, the finish grows up"))
                                     .small()
                                     .color(pal().muted),
                             );

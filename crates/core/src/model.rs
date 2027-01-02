@@ -14488,33 +14488,63 @@ impl Model {
             if layer.function == Function::Structure {
                 return total;
             }
-            if !layer.demolished {
-                total += layer.thickness;
-            }
+            // A demolished layer still stands in its own phase, at its real
+            // thickness; inherited past it, it is not in the list at all
+            // ([`layers_standing`]). Counting it here is what keeps the
+            // finished top where it was drawn in the demolition phase and
+            // lets it fall only in the next.
+            total += layer.thickness.max(0.0);
         }
         total
     }
 
-    /// How far a room's floor cell `region` of floor element `e` finishes
-    /// above the element's own top in `phase` (none: the last): the structure
-    /// stays where it is and the build-up above it grows up, so a cell
-    /// finished thicker there stands that much higher and a thinner one
-    /// settles — never the top pinned and the cell growing down through the
-    /// slab under it. The one rise every reader of the cell adds to the
-    /// element's top: the solid drawn and sectioned, the IFC part, what
-    /// stands hosted on the finished floor and a door's sill
-    /// ([`Model::opening_sill_rise_in_phase`]). A region with no build-up of
-    /// its own is the element's composition there and rises nothing. A
-    /// ceiling's cell is the mirror and needs no rise: its underside is
-    /// pinned and a thicker cell grows up from it.
+    /// Where a room's floor cell `region` of floor element `e` finishes, mm
+    /// over the floor's level in `phase` (none: the last): the one
+    /// calculation every finished floor has, the element's own included
+    /// ([`Model::floor_top_offset_at`]) — the structure's top where it was
+    /// drawn ([`Model::floor_structure_top_offset_at`]), plus whatever of
+    /// the cell's build-up stands above the structure. Nothing is compared
+    /// with the element's composition: a cell finished exactly as the
+    /// element is finished stands exactly where the element stands, and
+    /// where that build-up was laid over an existing structure in a later
+    /// phase both have grown up from it, by whichever tool the finish was
+    /// given — the room's or the instance's. An existing floor only goes
+    /// down where its structure was demolished to dig deeper and build
+    /// another; a thinner cell settles toward the structure, never through
+    /// it, and a shaft cell finishes at the structure's top with nothing
+    /// above it.
+    pub(crate) fn floor_region_top_offset_at(&self, e: &Element, region: &OutlineRegion, phase: Option<&str>) -> f64 {
+        let Element::Floor(f) = e else { return 0.0 };
+        if region.layers.is_none() {
+            return self.floor_top_offset_at(f, phase);
+        }
+        self.floor_structure_top_offset_at(f, phase)
+            + Self::layers_above_structure(&crate::room_outline::region_layers(self, e, region, phase))
+    }
+
+    /// How far a room's floor cell `region` finishes above the element's own
+    /// finished top in `phase` (none: the last): the difference of the two
+    /// finished tops the one calculation gives, for the readers that add it
+    /// to the element's top — the solid drawn and sectioned, the IFC part,
+    /// what stands hosted on the finished floor. A region with no build-up
+    /// of its own is the element's composition there and rises nothing.
     pub(crate) fn floor_region_rise(&self, e: &Element, region: &OutlineRegion, phase: Option<&str>) -> f64 {
         let Element::Floor(f) = e else { return 0.0 };
         if region.layers.is_none() {
             return 0.0;
         }
-        let cell = Self::layers_above_structure(&crate::room_outline::region_layers(self, e, region, phase));
-        let own = Self::layers_above_structure(&self.floor_layers_at(f, phase));
-        cell - own
+        self.floor_region_top_offset_at(e, region, phase) - self.floor_top_offset_at(f, phase)
+    }
+
+    /// Where a room's ceiling cell `region` of ceiling element `e` finishes
+    /// underneath, mm over the ceiling's level in `phase` (none: the last):
+    /// the element's underside, pinned as drawn — a cell finished thicker
+    /// under its structure grows up from the underside, never down into
+    /// the room, and a cell finished exactly as the element is finished
+    /// stands exactly where the element stands.
+    pub(crate) fn ceiling_region_bottom_offset_at(&self, e: &Element, _region: &OutlineRegion, phase: Option<&str>) -> f64 {
+        let Element::Ceiling(c) = e else { return 0.0 };
+        self.ceiling_bottom_offset_at(c, phase)
     }
 
     /// [`Model::floor_region_rise`] of the cell of floor `id` holding plan
@@ -14538,18 +14568,24 @@ impl Model {
             .map_or(0.0, |region| self.floor_region_rise(e, region, Some(phase_name)))
     }
 
-    /// How far a door's or window's sill rises in `phase` (none: the last) because
-    /// the room's floor cell it stands in finished thicker there than the slab
-    /// under it: the structure stays where it is and the build-up above it grows
-    /// up, as a wall's finish grows out from its core, so the threshold stands on
-    /// the finished floor of the cell, not buried under its layers or floating
-    /// over a thinner one. Derived from the one division the drawing and the
-    /// takeoff read, never written on the opening: an earlier phase, a cell with
-    /// the slab's own build-up and a door outside every cell keep the sill as
-    /// drawn. Where the two sides finished at different heights the higher
-    /// floor carries the threshold. A cell with no build-up at all is a shaft
-    /// the room opened: nothing stands above the structure there, so the sill
-    /// settles by the slab's own build-up above it, as any thinner cell's does.
+    /// How far a door's or window's sill rises in `phase` (none: the last)
+    /// because the finished floor it stands on finished higher there than
+    /// where the floor was drawn: the structure stays where it is and the
+    /// build-up above it grows up, as a wall's finish grows out from its
+    /// core, so the threshold stands on the finished floor, not buried
+    /// under its layers or floating over a thinner one. The finished top
+    /// is the one calculation's ([`Model::floor_top_offset_at`], and a
+    /// room cell's own where the cell has one), measured against the top
+    /// as drawn ([`Model::floor_drawn_top_offset`]) — so a finish laid in
+    /// a later phase raises the sill by whichever tool it was given, the
+    /// room's or the instance's, and a cell finished exactly as the
+    /// element is finished raises it just the same. Derived, never
+    /// written on the opening: an earlier phase and a floor finished
+    /// where it was drawn keep the sill as drawn. Where the two sides
+    /// finished at different heights the higher floor carries the
+    /// threshold. A cell with no build-up at all is a shaft the room
+    /// opened: nothing stands above the structure there, so the sill
+    /// settles to the structure's top, as any thinner cell's does.
     pub fn opening_sill_rise_in_phase(&self, o: &Opening, phase: Option<&str>) -> f64 {
         let Some(w) = self.wall(o.host) else { return 0.0 };
         let Some(phase_name) = self.floor_phase(phase) else { return 0.0 };
@@ -14560,26 +14596,35 @@ impl Model {
         let mut rise: Option<f64> = None;
         for (id, e) in &self.elements {
             let Element::Floor(f) = e else { continue };
-            // Only a slab a room has cut: no outline snapshot, no cell, no rise —
-            // and no division computed for every door in the project.
-            let Some(regions) = crate::room_outline::regions_at(self, e, Some(phase_name)) else { continue };
-            if !regions.iter().any(|region| region.layers.is_some()) {
+            // The slab the door stands on, by where it was drawn: a finish
+            // laid over it in this phase has not moved it to another storey.
+            if (self.elevation(f.level) + self.floor_drawn_top_offset(f) - self.own_base(w)).abs() > 300.0 {
                 continue;
             }
-            if (self.floor_top_at(f, Some(phase_name)).z - self.own_base(w)).abs() > 300.0 {
-                continue;
-            }
-            let division = crate::room_outline::division(self, e, *id, phase_name);
+            // A division only where a room has cut the slab and given a
+            // cell a build-up of its own; elsewhere the element's own
+            // finished top is the floor the door stands on, and no
+            // division is computed for every door in the project.
+            let cut = crate::room_outline::regions_at(self, e, Some(phase_name))
+                .is_some_and(|regions| regions.iter().any(|region| region.layers.is_some()));
+            let division = cut.then(|| crate::room_outline::division(self, e, *id, phase_name));
             for sign in [1.0, -1.0] {
                 let point = centre + side * (sign * (half + 10.0));
-                let Some(region) = division.iter().find(|region| {
-                    region.layers.is_some()
-                        && geom::contains(&region.boundary, point)
-                        && !region.openings.iter().any(|opening| geom::contains(opening, point))
-                }) else {
-                    continue;
+                let cell = division.as_ref().and_then(|division| {
+                    division.iter().find(|region| {
+                        region.layers.is_some()
+                            && geom::contains(&region.boundary, point)
+                            && !region.openings.iter().any(|opening| geom::contains(opening, point))
+                    })
+                });
+                let finished = match cell {
+                    Some(region) => self.floor_region_top_offset_at(e, region, Some(phase_name)),
+                    None if geom::contains(&f.boundary, point) && !f.openings.iter().any(|opening| geom::contains(opening, point)) => {
+                        self.floor_top_offset_at(f, Some(phase_name))
+                    }
+                    None => continue,
                 };
-                let cell = self.floor_region_rise(e, region, Some(phase_name));
+                let cell = finished - self.floor_drawn_top_offset(f);
                 rise = Some(rise.map_or(cell, |rise: f64| rise.max(cell)));
             }
         }
@@ -16331,27 +16376,87 @@ impl Model {
         Ok(self.roof_faces(r)?.into_iter().flat_map(|(loops, plane)| solid(&loops, &holes).into_iter().map(move |p| (p, plane))).collect())
     }
 
-    /// A floor's top in `phase` (none: the project's last phase, the model-wide state): level, at
-    /// its level plus the offset the composition in force there defines (`top_offset`, else the
-    /// floor's own `offset`); or through there at its slope arrow's tail, rising `slope` degrees
-    /// toward its head.
-    /// A floor's top offset over its level in `phase` (none: last phase): the snapshot in
-    /// force there's, else the floor's own — less what a demolished top layer took with
-    /// it when that snapshot is inherited past its phase ([`layers_standing`]): demolished
-    /// from the top down, the top falls by what came off it, to the first layer standing.
-    pub fn floor_top_offset_at(&self, f: &Floor, phase: Option<&str>) -> f64 {
-        let mut offset = self.floor_snapshot_at(f, phase).and_then(|c| c.top_offset).unwrap_or(f.offset);
-        if let (Some(c), Some(at)) = (self.floor_snapshot_at(f, phase), self.floor_phase(phase))
-            && c.phase != at
-        {
-            for layer in &c.layers {
-                if !layer.demolished {
-                    break;
+    /// The phase index an element was made in, by its Phase Created: none
+    /// written, the first phase, as an older file reads.
+    fn created_index(&self, params: &std::collections::BTreeMap<String, serde_json::Value>) -> usize {
+        params
+            .get(crate::phasing::CREATED)
+            .and_then(|value| value.as_str())
+            .and_then(|name| self.phases.iter().position(|phase| phase == name))
+            .unwrap_or(0)
+    }
+
+    /// Where floor `f`'s finished top was drawn, mm over its level: the
+    /// explicit top of the snapshot in force in the phase the floor was
+    /// made in, else the floor's own offset. The build-up standing there
+    /// is the floor as drawn, finish and all; what is laid over its
+    /// structure in a later phase grows up from there.
+    pub(crate) fn floor_drawn_top_offset(&self, f: &Floor) -> f64 {
+        let created = self.created_index(&f.params);
+        let Some(phase) = self.phases.get(created) else { return f.offset };
+        self.floor_snapshot_at(f, Some(phase)).and_then(|c| c.top_offset).unwrap_or(f.offset)
+    }
+
+    /// Where floor `f`'s structure top stands, mm over its level, in
+    /// `phase` (none: the last): the anchor every finished top is
+    /// calculated from. As drawn, the structure's top is the finished top
+    /// less whatever stood above the structure in the phase the floor was
+    /// made in. A later snapshot does not move it — a finish laid over an
+    /// existing structure grows up, it never pushes the structure down —
+    /// unless the designer sets the finished top explicitly there
+    /// (`top_offset`), which re-anchors the structure under that top, or
+    /// the structure whole was demolished before it: a new structure
+    /// created in the floor's geometry stands as drawn, at the floor's
+    /// offset, unless its snapshot sets the top explicitly. Only
+    /// demolishing the structure to dig deeper and build another lowers
+    /// an existing floor.
+    pub(crate) fn floor_structure_top_offset_at(&self, f: &Floor, phase: Option<&str>) -> f64 {
+        let created = self.created_index(&f.params);
+        let Some(created_phase) = self.phases.get(created) else { return f.offset };
+        let drawn = self.floor_layers_at(f, Some(created_phase));
+        let mut anchor = self.floor_drawn_top_offset(f) - Self::layers_above_structure(&drawn);
+        let mut structure_standing = drawn.iter().any(|layer| layer.function == Function::Structure && !layer.demolished);
+        let Some(at) = self.floor_phase(phase).and_then(|name| self.phases.iter().position(|p| p == name)) else {
+            return anchor;
+        };
+        let mut snapshots: Vec<(usize, &FloorComposition)> = f
+            .compositions
+            .iter()
+            .filter_map(|c| self.phases.iter().position(|p| p == &c.phase).map(|i| (i, c)))
+            .filter(|(i, _)| *i > created && *i <= at)
+            .collect();
+        snapshots.sort_by_key(|(i, _)| *i);
+        for (_, c) in snapshots {
+            match c.top_offset {
+                Some(top) => anchor = top - Self::layers_above_structure(&c.layers),
+                None if !structure_standing && !c.layers.is_empty() => {
+                    anchor = f.offset - Self::layers_above_structure(&c.layers);
                 }
-                offset -= layer.thickness.max(0.0);
+                None => {}
             }
+            structure_standing = c.layers.iter().any(|layer| layer.function == Function::Structure && !layer.demolished);
         }
-        offset
+        anchor
+    }
+
+    /// A floor's finished top offset over its level in `phase` (none: the
+    /// last): the one calculation — the structure's top where it stands
+    /// ([`Model::floor_structure_top_offset_at`]) plus whatever of the
+    /// build-up in force there stands above the structure. A finish laid
+    /// over an existing floor in a later phase raises the top by its
+    /// thickness, by whichever tool it was given; demolishing it back to
+    /// the structure lets the top fall to the structure, in the phase
+    /// after the demolition, the demolished layer standing at its real
+    /// thickness in its own. A build-up with nothing standing — the whole
+    /// floor demolished, a shaft — has no finished top to calculate and
+    /// keeps the snapshot's explicit top, else the floor's offset, as it
+    /// always has.
+    pub fn floor_top_offset_at(&self, f: &Floor, phase: Option<&str>) -> f64 {
+        let layers = self.floor_layers_at(f, phase);
+        if layers.is_empty() {
+            return self.floor_snapshot_at(f, phase).and_then(|c| c.top_offset).unwrap_or(f.offset);
+        }
+        self.floor_structure_top_offset_at(f, phase) + Self::layers_above_structure(&layers)
     }
 
     pub fn floor_top_at(&self, f: &Floor, phase: Option<&str>) -> walls::Plane {
@@ -16576,7 +16681,7 @@ impl Model {
             return Vec::new();
         }
         let statuses = self.floor_layer_statuses_at(f, phase);
-        let top = snapshot.top_offset.unwrap_or(f.offset);
+        let top = self.floor_top_offset_at(f, phase);
         let mut above = 0.0;
         let mut out = Vec::new();
         for (layer, status) in snapshot.layers.iter().zip(&statuses) {
@@ -16600,7 +16705,7 @@ impl Model {
             return Vec::new();
         }
         let statuses = self.ceiling_layer_statuses_at(c, phase);
-        let bottom = snapshot.bottom_offset.unwrap_or(c.offset);
+        let bottom = self.ceiling_bottom_offset_at(c, phase);
         let total: f64 = snapshot.layers.iter().map(|l| l.thickness.max(0.0)).sum();
         let mut above = 0.0;
         let mut out = Vec::new();
@@ -16626,7 +16731,7 @@ impl Model {
         if self.floor_phase(phase) != Some(snapshot.phase.as_str()) {
             return Vec::new();
         }
-        let top = snapshot.top_offset.unwrap_or(f.offset);
+        let top = self.floor_top_offset_at(f, phase);
         let mut above = 0.0;
         let mut out = Vec::new();
         for layer in &snapshot.layers {
@@ -16674,10 +16779,14 @@ impl Model {
             .unwrap_or_else(|| self.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.grid))
     }
 
-    /// Where ceiling `c`'s finished underside lies over its level in `phase` (none: last
-    /// phase). A snapshot inherited past its own phase stands without its demolished layers:
-    /// the ones under everything left standing took the underside with them, so it rises by
-    /// their thickness, as demolishing a lining back to the structure raises it.
+    /// Where ceiling `c`'s finished underside lies over its level in `phase` (none: the
+    /// last phase). The underside is the ceiling's datum, pinned as drawn: a
+    /// thicker build-up grows up from it, never down into the room, and a
+    /// snapshot inherited past its own phase stands without its demolished
+    /// layers — the ones under everything left standing took the underside
+    /// with them, so it rises by their thickness, as demolishing a lining
+    /// back to the structure raises it. An explicit underside in a later
+    /// snapshot sets it there.
     pub fn ceiling_bottom_offset_at(&self, c: &Ceiling, phase: Option<&str>) -> f64 {
         let Some(snapshot) = self.ceiling_snapshot_at(c, phase) else { return c.offset };
         let bottom = snapshot.bottom_offset.unwrap_or(c.offset);
@@ -16724,7 +16833,7 @@ impl Model {
         if self.floor_phase(phase) != Some(snapshot.phase.as_str()) {
             return Vec::new();
         }
-        let bottom = snapshot.bottom_offset.unwrap_or(c.offset);
+        let bottom = self.ceiling_bottom_offset_at(c, phase);
         let total: f64 = snapshot.layers.iter().map(|l| l.thickness.max(0.0)).sum();
         let mut above = 0.0;
         let mut out = Vec::new();
@@ -19487,19 +19596,22 @@ impl Model {
     /// its opening along the wall and its two rooms stay two, as a bathroom's
     /// does; demolished in a phase, its leaf no longer divides that phase or the
     /// ones after, and a new leaf divides from its own phase. Where the new
-    /// leaf stands in the demolished door's own vão, in the same host wall,
-    /// the demolished door's passage is cut only where the standing leaf does
-    /// not cover it: a substitute of the same width divides whole, a narrower
-    /// one leaves only the stretches beside it joining. A cased opening
+    /// leaf stands in the demolished door's own vão, in whatever host wall,
+    /// the demolished door's passage is not cut at all: a substitute of any
+    /// width, shifted in the old opening, divides whole, the host beside it
+    /// being solid wall. A cased opening
     /// demolished divides again from that phase, as an infilled vão does. Only a
     /// passage in a straight room-bounding wall of `level`, its sill at the
     /// floor; a vão in a curved wall does not join, a declared limit.
-    fn cut_passages(&self, level: Guid, phase: Option<&str>, lines: Vec<(P2, P2)>) -> Vec<(P2, P2)> {
+    pub(crate) fn cut_passages(&self, level: Guid, phase: Option<&str>, lines: Vec<(P2, P2)>) -> Vec<(P2, P2)> {
         let at = phase.and_then(|name| self.phases.iter().position(|p| p == name)).unwrap_or_else(|| self.phases.len().saturating_sub(1));
-        // The spans along their host walls of the leaf doors standing in this
-        // phase: what a demolished door's passage must not cut through, where
-        // a substitute leaf stands in its vão.
-        let mut standing_leaves: Vec<(Guid, f64, f64)> = Vec::new();
+        // The leaf doors standing in this phase, as rectangles in plan: a
+        // demolished door's passage is not cut at all where a standing leaf
+        // stands in its vão, whatever wall hosts the substitute — the wall
+        // rebuilt, split or re-hosted, the leaf narrower or shifted in the
+        // old opening. The host beside the new leaf is solid wall; an
+        // opening beside it is the designer's to mark Aperture (Opening).
+        let mut standing_leaves: Vec<(P2, P2, f64, f64, f64)> = Vec::new();
         // Each passage as drawn, before that subtraction: its host, its wall's
         // start, unit axis, span along it, half thickness, and whether it is a
         // demolished leaf's passage, the kind the standing leaves cut into.
@@ -19529,7 +19641,7 @@ impl Model {
                 continue;
             }
             let Some(w) = self.wall(o.host) else { continue };
-            if w.arc != 0.0 || !self.room_bounding(w, level) {
+            if w.arc != 0.0 {
                 continue;
             }
             let axis = (w.end - w.start).unit();
@@ -19537,43 +19649,37 @@ impl Model {
                 continue;
             }
             let (u0, u1) = (o.offset - dims.width / 2.0, o.offset + dims.width / 2.0);
-            if !no_leaf && standing {
-                standing_leaves.push((o.host, u0, u1));
+            if !no_leaf && standing && self.bounding(w, level) {
+                standing_leaves.push((w.start, axis, u0, u1, self.wall_thickness_at(w, phase) / 2.0));
             }
-            if joins {
+            if joins && self.room_bounding(w, level) {
                 let half = self.wall_thickness_at(w, phase) / 2.0;
                 drawn.push((o.host, w.start, axis, u0, u1, half, !no_leaf));
             }
         }
         // Each passage: its wall's start, unit axis, span along it, half thickness.
         let mut passages: Vec<(P2, P2, f64, f64, f64)> = Vec::new();
-        for (host, start, axis, u0, u1, half, demolished_leaf) in drawn {
-            // A standing aperture joins over its whole span, as marked; a
-            // demolished leaf's passage keeps only the stretches no standing
-            // leaf in the same host covers.
-            let mut spans = vec![(u0, u1)];
-            if demolished_leaf {
-                for &(leaf_host, b0, b1) in &standing_leaves {
-                    if leaf_host != host {
-                        continue;
+        for (_host, start, axis, u0, u1, half, demolished_leaf) in drawn {
+            // A standing aperture joins over its whole span, as marked. A
+            // demolished leaf's passage is not cut where a standing leaf
+            // overlaps it in plan — axes parallel, spans and bodies
+            // crossing — in whatever host: the substitute divides whole,
+            // and no sliver beside it joins the rooms. Demolished with no
+            // substitute over it, the passage joins as before.
+            if demolished_leaf
+                && standing_leaves.iter().any(|&(leaf_start, leaf_axis, b0, b1, leaf_half)| {
+                    if axis.cross(leaf_axis).abs() > 1e-6 {
+                        return false;
                     }
-                    spans = spans
-                        .into_iter()
-                        .flat_map(|(s, e)| {
-                            let mut parts = Vec::new();
-                            if s < b0 {
-                                parts.push((s, e.min(b0)));
-                            }
-                            if b1 < e {
-                                parts.push((s.max(b1), e));
-                            }
-                            parts
-                        })
-                        .filter(|(s, e)| e - s > TOL)
-                        .collect();
-                }
+                    let along = |p: P2| (p - start).dot(axis);
+                    let across = (leaf_start - start).dot(axis.perp()).abs();
+                    let (c0, c1) = (along(leaf_start + leaf_axis * b0), along(leaf_start + leaf_axis * b1));
+                    across < half + leaf_half && c0.min(c1) < u1 - TOL && c0.max(c1) > u0 + TOL
+                })
+            {
+                continue;
             }
-            passages.extend(spans.into_iter().map(|(s, e)| (start, axis, s, e, half)));
+            passages.push((start, axis, u0, u1, half));
         }
         if passages.is_empty() {
             return lines;

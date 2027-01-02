@@ -21628,7 +21628,7 @@ fn ceiling_composition_reply(s: &Session, id: Id, phase: &str) -> R {
     let bottom_offset = snapshot.and_then(|x| x.bottom_offset);
     let grid = snapshot.and_then(|x| x.grid);
     Ok(json!({"id": id, "phase": phase, "type": ceiling.type_name, "layers": layers,
-        "bottom_offset": bottom_offset.unwrap_or(ceiling.offset), "bottom_offset_inherited": bottom_offset.is_none(),
+        "bottom_offset": m.ceiling_bottom_offset_at(ceiling, Some(phase)), "bottom_offset_inherited": bottom_offset.is_none(),
         "grid": grid.unwrap_or(ty.grid), "grid_inherited": grid.is_none(),
         "history": ceiling.compositions}))
 }

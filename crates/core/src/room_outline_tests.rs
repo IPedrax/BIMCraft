@@ -1660,6 +1660,127 @@ fn a_room_cells_ceiling_keeps_its_underside_and_grows_up() {
 }
 
 #[test]
+fn a_finish_laid_over_an_existing_floor_grows_up_by_whichever_tool_gave_it() {
+    // The yard that did not rise: the element's own snapshot in New
+    // Construction already carried ceramic and substrate over the
+    // structure, and the room's cell was given exactly that build-up.
+    // Comparing the cell with the element gave a rise of nothing and the
+    // structure sank under its finish. There is one calculation, anchored
+    // on the structure where it was drawn: the finished top is the
+    // structure's top plus what stands above it, for the element and for
+    // the cell alike, so both stand 15 over the existing floor — and the
+    // door's sill with them.
+    let mut s = Session::new();
+    let (floor, living, bath) = slab(&mut s);
+    // Existing: the bare structure, finished at the level.
+    run(
+        &mut s,
+        "floor_composition",
+        json!({"id": floor, "phase": "Existing", "layers": [
+            {"function": "structure", "material": "Concrete", "thickness": 200},
+        ]}),
+    );
+    partition(&mut s);
+    run(&mut s, "type", json!({"category": "door", "name": "Vao 900", "width": 900, "height": 2100, "operation": "single"}));
+    let door = id(&run(&mut s, "door", json!({"at": [4000, 3000], "type": "Vao 900"})));
+    let finished = json!([
+        {"function": "finish", "material": "Ceramic tile", "thickness": 10},
+        {"function": "substrate", "material": "Plaster", "thickness": 5},
+        {"function": "structure", "material": "Concrete", "thickness": 200},
+    ]);
+    // The instance composition lays it over the whole element first, no
+    // top offset set by hand; the room then gives the bathroom's cell
+    // exactly the same build-up.
+    run(&mut s, "floor_composition", json!({"id": floor, "phase": "New Construction", "layers": finished}));
+    run(
+        &mut s,
+        "room_finishes",
+        json!({"id": bath, "phase": "New Construction",
+               "edits": [{"element": floor, "surface": "floor", "layers": finished}]}),
+    );
+    let Some(Element::Floor(f)) = s.model.elements.get(floor) else { panic!("floor") };
+    assert_eq!(s.model.floor_top_offset_at(f, Some("Existing")), 0.0, "the bare structure finished at the level");
+    assert_eq!(s.model.floor_top_offset_at(f, Some("New Construction")), 15.0, "the element grew up from its structure");
+    // Both cells stand there: the bathroom's own and the living room's,
+    // which keeps the element's composition — the structure's underside
+    // unmoved under both.
+    for at in [[2000.0, 3000.0], [6000.0, 3000.0]] {
+        let (bottom, top) = cell_span(&s, floor, at);
+        assert!((top - 15.0).abs() < 1e-6, "finished top {top} at {at:?}");
+        assert!((bottom + 200.0).abs() < 1e-6, "structure underside {bottom} at {at:?}");
+    }
+    let _ = living;
+    // The sill stands on the finished floor of the phase, the finish
+    // having come from the instance and the room alike; Existing keeps
+    // the drawn sill.
+    let opening = match s.model.elements.get(door) {
+        Some(Element::Door(o)) => o.clone(),
+        other => panic!("no door: {other:?}"),
+    };
+    near(&json!(s.model.opening_sill_rise_in_phase(&opening, Some("New Construction")) / 1000.0), 0.015);
+    near(&json!(s.model.opening_sill_rise_in_phase(&opening, Some("Existing"))), 0.0);
+    // Demolishing the finish back to the structure lets the top fall to
+    // it — the only way an existing floor goes down short of demolishing
+    // the structure whole to dig deeper.
+    run(
+        &mut s,
+        "floor_composition",
+        json!({"id": floor, "phase": "New Construction", "layers": [
+            {"function": "structure", "material": "Concrete", "thickness": 200},
+        ]}),
+    );
+    let Some(Element::Floor(f)) = s.model.elements.get(floor) else { panic!("floor") };
+    assert_eq!(s.model.floor_top_offset_at(f, Some("New Construction")), 0.0, "back to the structure");
+}
+
+#[test]
+fn selecting_a_slab_demarcates_the_cell_only_where_the_room_was_reconfigured() {
+    // A room defined is not a room reconfigured: picking the bedroom's
+    // floor where only the bathroom was given a finish demarcates
+    // nothing of the room's — the element's original geometry, strip
+    // inside the bathroom and all, is the selection. Picking the
+    // bathroom's floor demarcates its cell alone. Before any room is
+    // reconfigured, neither pick demarcates a cell.
+    let mut s = Session::new();
+    let (floor, living, bath) = slab(&mut s);
+    partition(&mut s);
+    let selection_at =
+        |s: &Session, at: Option<crate::geom::P2>| crate::room_outline::slab_selection(&s.model, floor, "New Construction", at);
+    let area = |set: &[(u64, Vec<crate::model::OutlineRegion>)]| {
+        set.iter().flat_map(|(_, regions)| regions).map(|region| region.area().max(0.0) / 1e6).sum::<f64>()
+    };
+    assert!(selection_at(&s, Some(crate::geom::P2(2000.0, 3000.0))).is_none(), "defined, not reconfigured: the original");
+    assert!(selection_at(&s, Some(crate::geom::P2(6000.0, 3000.0))).is_none(), "defined, not reconfigured: the original");
+    assert!(selection_at(&s, None).is_none(), "nothing reconfigured on the slab");
+    run(
+        &mut s,
+        "room_finishes",
+        json!({"id": bath, "phase": "New Construction",
+               "edits": [{"element": floor, "surface": "floor", "layers": ceramic()}]}),
+    );
+    assert!(
+        selection_at(&s, Some(crate::geom::P2(2000.0, 3000.0))).is_none(),
+        "the living room was not reconfigured: its floor is the original geometry"
+    );
+    let set = selection_at(&s, Some(crate::geom::P2(6000.0, 3000.0))).expect("the bathroom was reconfigured");
+    assert!(
+        set.iter().flat_map(|(_, regions)| regions).all(|region| region.room == s.model.elements.guid(bath)),
+        "only the bathroom's cell: {set:?}"
+    );
+    near(&json!(area(&set)), 22.33);
+    // No point: the reconfigured room's cells, and not the other's.
+    let set = selection_at(&s, None).expect("a room was reconfigured on the slab");
+    assert!(
+        set.iter().flat_map(|(_, regions)| regions).all(|region| region.room == s.model.elements.guid(bath)),
+        "only the reconfigured room: {set:?}"
+    );
+    near(&json!(area(&set)), 22.33);
+    // In Existing, where nothing was reconfigured, the original stands.
+    assert!(crate::room_outline::slab_selection(&s.model, floor, "Existing", Some(crate::geom::P2(6000.0, 3000.0))).is_none());
+    let _ = living;
+}
+
+#[test]
 fn a_generic_slabs_cell_inherits_its_implicit_structure_and_keeps_its_depth() {
     // The sample house: a generic floor whose type holds only its thickness and
     // no layers, no composition snapshot. Inheriting the raw layers inherited
@@ -2434,30 +2555,18 @@ fn a_demolished_door_replaced_in_the_same_vao_divides_again_in_new_construction(
 }
 
 #[test]
-fn a_narrower_substitute_joins_only_beside_its_leaf() {
-    // The old vão is 1200 wide (y 1400..2600 along the partition), the
-    // substitute leaf 700 centred in it (y 1650..2350): the 250 stretches
-    // beside the leaf still join the spaces in New Construction, and the
-    // boundary runs through the leaf's own span — the cut is the old span
-    // less the standing leaf's, not the whole vão and not nothing.
+fn a_narrower_substitute_divides_the_whole_vao() {
+    // The old vão is 1200 wide, the substitute leaf 700 centred in it:
+    // the leaf in the vão divides whole, whatever its width — the host
+    // beside it is solid wall, and a sliver of passage left beside the
+    // leaf joined the whole face in a real file. An opening beside the
+    // leaf is the designer's to mark Aperture (Opening).
     let mut s = Session::new();
     let (_floor, room, old) = two_spaces(&mut s, 1200);
     run(&mut s, "modify", json!({"id": old, "params": {"Phase Demolished": "Demolition"}}));
     substitute(&mut s, 700, false);
-    assert!(room_area_m2(&s, room, "New Construction") > 28.0, "the stretches beside the leaf join");
-    let level = s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Level(_)).then_some(*id)).expect("a level");
-    // The lines rooms are found among at the centre measure in New
-    // Construction, from the same cut the boundary above used.
-    let lines = s.model.room_lines_in_phase(level, crate::model::RoomArea::Centre, None, Some("New Construction"));
-    let on_partition = |y: f64| {
-        lines.iter().any(|(a, b)| (a.0 - 4000.0).abs() < 1.0 && (b.0 - 4000.0).abs() < 1.0 && a.1.min(b.1) < y && y < a.1.max(b.1))
-    };
-    assert!(on_partition(2000.0), "the boundary stands through the substitute leaf's span");
-    assert!(!on_partition(1525.0), "no boundary in the stretch beside the leaf, south");
-    assert!(!on_partition(2475.0), "no boundary in the stretch beside the leaf, north");
-    // A separator drawn across the vão divides again, laterals included.
-    run(&mut s, "room_separator", json!({"points": [[4000, 1300], [4000, 2700]]}));
     near(&json!(room_area_m2(&s, room, "New Construction")), 16.0);
+    assert!(room_area_m2(&s, room, "Demolition") > 28.0, "between demolition and the substitute, joined");
 }
 
 #[test]
@@ -2696,4 +2805,93 @@ fn the_whole_basement_in_existing_and_its_rooms_in_new_construction_in_either_or
             assert_eq!(owners.iter().any(|o| *o == Some(east)), separate_drawn, "inverse {inverse}: separate room in {phase}");
         }
     }
+}
+
+#[test]
+fn a_cell_never_runs_under_a_wall_that_bounds_no_room() {
+    // One room on one side, open ground on the other, and a wall between
+    // them with Room Bounding off: the room's boundary says nothing about
+    // the open side, so the rest used to take the strip under the wall
+    // with the ground beyond it, and its finish ran under the wall. The
+    // wall standing in the phase cuts the division at its finished
+    // faces whatever it bounds: no region covers the wall's body.
+    let mut s = Session::new();
+    run(&mut s, "room_area", json!({"at": "finish"}));
+    run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 4000], [0, 4000]], "closed": true}));
+    let partition = id(&run(&mut s, "wall", json!({"points": [[4000, 0], [4000, 4000]], "type": "Interior - 100mm"})));
+    run(&mut s, "modify", json!({"id": partition, "params": {"Room Bounding": false}}));
+    let floor = id(&run(&mut s, "floor", json!({"boundary": [[0, 0], [8000, 0], [8000, 4000], [0, 4000]]})));
+    let room = id(&run(&mut s, "room", json!({"point": [2000, 2000], "name": "Quarto"})));
+    run(&mut s, "room_outline", json!({"id": floor, "phase": "Existing", "regions": true}));
+    let read = regions(&mut s, floor, "Existing");
+    let covered: f64 = read.iter().map(|r| r["area_m2"].as_f64().unwrap()).sum();
+    // The slab is 32 m²; the partition's body (100 x 4000) and the outer
+    // walls' strips are no region's, so the regions fall short of it by
+    // at least the partition, and none crosses its faces (x 3950..4050).
+    assert!(covered < 32.0 - 0.4 + 0.011, "regions cover {covered} m² of 32, the wall's body included");
+    let element = s.model.elements.get(floor).expect("the floor");
+    let division = crate::room_outline::regions_read(&s.model, element, floor, Some("Existing")).expect("a division");
+    for region in &division {
+        for q in &region.boundary {
+            assert!(q.0 <= 3950.0 + 0.011 || q.0 >= 4050.0 - 0.011 || region.room.is_none(), "a cell vertex under the wall: {q:?}");
+        }
+        let inside = crate::geom::contains(&region.boundary, crate::geom::P2(4000.0, 2000.0));
+        assert!(!inside, "a region covers the partition's body: {region:?}");
+    }
+    let _ = room;
+}
+
+#[test]
+fn the_rest_keeps_its_finish_when_the_frontier_moves() {
+    // Open ground finished as the rest, then a separator recuts it: the
+    // rest is itself by identity, not by the shape it had, so its
+    // composition stands on the reading after the recut — losing it
+    // left the cell at the element's top while the sill over it rose.
+    let mut s = Session::new();
+    run(&mut s, "room_area", json!({"at": "finish"}));
+    run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 4000], [0, 4000]], "closed": true}));
+    let floor = id(&run(&mut s, "floor", json!({"boundary": [[0, 0], [8000, 0], [8000, 4000], [0, 4000]]})));
+    run(&mut s, "floor_composition", json!({"id": floor, "phase": "Existing", "layers": wood()}));
+    run(&mut s, "room_separator", json!({"points": [[4000, 0], [4000, 4000]]}));
+    let west = id(&run(&mut s, "room", json!({"point": [2000, 2000], "name": "Oeste"})));
+    run(&mut s, "room_outline", json!({"id": floor, "phase": "Existing", "room": west, "layers": ceramic()}));
+    // A second separator moves the frontier; the room's cell keeps its
+    // ceramic on the recalculated division, own composition and all.
+    run(&mut s, "room_separator", json!({"points": [[6000, 0], [6000, 4000]]}));
+    let element = s.model.elements.get(floor).expect("the floor");
+    let division = crate::room_outline::regions_read(&s.model, element, floor, Some("Existing")).expect("a division");
+    let guid = s.model.elements.guid(west);
+    let cell = division.iter().find(|r| r.room == guid).expect("the room's cell");
+    assert!(cell.layers.is_some(), "the cell lost its own composition on the recut: {division:?}");
+    assert_eq!(cell.layers.as_ref().unwrap()[0].material, "Ceramic tile");
+}
+
+#[test]
+fn the_demolished_walls_strip_draws_no_line_before_the_finish_is_reapplied() {
+    // Two rooms united by demolishing the partition, the finish not yet
+    // reapplied over the united room: the strip where the wall stood is
+    // new ground with no composition of its own between cells keeping
+    // theirs, and no line stands at the demolished wall's faces — in
+    // the internal edges the drawing and the selection marking share.
+    let mut s = Session::new();
+    let (floor, living, bath) = slab(&mut s);
+    let partition = partition(&mut s);
+    run(&mut s, "room_outline", json!({"id": floor, "phase": "New Construction", "room": bath, "layers": ceramic()}));
+    run(&mut s, "modify", json!({"id": partition, "params": {"Phase Demolished": "New Construction"}}));
+    let element = s.model.elements.get(floor).expect("the floor");
+    let division = crate::room_outline::regions_read(&s.model, element, floor, Some("New Construction")).expect("a division");
+    let context: Vec<(&Element, &crate::model::OutlineRegion)> = division.iter().map(|r| (element, r)).collect();
+    let internal = crate::room_outline::internal_region_edges(&s.model, Some("New Construction"), &context);
+    for region in &division {
+        let lines = crate::room_outline::lines_outside_internal_edges(&region.boundary, &internal);
+        for line in &lines {
+            for pair in line.windows(2) {
+                let (a, b) = (pair[0], pair[1]);
+                let on_face = ((a.0 - 3950.0).abs() < 1.0 && (b.0 - 3950.0).abs() < 1.0)
+                    || ((a.0 - 4050.0).abs() < 1.0 && (b.0 - 4050.0).abs() < 1.0);
+                assert!(!on_face, "a line stands where the demolished partition stood: {a:?} {b:?}");
+            }
+        }
+    }
+    let _ = living;
 }

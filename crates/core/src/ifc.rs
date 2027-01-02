@@ -4414,13 +4414,13 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     let top_cell = m.floor_top_offset_at(f, None) + m.floor_region_rise(e, region, None);
                     (w.profile(&region.boundary, &region.openings), top_cell - depth, depth, ".AXIS3.", real(top_cell))
                 }
-                Element::Ceiling(c) => (
-                    w.profile(&region.boundary, &region.openings),
-                    m.ceiling_bottom_offset_at(c, None),
-                    depth,
-                    ".AXIS3.",
-                    real(m.ceiling_bottom_offset_at(c, None) + depth),
-                ),
+                Element::Ceiling(_) => {
+                    // The cell's own underside, the structure staying
+                    // put and its lining dropping the finished face, as
+                    // drawn — body and layer set usage alike.
+                    let bottom_cell = m.ceiling_region_bottom_offset_at(e, region, None);
+                    (w.profile(&region.boundary, &region.openings), bottom_cell, depth, ".AXIS3.", real(bottom_cell + depth))
+                }
                 Element::Wall(wall) => {
                     let Some([from, to]) = region.span else { continue };
                     let length = wall.start.dist(wall.end);

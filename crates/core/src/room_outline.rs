@@ -707,6 +707,45 @@ fn slab_regions(m: &Model, id: Id, e: &Element, at: usize, drawn: &[Drawn], basi
     // Separators and drawn finish boundaries cut the slab whether or not a room is
     // closed around either side: ceramic at the barbecue, grass over the rest.
     lines.extend(separators);
+    // The physical walls standing in this phase at the slab's face cut the
+    // arrangement at their finished faces, whether or not they bound a room
+    // here: a cell never runs under a wall, as an element's own instance
+    // composition is drawn. The room boundary alone does not say that — a
+    // room on one side gives one face, a wall with Room Bounding off or
+    // below the computation height gives none, a frozen room gives the
+    // faces as they stood when it froze — so the wall's own outline in
+    // this phase, faces from its composition then, is a line of the
+    // arrangement and the face under it is no region. A passage with no
+    // leaf is cut out of it, as the room lines have it, so the cell
+    // crosses the vão and stops at its jambs. Only the geometry is cut
+    // this way; read on the project's measure, the arrangement is the
+    // named area and reaches where that measure reaches.
+    if basis == RoomArea::Finish {
+        let mut wall_lines: Vec<(P2, P2)> = Vec::new();
+        for (wall_id, we) in &m.elements {
+            let Element::Wall(w) = we else { continue };
+            if w.panel_of.is_some() || !phasing::standing(m, we, at) {
+                continue;
+            }
+            if m.base_z(w) > z + TOL || m.top_z(w) < z - TOL {
+                continue;
+            }
+            let ring = crate::walls::outline_filtered_in_phase(m, *wall_id, None, &|_| true, phase);
+            if ring.len() < 3 || geom::area(&ring).abs() <= TOL * TOL {
+                continue;
+            }
+            // A wall nowhere near this slab cuts nothing of it.
+            if !ring.iter().any(|q| geom::contains(boundary, *q))
+                && !boundary.iter().any(|q| geom::contains(&ring, *q))
+                && !geom::ring_edges(&ring).any(|(a, b)| geom::ring_edges(boundary).any(|(c, d)| crosses(a, b, c, d)))
+            {
+                continue;
+            }
+            wall_rings.push(ring.clone());
+            wall_lines.extend(geom::ring_edges(&ring));
+        }
+        lines.extend(m.cut_passages(level, phase, wall_lines));
+    }
     for (_, boundary, openings) in drawn {
         lines.extend(geom::ring_edges(boundary));
         for hole in openings {
@@ -1135,21 +1174,30 @@ pub fn preserve(old: &[OutlineRegion], mut new: Vec<OutlineRegion>) -> Vec<Outli
             continue;
         }
         let from: Vec<&OutlineRegion> = old.iter().filter(|o| came_from(region, o)).collect();
+        // Identity before geometry: a region of a room, or the rest
+        // outside every room, whose old regions of that same identity
+        // agree on one composition keeps it wherever the frontier moved
+        // — an open area recut by a separator, its cell united with a
+        // stretch of rest, lost its finish on every reading and stood
+        // at the element's top while the sill over it rose. Two
+        // different finishes united still keep none: the designer
+        // redoes the finish, the system picks no side. A finish united
+        // with ground that had none of its own is one finish, and it
+        // stands.
+        let same_identity: Vec<&OutlineRegion> =
+            old.iter().filter(|o| o.room == region.room && o.name.is_none() && o.span.is_none() == region.span.is_none()).collect();
+        let agreed = |regions: &[&OutlineRegion]| -> Option<Option<Vec<Layer>>> {
+            let own: Vec<&Vec<Layer>> = regions.iter().filter_map(|o| o.layers.as_ref()).collect();
+            match own.first() {
+                None => None,
+                Some(first) if own.iter().all(|layers| *layers == *first) => Some(Some((*first).clone())),
+                Some(_) => Some(None),
+            }
+        };
         region.layers = match from.as_slice() {
             [one] => one.layers.clone(),
-            // New ground of a room already finished as one — the strip
-            // where a demolished wall stood, closing into the room's
-            // ceiling — stands with that room's finish, not as a tear of
-            // the element's composition across it. Two finishes united
-            // still keep none: that is `from` holding both, above.
-            [] if region.room.is_some() => {
-                let same_room: Vec<&OutlineRegion> = old.iter().filter(|o| o.room == region.room && o.name.is_none()).collect();
-                match same_room.first() {
-                    Some(first) if same_room.iter().all(|o| o.layers == first.layers) => first.layers.clone(),
-                    _ => None,
-                }
-            }
-            _ => None,
+            [] => agreed(&same_identity).unwrap_or(None),
+            many => agreed(many).unwrap_or_else(|| agreed(&same_identity).unwrap_or(None)),
         };
         for face in WallFace::BOTH {
             let kept = match from.as_slice() {
@@ -1725,6 +1773,67 @@ pub fn slab_set(m: &Model, id: Id, phase: &str, at: Option<P2>) -> Vec<(Id, Vec<
     out
 }
 
+/// What selecting floor or ceiling `id` demarcates in `phase`, where the
+/// pick's point `at` is known or not: the cells of the room picked, but
+/// only where that room was reconfigured there — a cell of its set
+/// carrying a composition of its own in this phase, given by Room Merge &
+/// Cut. A room merely defined, never reconfigured, and a slab no room
+/// cuts demarcate nothing here: the element's original geometry is the
+/// selection, as it always was. Picking any piece of a reconfigured
+/// room's floor demarcates the set together, every part's cell, the
+/// strip in the neighbouring room never with it; picking the rest
+/// outside every room demarcates it only where the rest itself was
+/// given a composition. No point — a selection box, a schedule row —
+/// demarcates the cells of every room reconfigured on the slab, and
+/// nothing where none was.
+/// The cells a selection demarcates: each slab of the set with the regions
+/// of it that belong to the clicked room.
+pub type SlabSelection = Vec<(Id, Vec<OutlineRegion>)>;
+
+pub fn slab_selection(m: &Model, id: Id, phase: &str, at: Option<P2>) -> Option<SlabSelection> {
+    let e = m.elements.get(id)?;
+    if !matches!(e, Element::Floor(_) | Element::Ceiling(_)) {
+        return None;
+    }
+    let mine = division(m, e, id, phase);
+    if let Some(point) = at {
+        let picked = mine.iter().find(|region| {
+            geom::contains(&region.boundary, point) && !region.openings.iter().any(|opening| geom::contains(opening, point))
+        })?;
+        if picked.room.is_none() {
+            return picked.layers.is_some().then(|| vec![(id, vec![picked.clone()])]);
+        }
+        let set = slab_set(m, id, phase, at);
+        return set.iter().flat_map(|(_, regions)| regions.iter()).any(|region| region.layers.is_some()).then_some(set);
+    }
+    let set = slab_set(m, id, phase, None);
+    let reconfigured: Vec<Guid> = set
+        .iter()
+        .flat_map(|(_, regions)| regions.iter())
+        .filter(|region| region.layers.is_some())
+        .filter_map(|region| region.room)
+        .collect();
+    let rest_own = mine.iter().any(|region| region.room.is_none() && region.layers.is_some());
+    if reconfigured.is_empty() && !rest_own {
+        return None;
+    }
+    let out: Vec<(Id, Vec<OutlineRegion>)> = set
+        .into_iter()
+        .map(|(piece, regions)| {
+            let regions = regions
+                .into_iter()
+                .filter(|region| match region.room {
+                    Some(room) => reconfigured.contains(&room),
+                    None => piece == id && region.layers.is_some(),
+                })
+                .collect::<Vec<_>>();
+            (piece, regions)
+        })
+        .filter(|(_, regions)| !regions.is_empty())
+        .collect();
+    (!out.is_empty()).then_some(out)
+}
+
 /// The stretches of a slab's original boundary `ring` that stand outside every
 /// cell of `regions` carrying a composition of its own in `phase` (none: the
 /// last phase), as two-point rings: in the phase a room defines the layers of
@@ -1848,7 +1957,15 @@ pub fn internal_region_edges(m: &Model, phase: Option<&str>, context: &[(&Elemen
     let mut out = Vec::new();
     for (i, (region, layers, statuses)) in read.iter().enumerate() {
         for (other, other_layers, other_statuses) in &read[i + 1..] {
-            if region.room != other.room || layers.as_ref() != other_layers.as_ref() || statuses != other_statuses {
+            // A region with no composition of its own is the element's
+            // fallback, not a finish frontier: the strip where a
+            // demolished wall stood, new ground of the united room,
+            // carries none while the cells either side keep theirs, and
+            // requiring exact equality drew the demolished wall's faces
+            // between them. Two finishes of their own that differ keep
+            // their frontier, as a finish change is a line.
+            let fallback = !region.has_own() || !other.has_own();
+            if region.room != other.room || (!fallback && (layers.as_ref() != other_layers.as_ref() || statuses != other_statuses)) {
                 continue;
             }
             for (a, b) in geom::ring_edges(&region.boundary) {

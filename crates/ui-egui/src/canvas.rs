@@ -4974,10 +4974,32 @@ impl BimApp {
         let shaped = self.shaping();
         // A group selected lights its members; a curtain wall selected stays as it is drawn, for the part Tab picks to be seen.
         let alone = self.parts_lit_alone();
+        // A selected floor or ceiling whose picked room was reconfigured in
+        // this view's phase demarcates that room's cells, not the element's
+        // original geometry: painting the element whole lit the strip
+        // inside the neighbouring room with the bedroom's new floor. A
+        // room merely defined, never reconfigured, keeps the original
+        // geometry as the selection, as a slab no room cuts does.
+        let slab_cells: Vec<(Id, bimcraft_core::room_outline::SlabSelection)> = {
+            let view_phase =
+                self.graphics_shown().phase.filter(|phase| model.phases.contains(phase)).or_else(|| model.phases.last().cloned());
+            match view_phase {
+                Some(view_phase) => self
+                    .selection
+                    .iter()
+                    .filter_map(|id| {
+                        bimcraft_core::room_outline::slab_selection(&model, *id, &view_phase, self.canvas.picked_at.get(id).copied())
+                            .map(|set| (*id, set))
+                    })
+                    .collect(),
+                None => Vec::new(),
+            }
+        };
         let mut marked: Vec<Id> = crate::curtain::tinted_selection(&model, &bimcraft_core::groups::with_members(&model, &self.selection))
             .into_iter()
             // The sweep, the reveal, the fascia or the gutter picked is what's selected, not its wall or its roof.
-            .filter(|id| Some(*id) != shaped && !alone.contains(&Some(*id)))
+            // A reconfigured room's slab is its cells, demarcated below, not its original outline.
+            .filter(|id| Some(*id) != shaped && !alone.contains(&Some(*id)) && !slab_cells.iter().any(|(slab, _)| slab == id))
             .collect();
         // A railing's hosts, while they are edited.
         marked.extend(self.railing_hosts_lit());
@@ -5145,55 +5167,38 @@ impl BimApp {
                 }
             }
         }
-        // A selected floor or ceiling the rooms have cut: its cells with a
-        // composition of their own demarcated, not only the element's original
-        // outline — selecting the bedroom's new floor lit the slab whole, the
-        // strip inside the bathroom with it and the tooth in the bedroom's
-        // corner out of it, which is graphically wrong where the cell is a
-        // virtual floor of its own. The element's outline still shows as the
-        // selection has it; the cells stand over it in the picked colour.
+        // A selected floor or ceiling whose picked room was reconfigured in
+        // this phase: that room's cells demarcated, every part together,
+        // and the element's original geometry not painted over them — the
+        // strip inside the neighbouring room is not part of the new floor.
+        // Where the room was never reconfigured there is nothing here and
+        // the original geometry stands selected above, as it always has.
         {
             let view_phase =
                 self.graphics_shown().phase.filter(|phase| model.phases.contains(phase)).or_else(|| model.phases.last().cloned());
             if let Some(view_phase) = view_phase {
-                for id in &self.selection {
-                    let Some(element) = model.elements.get(*id) else { continue };
-                    if !matches!(element, Element::Floor(_) | Element::Ceiling(_)) {
-                        continue;
-                    }
-                    // The gate is the division as it stands, not a snapshot
-                    // with a composition of its own on this element: the
-                    // bedroom's floor is one element and the bathroom's
-                    // another, the own composition living on the bathroom's,
-                    // so gating on this element's snapshot left the bedroom's
-                    // pick showing only the slab's original outline while
-                    // selecting the room demarcated it right. A slab no room
-                    // cuts and no region finishes keeps its outline alone.
-                    // The pieces inside one perimeter are one surface:
-                    // picking any piece marks the set, every part's cell
-                    // of the room together, the strip a demolished wall
-                    // left between ceiling parts included. The room is
-                    // the clicked cell's, where the click's point is
-                    // known: one slab under two rooms demarcates the
-                    // room clicked, not both.
-                    let cells: Vec<bimcraft_core::model::OutlineRegion> =
-                        bimcraft_core::room_outline::slab_set(&model, *id, &view_phase, self.canvas.picked_at.get(id).copied())
-                            .into_iter()
-                            .flat_map(|(_, regions)| regions)
-                            .collect();
-                    if !cells.iter().any(|region| region.room.is_some() || region.layers.is_some()) {
-                        continue;
-                    }
+                for (_, set) in &slab_cells {
+                    let cells: Vec<&bimcraft_core::model::OutlineRegion> = set.iter().flat_map(|(_, regions)| regions.iter()).collect();
+                    // Where two cells of one room meet — the strip a
+                    // demolished wall left between them — no line stands
+                    // in the marking either, as in the drawing: outlining
+                    // each cell whole redrew the demolished wall's faces
+                    // over a ceiling selected whole.
+                    let context: Vec<(&Element, &bimcraft_core::model::OutlineRegion)> = set
+                        .iter()
+                        .filter_map(|(piece, regions)| model.elements.get(*piece).map(|e| regions.iter().map(move |region| (e, region))))
+                        .flatten()
+                        .collect();
+                    let internal = bimcraft_core::room_outline::internal_region_edges(&model, Some(&view_phase), &context);
                     let accent = crate::curtain::picked_part_color();
                     // Every cell of the set is demarcated, not only the
-                    // ones with a composition of their own: the bedroom's
-                    // cell stands with the element's layers where only the
-                    // bathroom was given its own, and lighting own cells
-                    // alone left the bedroom's pick showing the slab's
-                    // original outline across both rooms. A cell of its own
-                    // stands stronger; the rest still read as the virtual
-                    // floors they are, each by its room's perimeter.
-                    for region in &cells {
+                    // ones with a composition of their own: a room's floor
+                    // in two elements, the own composition living on one
+                    // part, is one surface, and lighting the own part
+                    // alone left the other standing as the slab's
+                    // original outline. A cell of its own stands stronger;
+                    // the rest still read as the virtual floors they are.
+                    for region in cells {
                         let strength = if region.layers.is_some() { 1.0 } else { 0.55 };
                         let mut mesh = Mesh::default();
                         for ring in bimcraft_core::room_outline::region_pieces(region) {
@@ -5208,11 +5213,14 @@ impl BimApp {
                         p.add(Shape::mesh(mesh));
                         // The cell's openings outlined too, as a selected
                         // room's holes are: the bathroom cut out of the
-                        // bedroom's cell is part of its perimeter.
-                        for ring in std::iter::once(&region.boundary).chain(&region.openings) {
-                            let pts: Vec<Pos2> = ring.iter().map(|q| pos(rect.min, view.px(*q))).collect();
-                            p.add(Shape::closed_line(pts.clone(), Stroke::new(8.0, accent.gamma_multiply(0.35 * strength))));
-                            p.add(Shape::closed_line(pts, Stroke::new(3.5, accent.gamma_multiply(strength))));
+                        // bedroom's cell is part of its perimeter. The
+                        // perimeter itself stands outside the internal
+                        // edges, where no frontier is.
+                        let perimeter = bimcraft_core::room_outline::lines_outside_internal_edges(&region.boundary, &internal);
+                        for line in perimeter.iter().chain(&region.openings) {
+                            let pts: Vec<Pos2> = line.iter().map(|q| pos(rect.min, view.px(*q))).collect();
+                            p.add(Shape::line(pts.clone(), Stroke::new(8.0, accent.gamma_multiply(0.35 * strength))));
+                            p.add(Shape::line(pts, Stroke::new(3.5, accent.gamma_multiply(strength))));
                         }
                     }
                 }
@@ -5252,9 +5260,18 @@ impl BimApp {
                         .collect();
                     let parts = if parts.is_empty() { vec![key.element] } else { parts };
                     let mut anchor: Option<egui::Pos2> = None;
-                    for part in &parts {
-                        let regions = bimcraft_core::room_outline::surface_regions(&model, *part, room, &dialog.phase);
-                        for region in &regions {
+                    let lit: Vec<(Id, Vec<bimcraft_core::model::OutlineRegion>)> = parts
+                        .iter()
+                        .map(|part| (*part, bimcraft_core::room_outline::surface_regions(&model, *part, room, &dialog.phase)))
+                        .collect();
+                    let context: Vec<(&Element, &bimcraft_core::model::OutlineRegion)> = lit
+                        .iter()
+                        .filter_map(|(piece, regions)| model.elements.get(*piece).map(|e| regions.iter().map(move |region| (e, region))))
+                        .flatten()
+                        .collect();
+                    let internal = bimcraft_core::room_outline::internal_region_edges(&model, Some(&dialog.phase), &context);
+                    for (_, regions) in &lit {
+                        for region in regions {
                             let mut mesh = Mesh::default();
                             for ring in bimcraft_core::room_outline::region_pieces(region) {
                                 let first = mesh.vertices.len() as u32;
@@ -5266,10 +5283,11 @@ impl BimApp {
                                 }
                             }
                             p.add(Shape::mesh(mesh));
-                            for ring in std::iter::once(&region.boundary).chain(&region.openings) {
-                                let pts: Vec<egui::Pos2> = ring.iter().map(|q| pos(rect.min, view.px(*q))).collect();
-                                p.add(Shape::closed_line(pts.clone(), Stroke::new(8.0, accent.gamma_multiply(0.35))));
-                                p.add(Shape::closed_line(pts, Stroke::new(3.5, accent)));
+                            let perimeter = bimcraft_core::room_outline::lines_outside_internal_edges(&region.boundary, &internal);
+                            for line in perimeter.iter().chain(&region.openings) {
+                                let pts: Vec<egui::Pos2> = line.iter().map(|q| pos(rect.min, view.px(*q))).collect();
+                                p.add(Shape::line(pts.clone(), Stroke::new(8.0, accent.gamma_multiply(0.35))));
+                                p.add(Shape::line(pts, Stroke::new(3.5, accent)));
                             }
                             if anchor.is_none() && !region.boundary.is_empty() {
                                 let c = geom::centroid(&region.boundary);

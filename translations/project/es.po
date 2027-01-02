@@ -912,7 +912,7 @@ msgstr "Válvula de compuerta"
 #: crates/core/src/family.rs:5778
 #: crates/core/src/model.rs:9144
 #: crates/core/src/railings/starters.rs:141
-#: crates/core/src/view3d.rs:4667
+#: crates/core/src/view3d.rs:4671
 msgid "Glass"
 msgstr "Vidrio"
 
@@ -1399,7 +1399,7 @@ msgstr "Lámina impermeable"
 #: crates/core/src/commands.rs:38158
 #: crates/core/src/curtain.rs:336
 #: crates/core/src/family.rs:5778
-#: crates/core/src/model.rs:14726
+#: crates/core/src/model.rs:14771
 #: crates/core/src/quantities.rs:140
 #: crates/core/src/railings/starters.rs:173
 msgid "Metal"
@@ -2992,11 +2992,11 @@ msgstr "ninguno"
 msgid "spatial"
 msgstr "espacial"
 
-#: crates/core/src/model.rs:18683
+#: crates/core/src/model.rs:18792
 msgid "{count} risers at {each} = {total}"
 msgstr ""
 
-#: crates/core/src/model.rs:18685
+#: crates/core/src/model.rs:18794
 msgid "{count} treads at {each} = {total}"
 msgstr ""
 
