@@ -136,6 +136,7 @@ pub mod draw_order;
 pub mod drawing_plane;
 #[cfg(test)]
 mod dry_run_tests;
+pub mod duplicate;
 pub mod dxf;
 #[cfg(test)]
 mod eberick_tests;
@@ -415,6 +416,8 @@ mod osm_import_tests;
 #[cfg(test)]
 mod osm_plans_tests;
 pub mod overlay;
+#[cfg(test)]
+mod overrides_tests;
 pub mod paint;
 pub mod panel_schedule;
 #[cfg(test)]
@@ -721,7 +724,11 @@ mod dimension_edit_tests;
 #[cfg(test)]
 mod dimension_tests;
 #[cfg(test)]
+mod dims_merge_tests;
+#[cfg(test)]
 mod drafting_tests;
+#[cfg(test)]
+mod duplicate_tests;
 #[cfg(test)]
 mod line_tests;
 #[cfg(test)]

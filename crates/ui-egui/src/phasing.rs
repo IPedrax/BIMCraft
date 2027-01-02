@@ -633,30 +633,39 @@ impl BimApp {
         let created = said(one(phasing::CREATED), &first);
         let demolished = said(one(phasing::DEMOLISHED), &none);
         let option = said(one(phasing::OPTION), &main);
+        let filter = self.rows_filter();
+        let options = !model.option_sets.is_empty();
+        if !(["Phase Created", "Phase Demolished"].iter().any(|n| filter.lists(n)) || options && filter.lists("Design Option")) {
+            return;
+        }
         let group = "Phasing";
-        let open = !self.collapsed.contains(group);
-        if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
+        let open = if filter.favorites() { self.favorites_open(ui) } else { !self.collapsed.contains(group) };
+        if !filter.favorites() && group_header(ui, t(group), open) && !self.collapsed.remove(group) {
             self.collapsed.insert(group);
         }
         if !open {
             return;
         }
         let mut change: Option<(&str, Value)> = None;
-        crate::properties::grid(ui, ("phasing-parameters", id), |ui| {
-            let label = ui.label(t("Phase Created"));
-            // Written out even for the first phase: a door with none follows its wall.
-            if let Some(p) = combo(ui, (id, "phase-created"), label.id, &created, &model.phases) {
-                change = Some((phasing::CREATED, json!(p)));
+        crate::properties::grid(ui, (("phasing-parameters", id), filter.favorites()), |ui| {
+            if filter.lists("Phase Created") {
+                let label = self.row_label(ui, "Phase Created", |ui| ui.label(t("Phase Created")));
+                // Written out even for the first phase: a door with none follows its wall.
+                if let Some(p) = combo(ui, (id, "phase-created"), label.id, &created, &model.phases) {
+                    change = Some((phasing::CREATED, json!(p)));
+                }
+                ui.end_row();
             }
-            ui.end_row();
-            let label = ui.label(t("Phase Demolished"));
-            let phases: Vec<String> = std::iter::once(none.clone()).chain(model.phases.iter().cloned()).collect();
-            if let Some(p) = combo(ui, (id, "phase-demolished"), label.id, &demolished, &phases) {
-                change = Some((phasing::DEMOLISHED, if p == none { Value::Null } else { json!(p) }));
+            if filter.lists("Phase Demolished") {
+                let label = self.row_label(ui, "Phase Demolished", |ui| ui.label(t("Phase Demolished")));
+                let phases: Vec<String> = std::iter::once(none.clone()).chain(model.phases.iter().cloned()).collect();
+                if let Some(p) = combo(ui, (id, "phase-demolished"), label.id, &demolished, &phases) {
+                    change = Some((phasing::DEMOLISHED, if p == none { Value::Null } else { json!(p) }));
+                }
+                ui.end_row();
             }
-            ui.end_row();
-            if !model.option_sets.is_empty() {
-                let label = ui.label(t("Design Option"));
+            if options && filter.lists("Design Option") {
+                let label = self.row_label(ui, "Design Option", |ui| ui.label(t("Design Option")));
                 let all = model.option_sets.iter().flat_map(|(set, s)| s.options.iter().map(move |o| format!("{set}: {o}")));
                 let options: Vec<String> = std::iter::once(main.clone()).chain(all).collect();
                 if let Some(p) = combo(ui, (id, "design-option"), label.id, &option, &options) {

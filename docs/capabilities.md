@@ -239,7 +239,7 @@ How do I tag elements and note them with keynotes?
 
 How do I dimension a drawing, hold a dimension and note heights, slopes and coordinates?
 
-- Commands: `dimension`, `dimension_3d`, `dimension_type`, `dimension_text`, `dimension_segment`, `dimension_value`, `dimension_constraint`, `measure`, `spot`, `spot_elevation_type`, `spot_slope`, `spot_coordinate`, `spot_coordinate_type`, `north_arrow`, `level_type`, `level_head`, `arrange`
+- Commands: `dimension`, `dimension_3d`, `dimension_type`, `dimension_text`, `dimension_segment`, `merge_dimensions`, `dimension_value`, `dimension_constraint`, `measure`, `spot`, `spot_elevation_type`, `spot_slope`, `spot_coordinate`, `spot_coordinate_type`, `north_arrow`, `level_type`, `level_head`, `arrange`
 - Docs: `docs/areas/views-and-graphics.md`
 
 ## text-and-lines
@@ -253,7 +253,7 @@ How do I write text and draw detail lines, filled regions and patterns?
 
 How do I make sections, elevations, callouts and 3D views, and set what they show?
 
-- Commands: `section`, `section_type`, `elevation`, `elevation_type`, `detail_view`, `drafting_view`, `replace_view`, `duplicate_view`, `crop`, `annotation_crop`, `underlay`, `scale`, `detail`, `visual_style`, `section_box`, `orient_to_view`, `perspective`, `axonometric`, `camera`, `sun`, `background`, `graphic_display_options`, `graphics`, `object_styles`, `line_weights`, `halftone`, `filter`, `template`
+- Commands: `section`, `section_type`, `elevation`, `elevation_type`, `detail_view`, `drafting_view`, `replace_view`, `duplicate_view`, `crop`, `annotation_crop`, `underlay`, `scale`, `detail`, `visual_style`, `section_box`, `orient_to_view`, `perspective`, `axonometric`, `camera`, `sun`, `background`, `graphic_display_options`, `graphics`, `match_overrides`, `copy_view_overrides`, `object_styles`, `line_weights`, `halftone`, `filter`, `template`
 - Docs: `docs/areas/views-and-graphics.md`
 
 ## sheets

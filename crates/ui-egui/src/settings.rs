@@ -174,6 +174,10 @@ pub struct Settings {
     pub tab_groups: bool,
     /// Save and Save As write the project zipped (`bimcraft_core::bimc`): a much smaller file, slower to save and open.
     pub compressed_save: bool,
+    /// How many selections Selection History keeps.
+    pub selections_kept: usize,
+    /// The parameters Properties lists first, by category (`favorite_parameters.rs`).
+    pub favorite_parameters: crate::favorite_parameters::Favorites,
     /// The projects and templates the Asset Manager lists as libraries, and the one it showed last (none for BIMCraft's own).
     pub library_files: Vec<PathBuf>,
     pub library_shown: Option<PathBuf>,
@@ -264,6 +268,8 @@ impl Settings {
             "tab_colors": tab_colors,
             "tab_groups": self.tab_groups,
             "compressed_save": self.compressed_save,
+            "favorite_parameters": self.favorite_parameters,
+            "selections_kept": self.selections_kept,
             "libraries": {"files": self.library_files, "shown": self.library_shown},
             "origin_marker": self.origin_marker,
             "view_name": self.view_name,
@@ -357,6 +363,10 @@ impl Settings {
             tab_colors: crate::tabcolors::TabColors::from_json(&v["tab_colors"], base.tab_colors),
             tab_groups: v["tab_groups"].as_bool().unwrap_or(base.tab_groups),
             compressed_save: v["compressed_save"].as_bool().unwrap_or(base.compressed_save),
+            selections_kept: v["selections_kept"]
+                .as_u64()
+                .map_or(base.selections_kept, |n| n.clamp(1, crate::selection_history::MOST as u64) as usize),
+            favorite_parameters: crate::favorite_parameters::read(&v["favorite_parameters"]).unwrap_or(base.favorite_parameters),
             library_files: match v["libraries"]["files"].as_array() {
                 Some(files) => files.iter().filter_map(Value::as_str).map(PathBuf::from).collect(),
                 None => base.library_files,
@@ -465,6 +475,7 @@ const RAIL: f32 = 177.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Interface,
+    Function,
     Hand,
     Performance,
     Graphics,
@@ -477,8 +488,9 @@ pub enum Page {
 }
 
 impl Page {
-    pub const ALL: [Page; 10] = [
+    pub const ALL: [Page; 11] = [
         Page::Interface,
+        Page::Function,
         Page::Hand,
         Page::Performance,
         Page::Graphics,
@@ -493,6 +505,7 @@ impl Page {
     pub fn name(self) -> &'static str {
         match self {
             Page::Interface => "User Interface",
+            Page::Function => msg!("Function"),
             Page::Hand => msg!("Mouse and Trackpad"),
             Page::Performance => msg!("Performance"),
             Page::Graphics => "Graphics",
@@ -689,6 +702,8 @@ impl BimApp {
         self.tab_colors = kept.tab_colors.clone();
         self.tab_groups = kept.tab_groups;
         self.compressed_save = kept.compressed_save;
+        self.favorite_parameters = kept.favorite_parameters.clone();
+        self.selections_kept = kept.selections_kept;
         (self.library_files, self.library_shown) = (kept.library_files.clone(), kept.library_shown.clone());
         (self.select_by_face, self.drag_on_selection) = (kept.select_by_face, kept.drag_on_selection);
         self.select_pinned = kept.select_pinned;
@@ -781,6 +796,8 @@ impl BimApp {
             tab_colors: self.tab_colors.clone(),
             tab_groups: self.tab_groups,
             compressed_save: self.compressed_save,
+            favorite_parameters: self.favorite_parameters.clone(),
+            selections_kept: self.selections_kept,
             library_files: self.library_files.clone(),
             library_shown: self.library_shown.clone(),
             select_by_face: self.select_by_face,
@@ -873,6 +890,7 @@ impl BimApp {
             inside.set_clip_rect(clip);
             ScrollArea::vertical().id_salt("settings-page").auto_shrink([false, false]).show(&mut inside, |ui| match page {
                 Page::Interface => self.interface_page(ui, ctx),
+                Page::Function => self.function_page(ui),
                 Page::Hand => self.hand_page(ui),
                 Page::Performance => self.performance_page(ui),
                 Page::Graphics => self.graphics_page(ui),
@@ -940,6 +958,22 @@ impl BimApp {
             // The standard layout shows every panel and every tool again: what Edit Tools took out is put back.
             self.panels_hidden.clear();
             self.tools_hidden.clear();
+        }
+    }
+
+    /// Function: how the tools behave, whatever the project.
+    fn function_page(&mut self, ui: &mut Ui) {
+        heading(ui, msg!("Selection"));
+        self.selections_kept_row(ui);
+        heading(ui, "Modify");
+        let was = self.wall_witnesses.location_lines;
+        ui.checkbox(&mut self.wall_witnesses.location_lines, t("Measure a selected wall from its location line")).on_hover_text(t(
+            "The temporary dimensions across a selected wall open from its location line to the next wall's. Off, they open between \
+             the faces, or where their ends were last put",
+        ));
+        if self.wall_witnesses.location_lines != was {
+            // The wall selected now opens its again.
+            self.canvas.witnesses = Default::default();
         }
     }
 
@@ -1055,15 +1089,6 @@ impl BimApp {
             "The name of the plan, section or elevation in its bottom left corner. It is drawn on the screen only, and the view's tab \
              names it too",
         ));
-        let was = self.wall_witnesses.location_lines;
-        ui.checkbox(&mut self.wall_witnesses.location_lines, t("Measure a selected wall from its location line")).on_hover_text(t(
-            "The temporary dimensions across a selected wall open from its location line to the next wall's. Off, they open between \
-             the faces, or where their ends were last put",
-        ));
-        if self.wall_witnesses.location_lines != was {
-            // The wall selected now opens its again.
-            self.canvas.witnesses = Default::default();
-        }
         later(ui, |ui| {
             let (mut scale, mut keys, mut reopen, mut views) = (100.0, true, false, false);
             ui.horizontal(|ui| {

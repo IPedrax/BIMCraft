@@ -992,6 +992,16 @@ impl BimApp {
                 }
                 let r = icon_button(ui, Icon::Dock, &tf("Dock {}", &[&name]));
                 Popup::menu(&r).show(|ui| self.dock_menu(ui, shown, rect));
+                // A family's Properties have rows of their own.
+                if shown == Palette::Properties && !self.family_doc() {
+                    let tip = t(msg!(
+                        "Favorite Parameters: tick the parameters you want at the top for this category. Click the star again when you are done"
+                    ));
+                    let on = self.picking_favorites;
+                    if crate::toggle_button(ui, Icon::Star, t(msg!("Favorite Parameters")), on, tip).clicked() {
+                        self.picking_favorites = !on;
+                    }
+                }
             });
         });
         self.palette_menu_popup(&back, shown);

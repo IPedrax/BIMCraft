@@ -247,6 +247,7 @@ icon_names! {
     Options,
     SelectById,
     IdsOfSelection,
+    SelectionHistory,
     Demolish,
     Paint,
     Unpaint,
@@ -258,6 +259,7 @@ icon_names! {
     Fly,
     Settings,
     Dock,
+    Star,
     Minimize,
     FullScreen,
     ExitFullScreen,
@@ -2853,6 +2855,12 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(13.0, 16.0), (16.0, 16.0)]);
             g.circle((8.0, 12.0), 1.5);
         }
+        Icon::SelectionHistory => {
+            // A clock with an arrow going back round it.
+            g.circle((12.0, 12.0), 8.5);
+            g.line(&[(12.0, 7.0), (12.0, 12.0), (15.5, 14.0)]);
+            g.line(&[(3.0, 4.0), (4.0, 9.0), (9.0, 8.0)]);
+        }
         Icon::Demolish => {
             // A hammer with a handle perpendicular to its head and separate rubble marks.
             g.closed(&[(7.0, 7.0), (11.0, 3.0), (21.0, 13.0), (17.0, 17.0)]);
@@ -3145,6 +3153,20 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             // A docked sidebar in outline, without the previous filled panel.
             g.closed(&[(3.0, 4.0), (21.0, 4.0), (21.0, 20.0), (3.0, 20.0)]);
             g.line(&[(9.0, 4.0), (9.0, 20.0)]);
+        }
+        Icon::Star => {
+            g.closed(&[
+                (12.0, 3.0),
+                (14.6, 9.1),
+                (21.2, 9.7),
+                (16.2, 14.1),
+                (17.7, 20.5),
+                (12.0, 17.1),
+                (6.3, 20.5),
+                (7.8, 14.1),
+                (2.8, 9.7),
+                (9.4, 9.1),
+            ]);
         }
         Icon::Minimize => {
             g.line(&[(4.0, 15.0), (12.0, 7.0), (20.0, 15.0)]);
