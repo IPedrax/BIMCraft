@@ -92,14 +92,13 @@ impl<S: Share> Folder<S> {
         if self.version() < version {
             // Retry the identical bytes at the identical name. Another writer can win
             // this slot, in which case prepare again against the new head.
-            let winner = self
-                .try_entry(version, &entry.nonce, &pending.bytes)
-                .map_err(|_| SubmitError::Unknown { version, nonce: entry.nonce.clone() })?;
+            let bytes = pending.bytes.clone();
+            let winner =
+                self.try_entry(version, &entry.nonce, &bytes).map_err(|_| SubmitError::Unknown { version, nonce: entry.nonce.clone() })?;
             if let Some(bytes) = winner {
                 self.take(Entry::parse(&bytes, version, Some(&self.previous))?, &bytes)?;
                 return Ok(None);
             }
-            let bytes = pending.bytes.clone();
             self.take(entry, &bytes)?;
             self.after_publication();
         }
@@ -107,22 +106,30 @@ impl<S: Share> Folder<S> {
     }
 
     /// None means these exact bytes won. Some is the competing writer's visible entry.
-    pub(super) fn try_entry(&self, version: u64, nonce: &str, bytes: &[u8]) -> Result<Option<Vec<u8>>, SubmitError> {
+    pub(super) fn try_entry(&mut self, version: u64, nonce: &str, bytes: &[u8]) -> Result<Option<Vec<u8>>, SubmitError> {
         let name = log(version);
-        let occupied = match self.share.publish_entry(&self.writer, &name, bytes) {
+        let published = self.share.publish_entry(&self.writer, &name, bytes);
+        if published.is_ok() {
+            self.durable = Some(version);
+        }
+        let occupied = match published {
             Ok(true) => return Ok(None),
             Ok(false) => true,
             Err(PublishError::Before(why)) => return Err(SubmitError::Failed(why)),
             Err(PublishError::Uncertain(_)) => false,
         };
-        let visible = self.wait_visible(&name, occupied).map_err(|_| SubmitError::Unknown { version, nonce: nonce.to_owned() })?;
+        let unknown = |_| SubmitError::Unknown { version, nonce: nonce.to_owned() };
+        let visible = self.wait_visible(&name, occupied).map_err(unknown)?;
+        // The entry may have got its name from an attempt that failed right after, or whose reply was lost.
+        let durable = self.settle(version);
         if visible == bytes {
-            return Ok(None);
+            return durable.map(|()| None).map_err(unknown);
         }
         let winner = Entry::parse(&visible, version, Some(&self.previous))?;
         if winner.nonce == nonce && winner.writer == self.writer {
             return Err(SubmitError::Failed(format!("different central entry with the same nonce at version {version}")));
         }
+        durable?;
         Ok(Some(visible))
     }
 
@@ -150,6 +157,7 @@ impl<S: Share> Folder<S> {
                 Err(why) if left.is_zero() => return Err(why),
                 _ => {}
             }
+            self.share.look_again(name);
             let pause = delay.min(left);
             self.share.pause(pause);
             left -= pause;

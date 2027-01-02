@@ -183,13 +183,13 @@ to the directory ACL and process umask. Avoid cloud-sync directories, which can 
 ```text
 <folder>/
   HEAD                                 replaceable JSON hint
-  log/00000000000000000001.json        one immutable entry per accepted change
-  snapshots/00000000000000000000.bimc  ordinary project at zero and every 100 versions
-  snapshots/00000000000000000000.json  immutable build, project digest and log anchor
-  files/<sha256>.<extension>            immutable imports and heavy model data
+  log/00000000000000000001.json/       one immutable entry per accepted change, in entry.json
+  snapshots/00000000000000000000.bimc/ ordinary project at zero and every 100 versions, in entry.bimc
+  snapshots/00000000000000000000.json/ immutable build, project digest and log anchor, in entry.json
+  files/<sha256>.<extension>/          immutable imports and heavy model data, in entry.<extension>
   links/                               shared projects and linked files
   live/<writer>.json                   heartbeat counter and display name
-  tmp/<writer>-<random>                staged files
+  tmp/<writer>-<random>                staged files and folders
   tmp/probe/                           isolated trials during the probe
 ```
 
@@ -203,11 +203,15 @@ A snapshot has the ordinary project format. Unload linked projects before creati
 the paths of links. The reader uses the budgeted project parser and restores library names without migrating or
 repairing current-build data. It checks each loaded snapshot once.
 
-The folder layout starts at 1. While model format 21 is in development, every client needs the same format, package
-version and build identifier. The `min_app` field holds the exact build identifier for this layout. A clean Git
-build uses its commit. A checkout with modified core inputs adds a fingerprint of those inputs, including new
-source files. An archive uses the source fingerprint. An explicit `BIMCRAFT_BUILD_ID` overrides either source.
-Use this only for equivalent builds. A mismatched hint, snapshot record or log entry stops the client.
+The folder records its layout in `HEAD`, in every snapshot record and in every log entry. Layout 2 is the one above, and
+every new folder gets it. In layout 1 the names under `log/`, `snapshots/` and `files/` are the files themselves. A
+folder in layout 1 goes on working and stays in layout 1. A build that only knows layout 1 refuses layout 2.
+
+While model format 21 is in development, every client needs the same format, package version and build identifier.
+The `min_app` field holds the exact build identifier for this layout. A clean Git build uses its commit. A
+checkout with modified core inputs adds a fingerprint of those inputs, including new source files. An archive uses the
+source fingerprint. An explicit `BIMCRAFT_BUILD_ID` overrides either source. Use this only for equivalent builds. A
+mismatched hint, snapshot record or log entry stops the client.
 There is no automatic upgrade. Joining checks this gate before probing or cleaning staging.
 
 A client starts at the snapshot named by the hint, or at zero if the hint or its checkpoint is absent. It reads
@@ -220,13 +224,19 @@ authority's log limit. Recovery reads at most 1,024 entries, with a 64 MiB histo
 the client must pull a fresh base. The directory retains all entries. Read limits are 16 KiB for HEAD and heartbeats, 16 MiB for a snapshot companion or log
 entry and 1 GiB each for packed and expanded project data.
 
-A writer prepares a result without changing its local head. It writes the entry to a temporary file, syncs it
-and hard-links it to the final name. The temporary name then goes away. A link fails if the name is taken, and the
-server itself decides which of two writers got it. Renaming without replacing is not enough: Samba can tell writers
-on two machines that both succeeded. Only this exclusive publication commits the version. The folder therefore needs a
-filesystem with hard links. Creating or joining one on FAT or exFAT stops with an error, and so does a Mac that mounts
-the folder over SMB. If the
-server reports that the name exists or loses the reply, the writer reads the winner and checks its writer ID,
+A writer prepares a result without changing its local head. It writes the entry into a folder of its own under `tmp/`,
+syncs it and renames the folder to the version's name. A rename never replaces a folder that has something in it, and
+the server itself decides which of two writers got the name. The entry arrives together with the name, so nobody reads
+half an entry. Only this exclusive publication commits the version. It needs no hard links, and so works on FAT and exFAT
+and from a Mac over SMB. The other ways do not hold everywhere. Samba can tell writers on two machines that both
+succeeded in renaming a file without replacing. Hard links are safe, but FAT, exFAT and macOS over SMB have none. An
+empty file created to claim a name would block that version for good if its writer stopped there.
+
+A rename can replace an empty folder, so a writer first checks that nothing has the name. If the entry disappears from
+its folder, the version is still taken, and readers stop with an error. Layout 1 publishes by hard link and needs a
+filesystem that has them.
+
+If the server reports that the name exists or loses the reply, the writer reads the winner and checks its writer ID,
 nonce and exact bytes. A different winner triggers catch-up and a fresh conflict check on the new head. If the
 outcome stays unknown, `SubmitError::Unknown` identifies the version and nonce. On the same folder handle, retry
 the identical request or refresh and call `take_recovered` for its accepted result. A retry republishes the original
@@ -359,42 +369,47 @@ Joining runs the same test. Two handles in one process on one mount race 24 time
 Every round requires one winner and both readers must see the complete winning bytes within two seconds.
 A failure refuses the join. The client's cache or local locks may settle a race before the server sees it. A pass
 cannot establish cross-host exclusion or cache coherence. Test independently from each participating host.
-The probe passed on Samba from Linux while entries were still published by renaming, yet two clients on separate
+The probe passed on Samba from Linux while entries were still published by renaming files, yet two clients on separate
 mounts could both win a version.
 
-The JSON report lists up to 1,024 staged files and leftover `tmp/probe/race-*` directories, relative to `tmp/`.
-The probe preserves them. Writer IDs are random per process. A joining writer can clear its own staged files,
-but will normally have a different ID after a restart. Review the report and remove abandoned files manually only
+The JSON report lists up to 1,024 staged files and folders and leftover `tmp/probe/race-*` directories, relative to
+`tmp/`. The probe preserves them. Writer IDs are random per process. A joining writer can clear what it staged itself,
+but will normally have a different ID after a restart. Review the report and remove what is abandoned manually only
 after confirming the original process has stopped.
 
 For each run, create an ordinary staged file under `tmp/` before invoking the CLI. Check the exit status, look
 for the file in `leftovers`, confirm its bytes are unchanged and check that `tmp/probe/` is empty after the run.
-The network tests below use one Linux client container and a separate server on a private bridge. The client
-mounts the share and drops its mount privileges before starting the CLI.
+The network tests with Linux 6.8 used one client container and a separate server on a private bridge. The client
+mounted the share and dropped its mount privileges before starting the CLI. The other ones used real and virtual machines.
 
-| Client and share | Probe result |
-| --- | --- |
-| Linux 6.8, local ext4 | Passed all 24 rounds |
-| Linux 6.8 CIFS, SMB 3.1.1 with Samba 4.19.5 | Passed all 24 rounds |
-| Linux 6.8 NFSv4.1, NFS-Ganesha 6.5 with a VFS export | Passed all 24 rounds |
-| Linux 6.12 CIFS, SMB 3.1.1 with Samba 4.22.11 | Passed all 24 rounds |
-| Windows 11, SMB with Samba 4.22.11 | Passed all 24 rounds |
-| Windows 11, its own share through `\\localhost` | Passed all 24 rounds |
-| macOS 27.0.1, SMB with Samba 4.22.11 | Failed, see below |
-| A separate Windows server and NAS | Untested |
+| Client and share | Probe | Writers racing for each version |
+| --- | --- | --- |
+| Windows 11, local NTFS, exFAT and FAT32 | Passed | Three processes, 600 versions on each disk |
+| Windows 11, SMB with Samba 4.22.11 | Passed | Against a Linux machine, 5,630 versions |
+| Windows 11, its own share through `\\localhost` | Passed | Two processes, 300 versions |
+| macOS 27.0.1, local APFS, exFAT and FAT32 | Passed | Two processes, 900 versions on each disk |
+| macOS 27.0.1, SMB with Samba 4.22.11, with and without `fruit` | Passed | Two mounts on one Mac, 290 versions. Without `fruit` also against a Linux machine, 960 versions |
+| Linux 6.12, local ext4, exFAT and FAT32 | Passed | Two processes, 600 versions on each disk |
+| Linux 6.12 CIFS, SMB 3.1.1 with Samba 4.22.11 | Passed | Two machines, 3,200 versions |
+| Linux 6.12 NFSv3 and NFSv4.2, Linux kernel server | Passed | Two machines, 3,150 versions on each |
+| Linux 6.8 CIFS, SMB 3.1.1 with Samba 4.19.5 | Passed before layout 2 | Untested |
+| Linux 6.8 NFSv4.1, NFS-Ganesha 6.5 with a VFS export | Passed before layout 2 | Untested |
+| A separate Windows server and NAS | Untested | Untested |
 
-The Linux 6.8 results predate publishing by hard link and have not been repeated.
+In every race each version had exactly one winner, every writer read the same whole entry, and nobody was told that it had
+won a version another writer got.
 
-macOS 27.0.1 on the same Samba 4.22.11 share passed none of 20 probes, and none before publishing by hard link either.
-Syncing the staged file already fails with `ENOTSUP`. Hard links and renames that may not replace fail the same way, with
-or without Samba's `fruit` module. Of the ways to claim a name only exclusive creation worked there, and it shows
-readers an unfinished entry.
+The power was also cut while entries were being published. Nothing that a writer had been told was accepted was lost
+or damaged on ext4, exFAT and FAT32 in the client, or on an ext4 server behind NFSv4.2 and Samba. On FAT32 this needs
+the sync of the renamed folder. Without it, all 3,041 entries of one run were unreadable after the cut.
 
-On Samba 4.22.11 two clients also pushed different edits at the same moment, over and over. Two Linux clients on
-separate SMB sessions did so 75 times and a Windows and a Linux client 199 times. Each version went to one writer
-and the hash chains were intact. The Windows and Linux copies were compared after every round and matched.
+Some limits depend on the disk or the client:
 
-The NFS result used a hard mount and a filesystem-backed export on a private Docker volume. With the
+- A folder on FAT32 holds about 21,800 such names, so a central model there ends at about that many versions.
+- Joining takes 24 rounds of the probe. Over SMB a Mac needed 16 to 72 seconds for that.
+- FAT and exFAT keep no owners or permissions, so everyone who can write to the disk can change the log.
+
+The NFSv4.1 result used a hard mount and a filesystem-backed export on a private Docker volume. With the
 in-memory MEM export the server process exited during the probe on both 4.3 and 6.5. That configuration
 did not pass. The successful run applies only to the VFS export.
 

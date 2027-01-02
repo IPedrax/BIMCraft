@@ -19,7 +19,12 @@ fn step(id: Id) -> Batch {
     Batch::Commands(vec![("move".into(), json!({"ids":[id],"by":[0,1]}))])
 }
 
-fn tamper(root: &Path, file: &str, modify: impl FnOnce(&mut Value)) {
+/// The file that holds a claimed name's bytes.
+fn entry(name: &str) -> std::path::PathBuf {
+    claim::inside(Path::new(name))
+}
+
+fn tamper(root: &Path, file: impl AsRef<Path>, modify: impl FnOnce(&mut Value)) {
     let path = root.join(file);
     let mut data: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     modify(&mut data);
@@ -34,7 +39,7 @@ fn central_folder_reopens_the_snapshot_and_replays_later_changes() {
         let reply = client.submit("writer", version - 1, step(id)).unwrap().unwrap();
         assert_eq!(reply.version, version);
     }
-    assert!(dir.path().join(project(EVERY)).is_file());
+    assert!(dir.path().join(entry(&project(EVERY))).is_file() && dir.path().join(entry(&record(EVERY))).is_file());
     let mut latest = Folder::open_at(dir.path()).unwrap();
     assert_eq!(latest.central().floor(), EVERY);
     following.refresh().unwrap();
@@ -64,14 +69,14 @@ fn central_folder_checks_each_build_gate_before_preparing_a_writer() {
         assert!(Folder::open(LocalShare::new(root), "reader").is_err(), "accepted invalid {field}");
         assert!(marker.is_file());
     };
-    for (field, value) in [("format", json!(FORMAT + 1)), ("folder_format", json!(2)), ("min_app", json!("different"))] {
+    for (field, value) in [("format", json!(FORMAT + 1)), ("folder_format", json!(3)), ("min_app", json!("different"))] {
         tamper(root, "HEAD", |h| h[field] = value);
         refused(field);
         fs::write(root.join("HEAD"), &current).unwrap();
     }
     client.submit("first", 0, step(id)).unwrap().unwrap();
     fs::write(root.join("HEAD"), &current).unwrap();
-    let original = fs::read(root.join(log(1))).unwrap();
+    let original = fs::read(root.join(entry(&log(1)))).unwrap();
     for (field, value) in [
         ("format", json!(FORMAT + 1)),
         ("build", json!("another")),
@@ -80,7 +85,7 @@ fn central_folder_checks_each_build_gate_before_preparing_a_writer() {
         ("prev", json!("incorrect")),
         ("unexpected", json!(true)),
     ] {
-        tamper(root, &log(1), |e| {
+        tamper(root, entry(&log(1)), |e| {
             if matches!(field, "version" | "base") {
                 e["change"][field] = value;
             } else {
@@ -88,10 +93,10 @@ fn central_folder_checks_each_build_gate_before_preparing_a_writer() {
             }
         });
         refused(field);
-        fs::write(root.join(log(1)), &original).unwrap();
+        fs::write(root.join(entry(&log(1))), &original).unwrap();
     }
     fs::remove_file(root.join("HEAD")).unwrap();
-    tamper(root, &record(0), |e| e["head"]["min_app"] = json!("another"));
+    tamper(root, entry(&record(0)), |e| e["head"]["min_app"] = json!("another"));
     refused("initial checkpoint build");
 }
 
@@ -101,12 +106,12 @@ fn central_folder_detects_an_edited_predecessor_and_partial_json() {
     let root = dir.path();
     client.submit("first", 0, step(id)).unwrap().unwrap();
     client.submit("second", 1, step(id)).unwrap().unwrap();
-    let original = fs::read(root.join(log(1))).unwrap();
-    tamper(root, &log(1), |e| e["change"]["author"] = json!("changed"));
+    let original = fs::read(root.join(entry(&log(1)))).unwrap();
+    tamper(root, entry(&log(1)), |e| e["change"]["author"] = json!("changed"));
     assert!(Folder::open_at(root).err().unwrap().contains("version 2"));
-    fs::write(root.join(log(1)), &original[..original.len() / 2]).unwrap();
+    fs::write(root.join(entry(&log(1))), &original[..original.len() / 2]).unwrap();
     assert!(Folder::open_at(root).is_err());
-    fs::remove_file(root.join(log(1))).unwrap();
+    fs::remove_dir_all(root.join(log(1))).unwrap();
     assert!(Folder::open_at(root).is_err());
 }
 
@@ -134,14 +139,14 @@ fn central_folder_skips_noops_and_names_the_author_of_a_bad_head() {
 fn central_folder_can_finish_an_interrupted_creation_only_for_the_same_project() {
     let (dir, client, _) = example();
     let root = dir.path();
-    let original = fs::read(root.join(project(0))).unwrap();
-    fs::remove_file(root.join(record(0))).unwrap();
+    let original = fs::read(root.join(entry(&project(0)))).unwrap();
+    fs::remove_dir_all(root.join(record(0))).unwrap();
     fs::remove_file(root.join("HEAD")).unwrap();
     assert!(Folder::open_at(root).is_err());
     assert!(Folder::create_at(root, (*Session::new().model).clone()).is_err());
     assert!(!root.join(record(0)).exists());
     let recovered = Folder::create_at(root, (*client.central().head()).clone()).unwrap();
-    assert_eq!(fs::read(root.join(project(0))).unwrap(), original);
+    assert_eq!(fs::read(root.join(entry(&project(0)))).unwrap(), original);
     assert_eq!(recovered.central().head(), client.central().head());
     assert_eq!(Folder::open_at(root).unwrap().central().head(), client.central().head());
 }
@@ -151,7 +156,7 @@ fn central_folder_never_fills_a_gap_in_the_advertised_log() {
     let (dir, mut writer, id) = example();
     let mut follower = Folder::open_at(dir.path()).unwrap();
     writer.submit("first", 0, step(id)).unwrap().unwrap();
-    fs::remove_file(dir.path().join(log(1))).unwrap();
+    fs::remove_dir_all(dir.path().join(log(1))).unwrap();
     assert!(follower.submit("other", 0, step(id)).is_err());
     assert!(!dir.path().join(log(1)).exists());
     assert_eq!(follower.version(), 0);
@@ -190,4 +195,55 @@ fn central_folder_declines_history_beyond_the_recovery_window_before_reading() {
     client.central.floor = client.central.version;
     let reply = client.submit("late", 0, step(id)).unwrap();
     assert!(matches!(reply, Err(Rejected::Stale { base: 0, floor }) if floor == RECOVERY_ENTRIES + 1));
+}
+
+#[test]
+fn a_central_folder_records_how_its_writers_claim_names_and_keeps_to_it() {
+    // The checkpoint of a new folder has a test of its own.
+    for (claim, layout, versions) in [(Claim::HardLink, 1, EVERY), (Claim::Folder, 2, 1)] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let mut session = Session::new();
+        let id = session.model.next_id;
+        session.execute("wall", &json!({"points":[[0,0],[3000,0]]})).unwrap();
+        Folder::create_claiming(LocalShare::new(root), "creator", (*session.model).clone(), claim).unwrap();
+        // Another process knows only what the folder says.
+        let mut writer = Folder::open_at(root).unwrap();
+        for version in 0..versions {
+            writer.submit("writer", version, step(id)).unwrap().unwrap();
+        }
+        let share = LocalShare::new(root);
+        for name in ["HEAD".into(), record(0), record(versions), log(1), log(versions)] {
+            let Some(bytes) = share.read(&name, ENTRY_LIMIT).unwrap() else { continue };
+            let value: Value = serde_json::from_slice(&bytes).unwrap();
+            let named = value.get("head").unwrap_or(&value)["folder_format"].clone();
+            assert_eq!(named, layout, "{name}");
+            assert_eq!(root.join(&name).is_dir(), claim == Claim::Folder && name != "HEAD", "{name}");
+        }
+        fs::remove_file(root.join("HEAD")).unwrap();
+        let mut from_zero = Folder::open_at(root).unwrap();
+        assert_eq!(from_zero.central().head(), writer.central().head());
+        from_zero.submit("writer", versions, step(id)).unwrap().unwrap();
+        assert_eq!(root.join(log(versions + 1)).is_dir(), claim == Claim::Folder);
+    }
+}
+
+#[test]
+fn a_central_folder_refuses_an_entry_claimed_in_another_way() {
+    let (dir, mut client, id) = example();
+    client.submit("first", 0, step(id)).unwrap().unwrap();
+    tamper(dir.path(), entry(&log(1)), |e| e["folder_format"] = json!(1));
+    assert!(Folder::open_at(dir.path()).err().unwrap().contains("another folder layout"));
+}
+
+#[test]
+fn a_probe_tests_the_way_an_existing_folder_claims_names() {
+    let (dir, ..) = example();
+    assert_eq!(recorded_claim(&LocalShare::new(dir.path())).unwrap(), Some(Claim::Folder));
+    tamper(dir.path(), entry(&record(0)), |r| r["head"]["folder_format"] = json!(1));
+    assert_eq!(recorded_claim(&LocalShare::new(dir.path())).unwrap(), Some(Claim::HardLink));
+    assert!(probe(dir.path()).unwrap().is_empty());
+    tamper(dir.path(), entry(&record(0)), |r| r["head"]["folder_format"] = json!(FOLDER_FORMAT + 1));
+    assert!(probe(dir.path()).unwrap_err().contains("not in layout"));
+    assert_eq!(recorded_claim(&LocalShare::new(tempfile::tempdir().unwrap().path())).unwrap(), None);
 }

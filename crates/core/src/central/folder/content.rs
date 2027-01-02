@@ -176,12 +176,16 @@ fn save(share: &impl Share, writer: &str, bytes: &[u8], limits: &mut Limits, sto
     Ok(Reference { content, size })
 }
 
-fn publish(share: &impl Share, writer: &str, content: &str, bytes: &[u8]) -> Result<(), String> {
+pub(super) fn publish(share: &impl Share, writer: &str, content: &str, bytes: &[u8]) -> Result<(), String> {
     let result = share.publish(writer, content, bytes);
     let size = bytes.len() as u64;
     // Check both newly published content and a winner already at the name. A lost reply is harmless if the bytes verify.
     match verified(share, content, size, Some(size)) {
-        Ok(found) if found.as_slice() == bytes => Ok(()),
+        Ok(found) if found.as_slice() == bytes => match result {
+            Ok(_) => Ok(()),
+            // The log entry must not outlive the content it names in a power cut.
+            Err(_) => share.make_durable(content),
+        },
         Ok(_) => Err(format!("central content {content} has different bytes at the same address")),
         Err(why) => match result {
             Ok(_) => Err(why),
@@ -190,7 +194,7 @@ fn publish(share: &impl Share, writer: &str, content: &str, bytes: &[u8]) -> Res
     }
 }
 
-fn verified(share: &impl Share, content: &str, limit: u64, size: Option<u64>) -> Result<Vec<u8>, String> {
+pub(super) fn verified(share: &impl Share, content: &str, limit: u64, size: Option<u64>) -> Result<Vec<u8>, String> {
     let digest = content
         .strip_prefix("files/")
         .and_then(|name| name.strip_suffix(".json"))
@@ -207,6 +211,7 @@ fn verified(share: &impl Share, content: &str, limit: u64, size: Option<u64>) ->
             }
             return Ok(bytes);
         }
+        share.look_again(content);
         if !cfg!(test) && attempt < 8 {
             std::thread::sleep(std::time::Duration::from_millis(1 << attempt));
         }
@@ -256,7 +261,7 @@ impl Write for LimitedJson {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::central::folder::{Folder, Kind, LocalShare, snapshot};
+    use crate::central::folder::{Folder, Kind, LocalShare, claim::inside, snapshot};
     use crate::central::{Batch, Replica};
     use crate::engine::Session;
     use serde_json::json;
@@ -351,7 +356,7 @@ mod tests {
         let Delta::Settings { entries, .. } = &packed else { panic!("expected a settings delta") };
         let content = entries["images"]["i"]["content"].as_str().unwrap().to_owned();
         let size = entries["images"]["i"]["size"].as_u64().unwrap() as usize;
-        let path = root.path().join(&content);
+        let path = inside(&root.path().join(&content));
         fs::remove_file(&path).unwrap();
         assert!(load(&share, &mut packed).unwrap_err().contains("missing"));
         assert_eq!(packed, expected);
@@ -408,7 +413,7 @@ mod tests {
         assert!(reader.central().history()[0].delta.is_none());
         assert!(writer.central().history()[0].delta.is_none());
         let Delta::Settings { links, .. } = reader.referenced_deltas[&1].as_ref() else { panic!("expected a settings delta") };
-        let content = root.path().join(links[name].as_ref().unwrap());
+        let content = inside(&root.path().join(links[name].as_ref().unwrap()));
         let bytes = fs::read(&content).unwrap();
         fs::write(&content, vec![b'x'; bytes.len()]).unwrap();
 

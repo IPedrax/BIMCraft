@@ -258,7 +258,7 @@ move {"ids": ["@wall.ids.0"], "by": [0, 5]}"#,
 
         // The second handle already knows version 1. Damage the next entry to make refresh fail.
         first.submit("writer-a", 1, batch).unwrap().unwrap();
-        std::fs::write(dir.path().join("log/00000000000000000002.json"), b"{").unwrap();
+        std::fs::write(dir.path().join("log/00000000000000000002.json/entry.json"), b"{").unwrap();
         assert!(replica.push_to(&mut second).is_err());
         assert_unchanged(&replica);
     }

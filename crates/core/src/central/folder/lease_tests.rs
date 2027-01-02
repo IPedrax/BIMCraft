@@ -121,7 +121,7 @@ fn central_folder_rejects_a_foreign_commit_that_changes_a_leased_element() {
     let mut reader = Folder::open(LocalShare::new(dir.path()), "reader").unwrap();
     assert_eq!(holder.submit(author, 1, move_wall(wall)).unwrap().unwrap().version, 2);
 
-    let path = dir.path().join(log(2));
+    let path = dir.path().join(claim::inside(Path::new(&log(2))));
     let original = fs::read(&path).unwrap();
     let mut entry: Value = serde_json::from_slice(&original).unwrap();
     entry["writer"] = json!("writer-b");
@@ -201,7 +201,7 @@ fn central_folder_checkpoint_keeps_an_active_lease_and_replays_its_release() {
     for base in grant..EVERY {
         assert_eq!(holder.submit("holder", base, move_wall(other_wall)).unwrap().unwrap().version, base + 1);
     }
-    assert!(dir.path().join(project(EVERY)).is_file());
+    assert!(dir.path().join(claim::inside(Path::new(&project(EVERY)))).is_file());
     let mut following = Folder::open(LocalShare::new(dir.path()), "follower").unwrap();
     assert_eq!(following.version(), EVERY);
     assert_eq!(following.central().floor(), EVERY);
