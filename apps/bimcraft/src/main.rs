@@ -7,6 +7,7 @@ use bimcraft_i18n::ui_msg;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::atomic::Ordering;
 
 use bimcraft_core::cad::DwgReader;
 use bimcraft_core::engine::Session;
@@ -187,7 +188,10 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
         let mut out = std::io::stdout();
-        return match headless::serve(&mut session, &o, &mut out, &|| true, &mut |_, _| {}) {
+        let served = headless::stop_on_signal(&o.saved)
+            .map_err(|e| format!("couldn't listen for the signals that stop it: {e}"))
+            .and_then(|stop| headless::serve(&mut session, &o, &mut out, &|| !stop.load(Ordering::Relaxed), &mut |_, _| {}));
+        return match served {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("bimcraft: {e}");

@@ -30,8 +30,9 @@ bimcraft-ui-egui = { workspace = true }
 bimcraft-update = { workspace = true }
 bimcraft-geofetch = { workspace = true }
 bimcraft-assistant = { workspace = true }
-# `--cowork-host`: Co-Work hosted with no window (`headless.rs`).
+# `--cowork-host`: Co-Work hosted with no window (`headless.rs`), and the signals that stop it.
 bimcraft-cowork = { workspace = true }
+signal-hook = { workspace = true }
 bimcraft-pyaddins = { workspace = true }
 eframe = { workspace = true }
 # wgpu's and eframe's warnings, into bimcraft.log (`wgpu_log.rs`): the crate they already write through.

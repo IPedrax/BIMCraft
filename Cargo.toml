@@ -86,6 +86,8 @@ memchr = "2"
 # read what the machine has free with sysinfo, so neither holds an `unsafe` of ours.
 cap = "0.1"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+# What stops a host with no window (SIGTERM, Ctrl+C) sets a flag, behind a safe API: MIT OR Apache-2.0.
+signal-hook = { version = "0.4", default-features = false }
 # Text notes' fonts: IBM Plex's outlines, its weights too, read from the files the packages carry.
 ttf-parser = { version = "0.25", features = ["gvar-alloc"] }
 # Where a script's marks stand on its letters, by the font's own tables: Thai's. The desktop's egui shapes with it too. MIT.
