@@ -24,6 +24,7 @@ pub fn rows(category: &str) -> &'static [Def] {
             ("Constraints", "room_bounding", msg!("Room Bounding"), Flag),
             ("Constraints", "slant", msg!("Angle From Vertical (°)"), Number),
             ("Structural", "framing", msg!("Framing"), Framing),
+            ("Structural", "structural", "Structural", Flag),
             ("Dimensions", "length", "Length", LengthShown),
             ("Dimensions", "thickness", "Thickness", LengthShown),
             ("Dimensions", "area_m2", "Area", AreaShown),

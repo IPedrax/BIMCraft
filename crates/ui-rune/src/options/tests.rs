@@ -58,6 +58,11 @@ fn a_walls_params_take_the_bars_height_location_line_and_type() {
     let p = fed(&s, "wall", m, points.clone()).unwrap_or_default();
     assert_eq!(p["top_level"], json!(above), "up to the level above unless another is picked");
     assert_eq!(p["location"], json!("centre"));
+    let structural = fed(&s, "wall_structural", m, points.clone()).unwrap_or_default();
+    assert_eq!(structural["structural"], true);
+    assert_eq!(structural["location"], p["location"]);
+    assert_eq!(structural["top_level"], p["top_level"]);
+    assert!(p.get("structural").is_none());
     assert!(p.get("type").is_none(), "no type picked: the command's own");
 
     assert!(s.choose(m, level, "wall.location", 2));

@@ -22,6 +22,42 @@ fn fails(s: &mut Session, id: &str, p: Value) -> String {
 }
 
 #[test]
+fn structural_walls_are_ordinary_walls_with_an_editable_instance_flag() {
+    let mut s = Session::new();
+    let walls = ids(&run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0], [6000, 4000]], "structural": true})));
+    let plain = ids(&run(&mut s, "wall", json!({"points": [[0, 4000], [6000, 4000]]})))[0];
+    let before = element_json(&s.model, walls[0]);
+    assert_eq!(before["structural"], true);
+    assert_eq!(element_json(&s.model, plain)["structural"], false);
+    run(&mut s, "modify", json!({"id": walls[0], "structural": false}));
+    assert_eq!(element_json(&s.model, walls[0])["structural"], false);
+    assert_eq!(element_json(&s.model, walls[1])["structural"], true);
+    run(&mut s, "modify", json!({"id": walls[0], "structural": true}));
+    assert_eq!(element_json(&s.model, walls[0]), before);
+    let table = run(&mut s, "schedule", json!({"category": "walls", "fields": ["Id", "Structural"]}));
+    assert_eq!(table["rows"], json!([[walls[0] as f64, true], [walls[1] as f64, true], [plain as f64, false]]));
+    let matches = run(&mut s, "elements", json!({"category": "wall", "field": "Structural", "value": false}));
+    assert_eq!(matches["count"], 1);
+    assert_eq!(matches["elements"][0]["id"], plain);
+    let saved = serde_json::to_string(&*s.model).unwrap();
+    let reopened = crate::model::Model::from_json(&saved).unwrap();
+    assert!(reopened.wall(walls[0]).unwrap().structural);
+    assert!(!reopened.wall(plain).unwrap().structural);
+    assert!(fails(&mut s, "wall", json!({"points": [[0, 100], [1000, 100]], "structural": "yes"})).contains("structural"));
+}
+
+#[test]
+fn a_wall_schedule_keeps_its_existing_structural_project_parameter() {
+    let mut s = Session::new();
+    run(&mut s, "parameter", json!({"name": "Structural", "kind": "text", "categories": ["wall"]}));
+    let wall = ids(&run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]], "structural": true})))[0];
+    run(&mut s, "modify", json!({"id": wall, "params": {"Structural": "A"}}));
+    let table = run(&mut s, "schedule", json!({"category": "wall", "fields": ["Structural"]}));
+    assert_eq!(table["rows"], json!([["A"]]));
+    assert_eq!(element_json(&s.model, wall)["structural"], true);
+}
+
+#[test]
 fn a_beam_runs_between_points_one_for_each_segment_its_top_at_the_level() {
     let mut s = Session::new();
     let r = run(&mut s, "beam", json!({"points": [[0, 0], [6000, 0], [6000, 4000]]}));
@@ -605,6 +641,32 @@ fn footings_and_strip_footings_are_ifc_footings_and_structural_columns_are_colum
     }
     assert_eq!(file.matches("'Pset_ColumnCommon'").count(), 1);
     assert_eq!(file.matches("'Pset_FootingCommon'").count(), 2);
+}
+
+#[test]
+fn structural_walls_round_trip_through_ifc_and_respect_legacy_load_bearing() {
+    let mut s = Session::new();
+    let wall = ids(&run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]], "structural": true})))[0];
+    let file = ifc(&mut s);
+    assert_eq!(file.matches("'Pset_WallCommon'").count(), 1);
+    assert_eq!(file.matches("'LoadBearing',$,IFCBOOLEAN(.T.)").count(), 1);
+    let imported = crate::import::ifc(file.as_bytes(), "Wall").unwrap().model;
+    assert!(imported.elements.iter().any(|(id, _)| imported.wall(*id).is_some_and(|w| w.structural)));
+
+    run(&mut s, "parameter", json!({"name": "LoadBearing", "kind": "yesno", "categories": ["wall"], "sets": {"wall": "Pset_WallCommon"}}));
+    run(&mut s, "modify", json!({"id": wall, "params": {"LoadBearing": false}}));
+    assert!(!s.model.wall(wall).unwrap().structural);
+    run(&mut s, "modify", json!({"id": wall, "structural": true}));
+    assert_eq!(s.model.wall(wall).unwrap().params["LoadBearing"], true);
+    assert_eq!(ifc(&mut s).matches("'LoadBearing',$,IFCBOOLEAN(").count(), 1);
+
+    let mut old = serde_json::to_value(&*s.model).unwrap();
+    old["elements"][wall.to_string()].as_object_mut().unwrap().remove("structural");
+    for format in [75, 76, 77, 97] {
+        old["format"] = json!(format);
+        let migrated = crate::model::Model::from_json(&old.to_string()).unwrap();
+        assert!(migrated.wall(wall).unwrap().structural, "format {format}");
+    }
 }
 
 #[test]

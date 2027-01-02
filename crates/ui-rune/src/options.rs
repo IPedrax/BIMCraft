@@ -81,7 +81,7 @@ const FRAMING_MEMBER: &[Control] = &[
 /// What the Options Bar of tool `id` (of `tools::TOOLS`) holds; none for a tool with nothing to set.
 pub fn controls(id: &str) -> &'static [Control] {
     match id {
-        "wall" => WALL,
+        "wall" | "wall_structural" => WALL,
         "curtain_wall" => &[Control::Height("wall"), Control::Check(Flag::Chain, "Chain")],
         "column" => &[Control::Height("column")],
         "structural_column" => &[Control::Height("structural_column")],
@@ -110,7 +110,7 @@ pub fn controls(id: &str) -> &'static [Control] {
 /// The category of the types tool `id` places, which the Type Selector lists while it is in hand; none for a tool with no type.
 pub fn category_of(id: &str) -> Option<&'static str> {
     Some(match id {
-        "wall" => "wall",
+        "wall" | "wall_structural" => "wall",
         "door" => "door",
         "window" => "window",
         "column" => "column",
@@ -257,6 +257,10 @@ impl Settings {
     /// window, else the project's own unless the machine named one.
     pub fn feed_type(&self, tool: &str, m: &Model, params: &mut Value) {
         let Some(object) = params.as_object_mut() else { return };
+        // Pick Faces shares the type and structural role, but takes its height from the mass.
+        if tool == "wall_structural" {
+            object.insert("structural".into(), json!(true));
+        }
         let kinds = match tooling::spec_of(tool).map(|s| s.kind) {
             Some(Kind::Family { kinds }) => Some(kinds),
             _ => None,
@@ -315,9 +319,9 @@ impl Settings {
             }
         };
         match tool {
-            "wall" | "curtain_wall" => {
+            "wall" | "wall_structural" | "curtain_wall" => {
                 put(self.height("wall", m, level)?);
-                if tool == "wall" {
+                if tool != "curtain_wall" {
                     put(json!({"location": self.location.name()}));
                 }
             }

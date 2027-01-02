@@ -65,6 +65,9 @@ fn kept(m: &Model, e: &Element, name: &str) -> Result<Kept, &'static str> {
         return if name == "View Name" { Ok(Kept::Name) } else { Err(WORKED_OUT) };
     }
     let from = |cat: &str| own(cat).1.iter().find(|(n, _, _)| *n == name).map(|(_, _, from)| from);
+    if super::wall_structural(m, cat, name) {
+        return Ok(Kept::Own("structural"));
+    }
     if let Some(from) = from(cat) {
         return own_field(m, e, from);
     }

@@ -409,6 +409,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "room_area", msg!("Area Measured At"), WallAreaChoice),
             ("Constraints", "join", "Allow Join", Flag),
             ("Constraints", "slant", msg!("Angle From Vertical"), Number),
+            ("Structural", "structural", "Structural", Flag),
             ("Dimensions", "length", "Length", LengthShown),
             ("Dimensions", "thickness", "Thickness", LengthShown),
             ("Dimensions", "area_m2", "Area", AreaShown),

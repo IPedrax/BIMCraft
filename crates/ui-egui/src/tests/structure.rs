@@ -44,11 +44,52 @@ fn axis(h: &Harness<BimApp>, id: Id) -> Value {
 fn the_structure_tab_has_the_structure_tools() {
     let mut h = app(BOX);
     press(&mut h, "Structure");
-    for label in ["Column", "Beam", "Floor: Structural", "Isolated Footing", "Wall Footing"] {
+    for label in ["Column", "Beam", "Wall: Structural", "Floor: Structural", "Isolated Footing", "Wall Footing"] {
         assert!(h.query_by_label(label).is_some(), "{label}");
     }
     // The Architecture tab's tools are not here.
     assert!(h.query_by_label("Door").is_none());
+}
+
+#[test]
+fn structural_walls_use_the_same_tool_and_can_change_role_in_properties() {
+    let mut h = app(BOX);
+    structural(&mut h, "Wall: Structural");
+    click(&mut h, P2(1000.0, 1000.0));
+    click(&mut h, P2(5000.0, 1000.0));
+    click(&mut h, P2(5000.0, 3000.0));
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    let drawn = ids(&h, "wall");
+    assert_eq!(drawn.len(), 6);
+    let (a, b) = (drawn[4], drawn[5]);
+    assert_eq!(field(&h, a, "structural"), true);
+    assert_eq!(field(&h, b, "structural"), true);
+
+    tool(&mut h, "Wall");
+    click(&mut h, P2(1000.0, 4500.0));
+    click(&mut h, P2(5000.0, 4500.0));
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    let c = ids(&h, "wall")[6];
+    assert_eq!(field(&h, c, "type"), field(&h, a, "type"));
+    assert_eq!(field(&h, c, "structural"), false);
+
+    click(&mut h, P2(3000.0, 1000.0));
+    assert_eq!(h.state().selection, [a]);
+    h.get_by_role_and_label(Role::CheckBox, "Structural").scroll_to_me();
+    h.run();
+    pick(&mut h, Role::CheckBox, "Structural");
+    assert_eq!(field(&h, a, "structural"), false);
+    assert_eq!(field(&h, b, "structural"), true);
+    pick(&mut h, Role::CheckBox, "Structural");
+    assert_eq!(field(&h, a, "structural"), true);
+
+    h.state_mut().create_similar();
+    h.run();
+    click(&mut h, P2(1000.0, 3000.0));
+    click(&mut h, P2(3000.0, 3000.0));
+    assert_eq!(field(&h, ids(&h, "wall")[7], "structural"), true);
 }
 
 #[test]
@@ -346,8 +387,8 @@ fn the_structure_speaks_portuguese_and_spanish_and_leaves_no_english() {
     ));
     assert!(english(&h, Lang::Spanish).contains(&"Structure".to_string()), "the probe finds what it looks for");
     let expected = [
-        (Lang::Portuguese, "Estrutura", ["Pilar", "Viga", "Laje estrutural", "Sapata isolada", "Sapata corrida"]),
-        (Lang::Spanish, "Estructura", ["Columna", "Viga", "Losa estructural", "Zapata aislada", "Zapata corrida"]),
+        (Lang::Portuguese, "Estrutura", ["Pilar", "Viga", "Parede estrutural", "Laje estrutural", "Sapata isolada", "Sapata corrida"]),
+        (Lang::Spanish, "Estructura", ["Columna", "Viga", "Muro estructural", "Losa estructural", "Zapata aislada", "Zapata corrida"]),
     ];
     for (l, tab, labels) in expected {
         h.state_mut().lang = l;

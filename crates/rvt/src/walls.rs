@@ -390,6 +390,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                 attach_top: None,
                 attach_base: None,
                 room_bounding: true,
+                structural: false,
                 room_area: None,
                 join: true,
                 joined_by: Vec::new(),

@@ -252,6 +252,7 @@ fn double_clicking_a_ribbon_tab_folds_the_ribbon_to_its_tabs() {
     h.run_steps(15);
     press(&mut h, "Structure");
     assert!(h.query_by_label("Beam").is_some());
+    assert!(h.query_by_label("Wall: Structural").is_some());
     press(&mut h, "Beam");
     assert_eq!(h.state().tool, Tool::Run("beam", None));
     assert!(h.query_by_label("Beam").is_none(), "folded again");

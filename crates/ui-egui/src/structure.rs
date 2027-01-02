@@ -1,5 +1,5 @@
 //! The Structure tab: Revit's Structure ribbon tab on the engine's beams, structural columns, isolated and wall footings and
-//! structural floors. A tool that makes a run takes its category (`Tool::Run`), and one that makes a column or a footing
+//! structural walls and floors. A tool that makes a run takes its category (`Tool::Run`), and one that makes a column or a footing
 //! takes its (`Tool::Stand`), so a tab that draws pipes or conduits adds a button and a row to the tables here, not a tool.
 
 use bimcraft_i18n::msg;
@@ -88,7 +88,7 @@ impl BimApp {
         self.run_loaded = category;
     }
 
-    /// The Structure tab: Revit's Structure panel (a column, a beam, a structural floor) and its Foundation panel.
+    /// The Structure tab: Revit's Structure panel (a column, a beam, a wall and a floor) and its Foundation panel.
     pub(crate) fn structure_tab(&mut self, ui: &mut Ui) {
         self.tools(ui, "Select", &[(Icon::Modify, "Modify", "Modify (MD): select elements", Tool::Modify)]);
         panel(ui, "Structure", |ui| {
@@ -105,6 +105,12 @@ impl BimApp {
                 if big_button(ui, icon, label, same_tool(&self.tool, &tool), tip).clicked() {
                     self.set_tool(tool);
                 }
+            }
+            let tip = msg!("Wall: Structural: draw walls with the Structural property checked");
+            if big_button(ui, Icon::Wall, msg!("Wall: Structural"), matches!(self.tool, Tool::Wall(_)) && self.wall_structural, tip)
+                .clicked()
+            {
+                self.structural_wall();
             }
             let tip = msg!("Floor: Structural (SB): click inside the walls to floor them with a slab that carries load");
             if big_button(ui, Icon::Floor, "Floor: Structural", self.tool == Tool::Floor && self.floor_structural, tip).clicked() {
@@ -195,7 +201,7 @@ impl BimApp {
                 self.open_framing_info();
             }
         });
-        panel(ui, msg!("Foundation"), |ui| {
+        ribbon::kept(ui, msg!("Foundation"), |ui| {
             let tools: [(Icon, &str, &str, Tool); 2] = [
                 (Icon::Footing, "Isolated Footing", msg!("Isolated Footing (FI): click where the footing goes"), Tool::Stand("footing")),
                 (
@@ -285,6 +291,18 @@ impl BimApp {
             return;
         }
         self.run("unframe", json!({"ids": hosts}));
+    }
+
+    /// Start with the same basic wall types as Architecture > Wall, even after Curtain Wall.
+    pub(crate) fn structural_wall(&mut self) {
+        let m = &self.session.model;
+        if self.types.get("wall").is_some_and(|n| m.types.wall.get(n).is_some_and(|t| t.curtain.is_some()))
+            && let Some(name) = m.default_type("wall")
+        {
+            self.types.insert("wall", name.to_string());
+        }
+        self.set_tool(Tool::Wall(Vec::new()));
+        self.wall_structural = true;
     }
 
     /// The Floor tool, making structural floors (SB).
