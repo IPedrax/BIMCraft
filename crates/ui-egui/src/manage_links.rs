@@ -166,6 +166,20 @@ impl BimApp {
                                     };
                                     ui.label(kind);
                                     ui.end_row();
+                                    // A link's instances under it, where it has several: their own names.
+                                    let names = row["names"].as_array().filter(|n| n.len() > 1);
+                                    for (k, name) in names.into_iter().flatten().enumerate() {
+                                        ui.push_id((i, k), |ui| {
+                                            ui.horizontal(|ui| {
+                                                ui.add_space(18.0);
+                                                let name = RichText::new(name.as_str().unwrap_or_default()).color(pal().muted);
+                                                if ui.selectable_label(false, name).clicked() {
+                                                    d.picked = Some(i);
+                                                }
+                                            });
+                                        });
+                                        ui.end_row();
+                                    }
                                 }
                             },
                         );

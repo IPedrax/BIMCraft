@@ -2178,16 +2178,24 @@ impl BimApp {
     /// The linked models, each with a menu to read it again or take it out; none where the project links nothing.
     fn links_node(&self) -> Option<Node> {
         let m = &self.session.model;
-        let kids: Vec<Node> = m
-            .rare("link")
+        let mut of_type: BTreeMap<&str, Vec<(Id, Node)>> = BTreeMap::new();
+        for id in m.rare("link") {
+            if let Some(Element::Link(l)) = m.elements.get(id) {
+                let label = if m.link_source(l).is_some() { l.name.clone() } else { tf("{} (not loaded)", &[&l.name]) };
+                let menu = vec![(msg!("Reload"), Act::Do("reload", serde_json::json!({"id": id})))];
+                let node = Node::leaf(&label, Act::Select(id), self.selection == [id]).with_menu(menu);
+                of_type.entry(l.type_name.as_str()).or_default().push((id, node));
+            }
+        }
+        // A file linked several times has its instances under it; one linked once is its instance.
+        let kids: Vec<Node> = of_type
             .into_iter()
-            .filter_map(|id| match m.elements.get(id) {
-                Some(Element::Link(l)) => {
-                    let label = if m.loaded.contains_key(&l.path) { l.name.clone() } else { tf("{} (not loaded)", &[&l.name]) };
-                    let menu = vec![(msg!("Reload"), Act::Do("reload", serde_json::json!({"id": id})))];
-                    Some(Node::leaf(&label, Act::Select(id), self.selection == [id]).with_menu(menu))
+            .flat_map(|(name, mut links)| match links.first().map(|(id, _)| *id) {
+                Some(first) if links.len() > 1 => {
+                    let menu = vec![(msg!("Reload"), Act::Do("reload", serde_json::json!({"id": first})))];
+                    vec![Node::group(name, true, links.into_iter().map(|(_, n)| n).collect()).with_menu(menu)]
                 }
-                _ => None,
+                _ => links.drain(..).map(|(_, n)| n).collect(),
             })
             .collect();
         (!kids.is_empty()).then(|| {

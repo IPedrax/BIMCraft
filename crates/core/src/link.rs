@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 pub mod manage;
+pub mod shown;
 
 use crate::commands::{Motion, transformed};
 use crate::geom::P2;
@@ -25,8 +26,8 @@ pub fn is_linked(id: Id) -> bool {
     id >= LINKED
 }
 
-/// The owner of the fills that union what a link builds in a plan: no element has it, a pick never answers it, and the
-/// drawing puts it under the project's with the rest of the link.
+/// The owner of the fills that union what the links shown as underlays build in a plan: no element has it, a pick never answers
+/// it, and the drawing puts it under the project's with the rest of them.
 pub(crate) const UNION: Id = Id::MAX;
 
 /// What of a linked project is drawn: what is built. Its views, sheets, schedules and annotation stay in it, and so do its
@@ -64,6 +65,117 @@ fn built(e: &Element) -> bool {
             | Element::Link(_)
             | Element::Circuit(_)
     )
+}
+
+/// The most link types a project holds.
+pub const MAX_TYPES: usize = 10_000;
+
+/// A file the project links, as Revit's link types: what its instances, the [`crate::model::Link`]s, share. It is made with the
+/// first link of its file and goes with the last.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkType {
+    /// The `.bimc` (or earlier `.bimcraft`) or `.ifc` it reads, as it was given: a relative one is relative to this project's file.
+    pub path: String,
+    /// Unloaded, as Manage Links unloads it: its links stay where they stand and draw nothing, and opening the project doesn't
+    /// read its file. `reload` loads it again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unloaded: bool,
+}
+
+/// What a link type of the file at `path` is called: the file's name, numbered where `types` has another of it.
+pub fn type_name(types: &BTreeMap<String, LinkType>, path: &str) -> String {
+    let stem = std::path::Path::new(path).file_stem().map_or_else(|| "Link".to_string(), |s| s.to_string_lossy().into_owned());
+    let stem: String = if stem.trim().is_empty() { "Link".into() } else { stem.chars().take(crate::model::MAX_TEXT - 12).collect() };
+    free(&stem, |n| types.contains_key(n))
+}
+
+/// `name`, numbered from 2 where `taken` says it is.
+pub fn free(name: &str, taken: impl Fn(&str) -> bool) -> String {
+    if !taken(name) {
+        return name.to_string();
+    }
+    (2..).map(|n| format!("{name} {n}")).find(|n| !taken(n)).unwrap_or_default()
+}
+
+impl Model {
+    /// The file link `l` reads, as the project keeps its path: empty where its type is gone, which [`Model::check`] refuses.
+    pub fn link_path(&self, l: &crate::model::Link) -> &str {
+        self.link_types.get(&l.type_name).map_or("", |t| t.path.as_str())
+    }
+
+    /// Whether link `l`'s file is unloaded.
+    pub fn link_unloaded(&self, l: &crate::model::Link) -> bool {
+        self.link_types.get(&l.type_name).is_some_and(|t| t.unloaded)
+    }
+
+    /// What link `l` reads, where it is loaded.
+    pub fn link_source(&self, l: &crate::model::Link) -> Option<&Arc<Model>> {
+        self.loaded.get(self.link_path(l))
+    }
+
+    /// The link type that reads `path`, by name.
+    pub fn link_type_of(&self, path: &str) -> Option<&str> {
+        self.link_types.iter().find(|(_, t)| t.path == path).map(|(n, _)| n.as_str())
+    }
+
+    /// The link types no link is of.
+    pub fn unplaced_link_types(&self) -> Vec<String> {
+        if self.link_types.is_empty() {
+            return Vec::new();
+        }
+        let lookup = self.lookup();
+        let placed: BTreeSet<&str> = lookup
+            .rare("link")
+            .filter_map(|id| if let Some(Element::Link(l)) = self.elements.get(id) { Some(l.type_name.as_str()) } else { None })
+            .collect();
+        self.link_types.keys().filter(|n| !placed.contains(n.as_str())).cloned().collect()
+    }
+
+    /// Link types `gone` taken out, with what they loaded and what the views say of them.
+    pub fn forget_link_types(&mut self, gone: &[String]) {
+        for n in gone {
+            if let Some(t) = self.link_types.remove(n)
+                && !self.link_types.values().any(|o| o.path == t.path)
+            {
+                self.loaded.remove(&t.path);
+            }
+        }
+        let views = self.elements.values_mut().filter_map(crate::graphics::graphics_mut);
+        for g in views.chain(self.view_templates.values_mut().map(|t| &mut t.graphics)).filter(|g| !g.links.is_empty()) {
+            g.links.forget(gone, &BTreeSet::new());
+        }
+    }
+
+    /// 97 to 98: a link held its file's path itself. Each path is a link type now, which every link of it is of.
+    pub(crate) fn typed_links(&mut self) {
+        let old: Vec<(Id, String, bool)> = self
+            .elements
+            .iter()
+            .filter_map(|(id, e)| match e {
+                Element::Link(l) if l.type_name.is_empty() => Some((*id, l.old_path.clone(), l.old_unloaded)),
+                _ => None,
+            })
+            .collect();
+        for (id, path, unloaded) in old {
+            let name = match self.link_type_of(&path) {
+                Some(n) => n.to_string(),
+                None => {
+                    let n = type_name(&self.link_types, &path);
+                    self.link_types.insert(n.clone(), LinkType { path, unloaded: false });
+                    n
+                }
+            };
+            if let Some(t) = self.link_types.get_mut(&name) {
+                t.unloaded |= unloaded;
+            }
+            if let Some(Element::Link(l)) = self.elements.get_mut(id) {
+                l.type_name = name;
+                l.old_path.clear();
+                l.old_unloaded = false;
+            }
+        }
+    }
 }
 
 /// How a link is placed, as Revit's positioning: by hand, its Project Base Point on this project's, or by shared
@@ -135,7 +247,7 @@ pub(crate) fn made(m: &Arc<Model>) -> (Arc<Model>, Arc<Origins>) {
     let links: Vec<(Id, &crate::model::Link, &Arc<Model>)> = lookup
         .rare("link")
         .filter_map(|id| match m.elements.get(id) {
-            Some(Element::Link(l)) => m.loaded.get(&l.path).map(|other| (id, l, other)),
+            Some(Element::Link(l)) => m.link_source(l).map(|other| (id, l, other)),
             _ => None,
         })
         .collect();
@@ -151,7 +263,10 @@ pub(crate) fn made(m: &Arc<Model>) -> (Arc<Model>, Arc<Origins>) {
             origins.extend(ids.into_iter().filter_map(|(from, here)| Some((here, (id, other.elements.guid(from)?)))));
         }
     }
-    (Arc::new(out), Arc::new(origins))
+    let origins = Arc::new(origins);
+    // The views' model says itself which link each element is of: what a view's look of one link's elements goes by.
+    out.origins = Arc::clone(&origins);
+    (Arc::new(out), origins)
 }
 
 /// What the views draw of a project, kept from one of its models to the next: a model with links brings in every element
@@ -282,16 +397,24 @@ pub(crate) struct Federation {
 pub(crate) fn for_coordination(m: &Arc<Model>, exclude: &[String]) -> Federation {
     let mut out = None;
     let mut origins = BTreeMap::new();
+    let mut of_links = Origins::new();
     let mut links = Vec::new();
     for (id, guid, e) in m.elements.with_guids() {
         let Element::Link(link) = e else { continue };
-        let mut part =
-            Participation { id, guid, name: link.name.clone(), path: link.path.clone(), status: "missing", reason: None, nested: 0 };
-        if exclude.iter().any(|name| name == &link.name || name == &link.path || name == &guid.to_string()) {
+        let mut part = Participation {
+            id,
+            guid,
+            name: link.name.clone(),
+            path: m.link_path(link).to_string(),
+            status: "missing",
+            reason: None,
+            nested: 0,
+        };
+        if exclude.iter().any(|name| name == &link.name || name == m.link_path(link) || name == &guid.to_string()) {
             part.status = "excluded";
-        } else if link.unloaded {
+        } else if m.link_unloaded(link) {
             part.status = "unloaded";
-        } else if let Some(source) = m.loaded.get(&link.path) {
+        } else if let Some(source) = m.link_source(link) {
             part.nested = source.elements.values().filter(|e| matches!(e, Element::Link(_))).count();
             let combined = out.get_or_insert_with(|| (**m).clone());
             match bring(combined, link, source) {
@@ -300,6 +423,7 @@ pub(crate) fn for_coordination(m: &Arc<Model>, exclude: &[String]) -> Federation
                     for (source_id, runtime_id) in ids {
                         if let Some(guid) = source.elements.guid(source_id) {
                             origins.insert(runtime_id, (links.len(), guid));
+                            of_links.insert(runtime_id, (id, guid));
                         }
                     }
                 }
@@ -310,6 +434,9 @@ pub(crate) fn for_coordination(m: &Arc<Model>, exclude: &[String]) -> Federation
             }
         }
         links.push(part);
+    }
+    if let Some(out) = &mut out {
+        out.origins = Arc::new(of_links);
     }
     Federation { model: out.map_or_else(|| Arc::clone(m), Arc::new), origins, links }
 }
@@ -466,8 +593,8 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
-    /// A link's elements are drawn in halftone: with a link of a hundred thousand elements, the look of every view held an
-    /// override for each, made again at each draw and for each snap of the pointer. The look is kept with the model and an
+    /// With a link of a hundred thousand elements in halftone, the look of every view held an override for each, made again at
+    /// each draw and for each snap of the pointer. Its link is said once, and the look is kept with the model and an
     /// edit brings it up to date.
     #[test]
     fn a_views_look_is_kept_and_follows_an_edit_with_a_link() {
@@ -476,6 +603,8 @@ mod tests {
         run(&mut s, "link", json!({"path": path, "at": [20000, 0]}));
         let level = s.model.levels()[0].0;
         let key = s.model.guid(level);
+        let name = s.model.link_types.keys().next().unwrap().clone();
+        run(&mut s, "graphics", json!({"view": level, "links": {name: {"halftone": true}}}));
         let own = crate::graphics::graphics_of(&s.model, key).cloned().unwrap_or_default();
         let made = || crate::derived::LOOKS_MADE.with(std::cell::Cell::get);
         let seen = s.seen();
@@ -488,7 +617,7 @@ mod tests {
             .copied()
             .find(|id| is_linked(*id) && seen.elements.get(*id).is_some_and(|e| matches!(e, Element::Wall(_))))
             .unwrap();
-        assert!(look.halftone(linked), "a link's wall is a reference, in halftone");
+        assert!(look.halftone(linked), "a link's wall in halftone, as the view says");
         let _ = crate::graphics::Look::with(&seen, &own);
         assert_eq!(made(), before + 1, "asked again, it is kept");
         let wall = run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]]}))["ids"][0].as_u64().unwrap() as Id;
@@ -628,7 +757,7 @@ mod tests {
     }
 
     #[test]
-    fn plans_draw_a_link_in_halftone_and_never_pick_it() {
+    fn plans_draw_a_link_as_the_projects_own_and_never_pick_it() {
         use crate::render::{self, Prim, View};
         let path = architect("plan");
         let mut direct = Session::new();
@@ -650,7 +779,7 @@ mod tests {
                 .min()
         };
         assert!(darkest(&own) < Some(60), "a plan's lines are dark");
-        assert!(darkest(&linked) > Some(100), "a link is halftone: {:?}", darkest(&linked));
+        assert_eq!(darkest(&linked), darkest(&own), "a link is as dark as the project's own");
         // The wall stands at (6000, 0): picked in the project's plan, not through the link.
         let at = view.px(P2(6000.0, 0.0));
         assert!(own.pick(at, 4.0).is_some());
@@ -885,7 +1014,7 @@ mod tests {
     }
 
     #[test]
-    fn what_a_link_builds_lies_under_what_the_project_draws() {
+    fn what_a_link_shown_as_an_underlay_builds_lies_under_what_the_project_draws() {
         use crate::render::{self, View};
         let path = architect("under");
         let mut s = Session::new();
@@ -894,6 +1023,8 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let view = View { angle: 0.0, scale: 0.08, cx: 4000.0, cy: 3000.0, width: 800, height: 600 };
         let level = s.model.levels()[0].0;
+        let name = s.model.link_types.keys().next().unwrap().clone();
+        run(&mut s, "graphics", json!({"view": level, "links": {name: {"underlay": true}}}));
         let d = render::draw(&seen(&s.model), level, view);
         let first_own = d.owners.iter().position(|o| o.is_some_and(|id| !is_linked(id)));
         let last_linked = d.owners.iter().rposition(|o| o.is_some_and(is_linked));
@@ -910,6 +1041,7 @@ mod tests {
         d.stroke(vec![(0.0, 0.0), (1.0, 1.0)], Pen::CUT, Rgb(0, 0, 0), None, false);
         d.own(Some(LINKED));
         d.stroke(vec![(2.0, 2.0), (3.0, 3.0)], Pen::PROJECTION, Rgb(0, 0, 0), None, false);
+        d.underlay(LINKED);
         d.linked_under();
         assert_eq!(d.owners, [Some(LINKED), Some(7)]);
         assert_eq!(d.pens, [Some(Pen::PROJECTION), Some(Pen::CUT)], "each line's pen goes with it");

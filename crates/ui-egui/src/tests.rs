@@ -9327,6 +9327,7 @@ mod layer_editor;
 mod light_canvas;
 mod lines;
 mod lineweights;
+mod linked_vg;
 mod links;
 mod live_edit3d;
 mod look;

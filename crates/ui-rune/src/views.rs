@@ -777,7 +777,7 @@ fn links(m: &Model) -> Vec<Entry> {
         .into_iter()
         .filter_map(|id| match m.elements.get(id) {
             Some(Element::Link(l)) => {
-                let label = if m.loaded.contains_key(&l.path) { l.name.clone() } else { tf("{} (not loaded)", &[&l.name]) };
+                let label = if m.link_source(l).is_some() { l.name.clone() } else { tf("{} (not loaded)", &[&l.name]) };
                 Some(Entry {
                     label,
                     kind: ViewKind::Nothing,

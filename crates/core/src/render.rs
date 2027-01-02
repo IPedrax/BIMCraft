@@ -792,6 +792,8 @@ pub struct Drawing {
     pub(crate) drawers: Vec<Option<Id>>,
     stage: u16,
     drawer: Option<Id>,
+    /// What the links the view shows as underlays build ([`Drawing::linked_under`]).
+    underlaid: std::sync::Arc<std::collections::BTreeSet<Id>>,
 }
 
 /// A shared nested instance's element (`id`, T6b) as a plan draws it inside its host component (`host`), which owns the
@@ -928,6 +930,7 @@ impl Drawing {
             drawers: Vec::new(),
             stage: 0,
             drawer: None,
+            underlaid: Default::default(),
         }
     }
 
@@ -978,7 +981,8 @@ impl Drawing {
         }
     }
     /// Finish the model layer before view-specific regions and annotation are drawn.
-    pub(crate) fn model_under_regions(&mut self, section: Option<Id>) {
+    pub(crate) fn model_under_regions(&mut self, section: Option<Id>, look: &crate::graphics::Look) {
+        self.underlaid = std::sync::Arc::clone(look.underlaid());
         self.linked_under();
         self.regions = regions::Layers::new(self.prims.len(), section);
     }
@@ -1118,9 +1122,23 @@ impl Drawing {
             }
         }
     }
-    /// What a link builds, first, so what the project draws lies over it: each kept in the order it was drawn in.
+    /// Element `id` taken for one of a link shown as an underlay.
+    #[cfg(test)]
+    pub(crate) fn underlay(&mut self, id: Id) {
+        std::sync::Arc::make_mut(&mut self.underlaid).insert(id);
+    }
+
+    /// Whether what `owner` owns lies under the rest of the model: what a link shown as an underlay builds, and the fills that
+    /// union it.
+    pub(crate) fn lies_under(&self, owner: Option<Id>) -> bool {
+        owner.is_some_and(|id| id == crate::link::UNION || self.underlaid.contains(&id))
+    }
+
+    /// What a link shown as an underlay builds, first, so the rest of the model lies over it: each kept in the order it was drawn
+    /// in.
     pub(crate) fn linked_under(&mut self) {
-        let under = |o: &Option<Id>| o.is_some_and(crate::link::is_linked);
+        let underlaid = std::sync::Arc::clone(&self.underlaid);
+        let under = |o: &Option<Id>| o.is_some_and(|id| id == crate::link::UNION || underlaid.contains(&id));
         if !self.owners.iter().any(under) {
             return;
         }
@@ -5070,6 +5088,7 @@ impl SectionOverlay {
             drawers: Vec::new(),
             stage: 0,
             drawer: None,
+            underlaid: Default::default(),
         };
         if let Some(image) = picture {
             self.patterns.draw(&mut d, m, self.id, image);
@@ -6069,7 +6088,7 @@ fn section_base_cancellable(
         let (a, b) = (d.view.px(P2(first, hi)), d.view.px(P2(last, lo)));
         d.crop(a, b, |_| false);
     }
-    d.model_under_regions(m.elements.id(id));
+    d.model_under_regions(m.elements.id(id), &look);
     // Each level over as much of its extent as the view sees, a head past each end that has one.
     for (level, from, to) in level_spans(m, work, &v, &look, cancelled)? {
         if cancelled() {
@@ -7840,6 +7859,7 @@ fn plan_raw_with_shapes(
     (d.k, d.paper, d.detail, d.weights) = (k, paper_of(n, view.scale), detail_of(m, key), m.line_weights().at(n));
     let look = Look::of(m, key);
     let shown = |id: Id| look.shows(id);
+    d.underlaid = std::sync::Arc::clone(look.underlaid());
     d.pattern_styles = look.pattern_styles();
     d.transparencies = look.transparencies();
     let range = plan_range_of(m, key, level, up);
@@ -8770,8 +8790,8 @@ fn plan_raw_with_shapes(
     // Poché first, then the outlines over it, but for where walls meet at their joins: only the edge
     // of their union is inked (`cut_edges`). The union is filled first, as one for each colour the
     // view fills them in, so no seam shows where two fills meet.
-    // What a link builds is filled apart, for [`Drawing::linked_under`] to put under the project's.
-    let (under, own): (Vec<_>, Vec<_>) = outlines.iter().partition(|(id, _)| crate::link::is_linked(*id));
+    // What a link shown as an underlay builds is filled apart, for [`Drawing::linked_under`] to put under the project's.
+    let (under, own): (Vec<_>, Vec<_>) = outlines.iter().partition(|(id, _)| look.underlaid().contains(id));
     for (group, owner) in [(under, Some(crate::link::UNION)), (own, None)] {
         d.owner = owner;
         for (color, rings) in cut_unions(
@@ -9503,7 +9523,7 @@ fn plan_raw_with_shapes(
             None => whole = true,
         }
     }
-    d.model_under_regions(None);
+    d.model_under_regions(None, &look);
     // Regions replace model backgrounds; non-masking ones retain the visible model foreground.
     d.stage(stage::REGION);
     // A view whose detail elements were arranged (`draw_order.rs`) draws them all here, bottom first, each over those below

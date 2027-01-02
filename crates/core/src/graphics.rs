@@ -1060,6 +1060,9 @@ pub struct Graphics {
     /// What it colours its irrigation by, in place of the systems' colours: the view's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub irrigation_colors: Option<crate::irrigation::colours::By>,
+    /// How its links show: by link type and by link ([`crate::link::shown`]).
+    #[serde(default, skip_serializing_if = "crate::link::shown::Links::is_empty")]
+    pub links: crate::link::shown::Links,
 }
 
 /// How a 3D view draws its plants: not at all, as the plant family's simple shapes, or as low-poly ones
@@ -1171,6 +1174,9 @@ impl Graphics {
         if t.controls.contains(&Group::Options) {
             g.options = t.graphics.options.clone();
         }
+        if t.controls.contains(&Group::Links) {
+            g.links = t.graphics.links.clone();
+        }
         if t.controls.contains(&Group::Scale) {
             g.scale = t.graphics.scale;
         }
@@ -1207,6 +1213,7 @@ impl Graphics {
             && self.elements.is_empty()
             && self.options.is_empty()
             && self.irrigation_colors.is_none()
+            && self.links.is_empty()
     }
 
     /// Whether a 3D view with these graphics draws category `c`: as [`Graphics::hides`] says, and one of [`OFF_IN_3D`] only
@@ -1254,6 +1261,7 @@ impl Graphics {
     /// there are.
     pub fn check(&self, m: &Model) -> Result<(), String> {
         self.background_grid.check()?;
+        self.links.check(m)?;
         crate::tag_drawn::check(m, &self.tag_new)?;
         if let Some(a) = &self.surface_analysis {
             a.check(m)?;
@@ -1446,10 +1454,12 @@ pub enum Group {
     Discipline,
     #[serde(rename = "show_hidden_lines")]
     ShowHiddenLines,
+    /// How its links show.
+    Links,
 }
 
 impl Group {
-    pub const ALL: [Group; 13] = [
+    pub const ALL: [Group; 14] = [
         Group::Categories,
         Group::Filters,
         Group::Range,
@@ -1463,6 +1473,7 @@ impl Group {
         Group::Tags,
         Group::Discipline,
         Group::ShowHiddenLines,
+        Group::Links,
     ];
 }
 
@@ -1621,6 +1632,7 @@ pub fn check_followed(m: &Model, old: &Element, new: &Element) -> Result<(), Str
     follows(Group::Filters, a.filters == b.filters, "filters")?;
     follows(Group::Phase, (&a.phase, &a.phase_filter) == (&b.phase, &b.phase_filter), "phase and phase filter")?;
     follows(Group::Options, a.options == b.options, "design options")?;
+    follows(Group::Links, a.links == b.links, "linked models")?;
     follows(Group::Scale, a.scale == b.scale, "scale")?;
     follows(Group::Discipline, a.discipline == b.discipline, "discipline")?;
     follows(Group::ShowHiddenLines, a.show_hidden_lines == b.show_hidden_lines, "hidden lines")?;
@@ -1874,10 +1886,12 @@ pub struct Look {
     /// How element `id`'s lines in subcategory `key` are drawn where the view says so of that subcategory: its row's override
     /// over its category's, under the filters and the element's own.
     sub_paint: Arc<BTreeMap<(Id, &'static str), Override>>,
-    /// Whether what a link builds is drawn in halftone where nothing else is said of it ([`LINKED`]): each of a link's
-    /// elements but those in `plain`, which the view's graphics leave as they are (what it doesn't draw).
-    linked: bool,
-    plain: Arc<BTreeSet<Id>>,
+    /// The links it draws in halftone, by id, and which link each linked element is of ([`Model::origins`]): kept as a rule, not
+    /// for each element, as a link may hold a hundred thousand.
+    faded_links: Arc<BTreeSet<Id>>,
+    origins: Arc<crate::link::Origins>,
+    /// What the links shown as underlays build, which a plan, a section and an elevation draw under the project's.
+    underlaid: Arc<BTreeSet<Id>>,
     style: VisualStyle,
     /// The section box a 3D view is cut to, its min and max corners, while it's on.
     section: Option<([f64; 3], [f64; 3])>,
@@ -1940,8 +1954,9 @@ impl Default for Look {
             paint: Default::default(),
             tint: Default::default(),
             sub_paint: Default::default(),
-            linked: false,
-            plain: Default::default(),
+            faded_links: Default::default(),
+            origins: Default::default(),
+            underlaid: Default::default(),
             style: Default::default(),
             section: None,
             section_before: None,
@@ -2021,8 +2036,8 @@ impl Fade {
     }
 }
 
-/// What the view says of an element a link builds where it says nothing else: halftone, a reference.
-static LINKED: std::sync::LazyLock<Override> = std::sync::LazyLock::new(|| Override { halftone: true, ..Override::default() });
+/// What the view says of an element of a link it draws in halftone, where it says nothing else of it.
+static FADED: std::sync::LazyLock<Override> = std::sync::LazyLock::new(|| Override { halftone: true, ..Override::default() });
 
 /// What [`Look::with`] reads of the model besides its elements, and what it was given: a look kept with the model is of these.
 #[derive(Clone)]
@@ -2038,6 +2053,7 @@ pub(crate) struct LookOf {
     families: crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
     types: crate::shared::Identity<crate::model::Types>,
     codes: crate::shared::Identity<crate::codes::Codes>,
+    origins: Arc<crate::link::Origins>,
 }
 
 impl LookOf {
@@ -2054,6 +2070,7 @@ impl LookOf {
             families: m.families.identity(),
             types: m.types.identity(),
             codes: m.codes.identity(),
+            origins: Arc::clone(&m.origins),
         }
     }
 
@@ -2063,6 +2080,7 @@ impl LookOf {
             && self.types.is_of(&m.types)
             && self.codes.is_of(&m.codes)
             && self.own == *own
+            && Arc::ptr_eq(&self.origins, &m.origins)
             && self.halftone == m.halftone
             && self.phases == m.phases
             && self.phase_filters == m.phase_filters
@@ -2074,13 +2092,19 @@ impl LookOf {
 }
 
 impl Look {
-    /// What the view says of element `id`: its own override, or for what a link builds, halftone.
+    /// What the view says of element `id`: its own override, or for what a link in halftone builds, that.
     fn over(&self, id: Id) -> Option<&Override> {
-        match self.paint.get(&id) {
-            Some(o) => Some(o),
-            None if self.linked && crate::link::is_linked(id) && !self.plain.contains(&id) && !self.hidden.contains(&id) => Some(&LINKED),
-            None => None,
-        }
+        self.paint.get(&id).or_else(|| (self.in_faded_link(id) && !self.hidden.contains(&id)).then_some(&*FADED))
+    }
+
+    /// Whether `id` is an element of a link this view draws in halftone.
+    fn in_faded_link(&self, id: Id) -> bool {
+        !self.faded_links.is_empty() && self.origins.get(&id).is_some_and(|(link, _)| self.faded_links.contains(link))
+    }
+
+    /// What the links shown as underlays build.
+    pub(crate) fn underlaid(&self) -> &Arc<BTreeSet<Id>> {
+        &self.underlaid
     }
 
     /// Whether a plan draws only the outline of this cut or projected surface.
@@ -2281,10 +2305,9 @@ impl Look {
     }
 
     /// Whether [`Look::with`] of `m` through `own` looks at each element: not when the view has no graphics of its own and
-    /// nothing in the project is phased, in an option, a mass or a link's.
+    /// nothing in the project is phased, in an option or a mass.
     pub(crate) fn looks_at_each(m: &Model, own: &Graphics) -> bool {
-        let linked = m.elements.keys().next_back().is_some_and(|id| crate::link::is_linked(*id));
-        !(own.draws_as_is() && !linked && !crate::phasing::any(m) && m.rare("mass").is_empty())
+        !(own.draws_as_is() && !crate::phasing::any(m) && m.rare("mass").is_empty())
     }
 
     /// What [`Look::with`] starts from: the view's own, before any element.
@@ -2327,12 +2350,12 @@ impl Look {
             return look;
         }
         let each = Each::of(m, &g);
-        let (mut hidden, mut paint, mut sub_paint, mut plain) = (BTreeSet::new(), BTreeMap::new(), BTreeMap::new(), BTreeSet::new());
-        let mut into = Into { hidden: &mut hidden, paint: &mut paint, sub_paint: &mut sub_paint, plain: &mut plain };
+        let (mut hidden, mut paint, mut sub_paint) = (BTreeSet::new(), BTreeMap::new(), BTreeMap::new());
+        let mut into = Into { hidden: &mut hidden, paint: &mut paint, sub_paint: &mut sub_paint };
         for (&id, e) in &m.elements {
             each.put(m, &g, id, e, &mut into);
         }
-        look.linked = m.elements.keys().next_back().is_some_and(|id| crate::link::is_linked(*id));
+        look.linked_by(m, &each.links);
         // The irrigation's colours lie under all of that, where it says none.
         if let Some(by) = own.irrigation_colors {
             let tint = crate::irrigation::colours::colours(m, by).of;
@@ -2350,8 +2373,23 @@ impl Look {
             }
             look.tint = tint.into();
         }
-        (look.hidden, look.paint, look.sub_paint, look.plain) = (hidden.into(), paint.into(), sub_paint.into(), plain.into());
+        (look.hidden, look.paint, look.sub_paint) = (hidden.into(), paint.into(), sub_paint.into());
         look
+    }
+
+    /// Takes the rules of the view's links: which are drawn lighter, and which lie under the project's elements.
+    fn linked_by(&mut self, m: &Model, rules: &BTreeMap<Id, crate::link::shown::Rule>) {
+        let of = |says: fn(&crate::link::shown::Rule) -> bool| -> BTreeSet<Id> {
+            rules.iter().filter(|(_, r)| says(r)).map(|(id, _)| *id).collect()
+        };
+        let (faded, under) = (of(|r| r.faded), of(|r| r.underlay));
+        self.origins = if faded.is_empty() { Arc::default() } else { Arc::clone(&m.origins) };
+        self.faded_links = Arc::new(faded);
+        self.underlaid = if under.is_empty() {
+            Arc::default()
+        } else {
+            Arc::new(m.origins.iter().filter(|(_, (link, _))| under.contains(link)).map(|(id, _)| *id).collect())
+        };
     }
 
     /// `self`, a look through `own` of the elements `m`'s were copied from, brought up to `m`'s where `ids` changed; `looked`,
@@ -2371,27 +2409,22 @@ impl Look {
         }
         let each = Each::of(m, &g);
         let mut look = self.clone();
-        let (hidden, paint, sub_paint, plain) = (
-            Arc::make_mut(&mut look.hidden),
-            Arc::make_mut(&mut look.paint),
-            Arc::make_mut(&mut look.sub_paint),
-            Arc::make_mut(&mut look.plain),
-        );
+        let (hidden, paint, sub_paint) =
+            (Arc::make_mut(&mut look.hidden), Arc::make_mut(&mut look.paint), Arc::make_mut(&mut look.sub_paint));
         for &id in ids {
             hidden.remove(&id);
             paint.remove(&id);
-            plain.remove(&id);
         }
         if !sub_paint.is_empty() {
             sub_paint.retain(|(owner, _), _| !ids.contains(owner));
         }
-        let mut into = Into { hidden, paint, sub_paint, plain };
+        let mut into = Into { hidden, paint, sub_paint };
         for &id in ids {
             if let Some(e) = m.elements.get(id) {
                 each.put(m, &g, id, e, &mut into);
             }
         }
-        look.linked = m.elements.keys().next_back().is_some_and(|id| crate::link::is_linked(*id));
+        look.linked_by(m, &each.links);
         look.shaft_cutters = Arc::new(shafts_not_cutting(m, &g));
         look.phase = phase_of(m, &g).map(str::to_string);
         look.demolished = demolished_presentation(m, &g);
@@ -2551,7 +2584,7 @@ impl Look {
         self.hidden.is_empty()
             && self.paint.is_empty()
             && self.bloom.is_empty()
-            && !self.linked
+            && self.faded_links.is_empty()
             && self.parts_hidden.unwrap_or_else(|| parts_mask(None)) == 0
             && self.subs_hidden.is_empty()
             && self.parts.iter().all(Override::is_empty)
@@ -2596,7 +2629,7 @@ impl Look {
     /// `d` with its primitives drawn as the view says: the colours, weights and dashes of each
     /// element's lines in projection and cut, its fills, lighter in halftone.
     pub fn dress(&self, d: &mut Drawing) {
-        if self.paint.is_empty() && self.sub_paint.is_empty() && !self.linked {
+        if self.paint.is_empty() && self.sub_paint.is_empty() && self.faded_links.is_empty() {
             return;
         }
         let paper = d.paper();
@@ -2657,7 +2690,6 @@ struct Into<'a> {
     hidden: &'a mut BTreeSet<Id>,
     paint: &'a mut BTreeMap<Id, Override>,
     sub_paint: &'a mut BTreeMap<(Id, &'static str), Override>,
-    plain: &'a mut BTreeSet<Id>,
 }
 
 /// What `heads` of grid `id`'s own override in `view` shows its head at `ends` and no more: none where the view's grids have
@@ -2671,11 +2703,12 @@ pub fn grid_heads_patch(m: &Model, view: impl Key, id: Id, ends: [bool; 2]) -> O
 }
 
 /// What a look of a model through resolved graphics `g` asks of every element alike: the phase it shows, its phase filter,
-/// and each applied filter with the elements it picks out.
+/// each applied filter with the elements it picks out, and how each link it says anything of shows.
 struct Each<'a> {
     at: usize,
     filter: Option<&'a crate::phasing::PhaseFilter>,
     applied: Vec<(&'a Applied, BTreeSet<Id>)>,
+    links: BTreeMap<Id, crate::link::shown::Rule>,
 }
 
 impl<'a> Each<'a> {
@@ -2686,19 +2719,24 @@ impl<'a> Each<'a> {
         // Each applied filter, and the elements it picks out.
         let applied: Vec<(&Applied, BTreeSet<Id>)> =
             g.filters.iter().filter_map(|a| Some((a, m.view_filters.get(&a.filter)?.matching(m)))).collect();
-        Each { at, filter, applied }
+        Each { at, filter, applied, links: crate::link::shown::rules(m, g) }
     }
 
     /// What graphics `g` say of element `id`, `e`, written into `look`.
     fn put(&self, m: &Model, g: &Graphics, id: Id, e: &Element, look: &mut Into) {
-        let linked = crate::link::is_linked(id);
         let cat = category_of(m, e);
         if !drawn(cat) {
-            if linked {
-                look.plain.insert(id);
-            }
             return;
         }
+        // What a link builds goes by the link's own settings where the view has any for it.
+        let linked = crate::link::is_linked(id);
+        let rule = if linked { m.origins.get(&id).and_then(|(link, _)| self.links.get(link)) } else { None };
+        if rule.is_some_and(|r| r.hidden) {
+            look.hidden.insert(id);
+            return;
+        }
+        let faded = rule.is_some_and(|r| r.faded);
+        let g = rule.and_then(|r| r.graphics.as_ref()).unwrap_or(g);
         // What isn't in its phase isn't there; what its phase filter doesn't display is hidden; what it
         // overrides is drawn as the project's override says, under whatever else the view says.
         let mut base = Override::default();
@@ -2714,10 +2752,6 @@ impl<'a> Each<'a> {
         } else if e.params().is_some() {
             look.hidden.insert(id);
             return;
-        }
-        // What a link builds is a reference: halftone, under whatever the view says.
-        if linked {
-            base.halftone = true;
         }
         // A mass is seen through in 3D unless the view says otherwise.
         if matches!(e, Element::Mass(_)) && base.transparency == 0 {
@@ -2735,16 +2769,20 @@ impl<'a> Each<'a> {
         } else {
             base.clone()
         };
-        let own = m.elements.guid(id).and_then(|k| g.elements.get(&k));
+        // An element's own override is of the project's: a linked one may bear the GUID of one of them.
+        let own = if linked { None } else { m.elements.guid(id).and_then(|k| g.elements.get(&k)) };
         // Each filter's from the last to the first, then the element's own, over `under`.
         let layered = |under: Override| {
             let mut over = under;
-            for (a, _) in self.applied.iter().rev().filter(|(_, picked)| picked.contains(&id)) {
+            let applied = self.applied.iter().rev().filter(|(_, picked)| !g.filters.is_empty() && picked.contains(&id));
+            for (a, _) in applied {
                 over = a.over.over(&over);
             }
             if let Some(own) = own {
                 over = own.over(&over);
             }
+            // The link's halftone is of all of it, whatever its categories say.
+            over.halftone |= faded;
             over
         };
         let category = g.categories.get(cat).map_or(all.clone(), |c| c.over(&all));
@@ -2770,12 +2808,10 @@ impl<'a> Each<'a> {
         // A subcategory's elements go with their category, hidden.
         if over.hidden || sub(cat).is_some_and(|s| g.hides(s.parent)) {
             look.hidden.insert(id);
-        } else if linked && over == *LINKED {
-            // What the look says of a link's element where nothing else says otherwise: kept as a rule, not for each.
+        } else if faded && over == *FADED {
+            // What the look says of it by its link: kept as a rule, not for each.
         } else if !over.is_empty() {
             look.paint.insert(id, over);
-        } else if linked {
-            look.plain.insert(id);
         }
     }
 }
@@ -3746,7 +3782,7 @@ mod tests {
         let r = run(&mut s, "template", json!({"name": "Presentation", "from": "Level 1"}));
         assert_eq!(
             r["controls"],
-            json!(["categories", "filters", "range", "phase", "options", "scale", "detail", "style", "background_grid", "stairs"])
+            json!(["categories", "filters", "range", "phase", "options", "scale", "detail", "style", "background_grid", "stairs", "links"])
         );
         assert_eq!((r["hidden"].clone(), r["categories"]["wall"]["cut"]["color"].clone()), (json!(["grid"]), json!([200, 0, 0])));
         assert!(!owned(&plan(&s, 100001), grid).is_empty() && lines(&plan(&s, 100001), up).iter().all(|l| l.1 != RED));
@@ -3760,7 +3796,19 @@ mod tests {
             (
                 json!("Presentation"),
                 json!(["grid"]),
-                json!(["categories", "filters", "range", "phase", "options", "scale", "detail", "style", "background_grid", "stairs"])
+                json!([
+                    "categories",
+                    "filters",
+                    "range",
+                    "phase",
+                    "options",
+                    "scale",
+                    "detail",
+                    "style",
+                    "background_grid",
+                    "stairs",
+                    "links"
+                ])
             )
         );
         // Change the template, and its views follow; the view it came from doesn't.

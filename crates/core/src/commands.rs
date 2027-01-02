@@ -289,13 +289,14 @@ pub static ALL: &[Command] = &[
         "{path, name?, at?: [x, y], angle?: degrees, by?: manual|base|shared, location?} another project (.bimc, .bimcraft or .ifc) \
          shown in this one as a reference that \
          can't be edited, as Revit's Link Revit: its walls, floors, roofs, columns, stairs and the rest of what it builds are \
-         drawn in the plans, sections and 3D views, halftone, and snapped to; nothing of it is selected, scheduled, checked or \
+         drawn in the plans, sections and 3D views as the project's own are (`graphics`' `links` hides them, halftones them or gives them settings of their own in a view), and snapped to; nothing of it is selected, scheduled, checked or \
          exported. It stands with its origin at `at` (default [0, 0]) turned `angle` about it; its levels stand at their own \
          elevations, on this project's levels at the same height. `path` is read now and again by `reload`, and kept as given: \
-         a relative one is relative to this project's file. `name` defaults to the file's. `by: base` puts its Project Base Point \
+         a relative one is relative to this project's file. `name` defaults to the file's. A file linked already is a link type: another `link` of it is one more instance, drawn where it says, and \
+         `reload`, `reload_from` and `unload` are of them all. `by: base` puts its Project Base Point \
          on this project's (turned `angle` about it, and raised to it); `by: shared` stands it where its shared coordinates say \
          (its active location, or `location`), by this project's active location: worked out each time it is drawn, never \
-         written into its file. Returns `id`, `name`, `elements`, and where it stands: `at`, `angle`, `raised`",
+         written into its file. Returns `id`, `name`, `type`, `elements`, and where it stands: `at`, `angle`, `raised`",
         link_model,
         Files::Read,
     )
@@ -6224,7 +6225,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Halftone/Underlay"),
         &[],
         "{fade?: 1..100} how far toward the paper halftone draws, percent, as Revit's Halftone/Underlay: what Visibility/Graphics \
-         marks Halftone, a linked model, and what a plan sees between its view range's bottom and its view depth (the \
+         marks Halftone, and what a plan sees between its view range's bottom and its view depth (the \
          underlay), every line and fill of it lightened, still seen. 50, as a project starts, is halfway; 100 is the paper. \
          Without `fade`, it says what it is. Says `fade`",
         halftone,
@@ -6943,7 +6944,8 @@ pub static ALL: &[Command] = &[
          …], show?: […], hide_elements?: [id, …], show_elements?: […], hide_groups?: [group, …], show_groups?: [group, …], \
          categories?: {category: override | null, …}, elements?: \
          {id: override | null, …}, filters?: [{filter, hidden?, projection?, cut?, halftone?, transparency?, scan?}, …], phase?: name \
-         | null, phase_filter?: name | null, options?: {set: option | null, …}, layers?: {drawing: [layer, …] | null, …}, template?: name | null, \
+         | null, phase_filter?: name | null, options?: {set: option | null, …}, layers?: {drawing: [layer, …] | null, …}, links?: {link type or link: {hidden?, halftone?, underlay?, \
+         display?: {by?: host_view | custom, model?: {category: override, …} | null, imported?: {…} | null, no_filters?} | null} | null, …}, template?: name | null, \
          background_grid?: {visible?, main?: {enabled?, color?: [r,g,b], pen?: 0..16}, sub?: {enabled?, color?, pen?}, \
          spacing?: [X,Y] (mm), divisions?: [X,Y] (1..1000), rotation?: degrees (-360..360)} | null, \
          discipline?: architectural|structural|mechanical|electrical|plumbing|coordination, \
@@ -7022,7 +7024,11 @@ pub static ALL: &[Command] = &[
          `template` follows a view template; `reset` takes away all of the view's own settings. `phase` is the phase the view \
          shows (the project's last unless it says) and `phase_filter` how it shows each status of what's in it (see `phase`); \
          `options` chooses the design option it shows of a set (the set's primary unless it says; see `option`); `layers` the \
-         layers of each CAD drawing it hides, by the drawing's name (null shows them all again)",
+         layers of each CAD drawing it hides, by the drawing's name (null shows them all again). `links` is how its linked models show, \
+         which are drawn as the project's own elements unless it says: a link type by its name, for every instance of the file, or one link \
+         by its id or GUID: `hidden`; `halftone`; `underlay`, halftone and, but in 3D, under everything the project draws; and `display`, \
+         whose settings it goes by: the host view's, or with `by: custom` its own `model` and `imported` categories (whole categories; null, \
+         the host view's) and, with `no_filters`, none of the view's filters. A link's own `display` goes in place of its type's; the rest adds to it",
         view_graphics,
     ),
     edit(
@@ -7180,7 +7186,7 @@ pub static ALL: &[Command] = &[
         &[],
         "{name, from?: a level's, section's, elevation's or 3D view's name or id, like?: another template's name, \
          kind?: plan | section | 3d | null, rename?, controls?: [categories, filters, range, \
-         phase, options, scale, detail, style, background_grid, stairs, tags, discipline, show_hidden_lines], discipline?: as in `graphics`, show_hidden_lines?: as in `graphics`, tag_new?: as `graphics` takes it, stairs?: {below?, same?, above?} | null, view_range?: {top?, cut?, bottom?, depth?, top_from?, bottom_from?, depth_from?}, phase?, phase_filter?, options?, \
+         phase, options, links, scale, detail, style, background_grid, stairs, tags, discipline, show_hidden_lines], links?: as in `graphics`, discipline?: as in `graphics`, show_hidden_lines?: as in `graphics`, tag_new?: as `graphics` takes it, stairs?: {below?, same?, above?} | null, view_range?: {top?, cut?, bottom?, depth?, top_from?, bottom_from?, depth_from?}, phase?, phase_filter?, options?, \
          scale?: 1 | … | 100000, detail?: coarse | medium | fine, visual_style?: shaded | hidden_line | wireframe, \
          background_grid?: grid settings as in graphics, hide?, show?, categories?, filters?, reset?, delete?: true} a view template, as Revit's: settings under a name for \
          views to follow with `graphics {template}`. `kind` is the views it is for (plans, elevations and sections, or 3D \
@@ -7191,7 +7197,7 @@ pub static ALL: &[Command] = &[
          categories, its filters, a plan's view range, its phase with its phase filter, its design options, its scale (`scale` \
          command), its detail level (`detail`), its visual style (`visual_style`), a plan's stair display (`stair_display`), the kinds a plan tags as they are drawn (`tag_new`). `stairs` merges \
          into how its plans show stairs as `stair_display` takes them (null: as each type says). `hide`, `show`, `categories`, `filters`, \
-         `phase`, `phase_filter`, `options`, `scale`, `detail`, `visual_style`, `background_grid`, `tag_new` and `reset` change it as they change a view; \
+         `phase`, `phase_filter`, `options`, `links`, `scale`, `detail`, `visual_style`, `background_grid`, `tag_new` and `reset` change it as they change a view; \
          `view_range` merges into its range, its planes measured from the level of each plan that follows it (associated, \
          above, below or unlimited; never a level named, as `modify` may give a plan's). Changed, every view following it follows. Gone, they keep their own settings. \
          `name` alone reads one",
@@ -9873,8 +9879,10 @@ pub(crate) fn element_facts_of(m: &Model, id: Id, rooms: &crate::rooms::Rooms, p
             extra.insert("level".into(), json!(m.level_of(e)));
         }
         Element::Link(l) => {
-            extra.insert("loaded".into(), json!(m.loaded.contains_key(&l.path)));
-            extra.insert("elements".into(), json!(m.loaded.get(&l.path).map(|o| o.elements.len())));
+            extra.insert("path".into(), json!(m.link_path(l)));
+            extra.insert("loaded".into(), json!(m.link_source(l).is_some()));
+            extra.insert("unloaded".into(), json!(m.link_unloaded(l)));
+            extra.insert("elements".into(), json!(m.link_source(l).map(|o| o.elements.len())));
         }
         // Its Computation Height, which its JSON leaves out at the usual 1200 mm.
         Element::Level(l) => {
@@ -10633,7 +10641,7 @@ fn relink(s: &mut Session) -> Vec<Value> {
         .elements
         .iter()
         .filter_map(|(id, e)| match e {
-            Element::Link(l) => Some((*id, l.name.clone(), l.path.clone(), l.unloaded)),
+            Element::Link(l) => Some((*id, l.name.clone(), s.model.link_path(l).to_string(), s.model.link_unloaded(l))),
             _ => None,
         })
         .collect();
@@ -10693,9 +10701,16 @@ fn link_model(s: &mut Session, p: &Value) -> R {
     let c = "link";
     let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is required"))?;
     let other = read_link(s, &path).map_err(|e| bad(c, e))?;
+    // A file the project links already is a link type of it: this is one more instance, named apart from the others.
+    let of_type = s.model.link_type_of(&path).map(String::from);
+    let type_name = of_type.clone().unwrap_or_else(|| crate::link::type_name(&s.model.link_types, &path));
     let name = match string(c, p, "name")? {
         Some(n) => n,
-        None => Path::new(&path).file_stem().map_or_else(|| "Link".into(), |f| f.to_string_lossy().into_owned()),
+        None => {
+            let taken: BTreeSet<&str> =
+                s.model.elements.values().filter_map(|e| if let Element::Link(l) = e { Some(l.name.as_str()) } else { None }).collect();
+            crate::link::free(&type_name, |n| taken.contains(n))
+        }
     };
     let at = point_opt(c, p, "at")?.unwrap_or(P2(0.0, 0.0));
     let angle = num(c, p, "angle")?.unwrap_or(0.0);
@@ -10710,10 +10725,20 @@ fn link_model(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("the linked project has no location `{l}`; it has {}", other.coordinates.names().join(", "))));
     }
     let elements = other.elements.len();
-    let link =
-        crate::model::Link { name: name.clone(), path: path.clone(), at, angle, by, location, raised: 0.0, placed: None, unloaded: false };
+    let link = crate::model::Link {
+        name: name.clone(),
+        type_name: type_name.clone(),
+        old_path: String::new(),
+        old_unloaded: false,
+        at,
+        angle,
+        by,
+        location,
+        raised: 0.0,
+        placed: None,
+    };
     let (placed, turned, raised) = crate::link::placement(&s.model, &link, &other);
-    let mut reply = json!({"name": name, "elements": elements, "at": placed, "angle": turned, "raised": raised});
+    let mut reply = json!({"name": name, "type": type_name, "elements": elements, "at": placed, "angle": turned, "raised": raised});
     let theirs = link.location.as_deref().and_then(|n| other.site_named(n)).unwrap_or(other.site());
     let scales = (s.model.site().scale, theirs.scale);
     if by == crate::link::By::Shared && (scales.0 - scales.1).abs() > 1e-9 {
@@ -10723,6 +10748,8 @@ fn link_model(s: &mut Session, p: &Value) -> R {
         ));
     }
     let m = s.model_mut();
+    // Read now, it is loaded again if it was unloaded.
+    m.link_types.entry(type_name).or_insert_with(|| crate::link::LinkType { path: path.clone(), unloaded: false }).unloaded = false;
     let id = m.insert(Element::Link(link));
     m.loaded.insert(path, other);
     reply["id"] = json!(id);
@@ -10735,21 +10762,10 @@ fn reload(s: &mut Session, p: &Value) -> R {
     // One link names its file, which every instance of it reads; without one, every file a loaded link reads.
     let paths: Vec<String> = match only {
         Some(id) => match s.model.elements.get(id) {
-            Some(Element::Link(l)) => vec![l.path.clone()],
+            Some(Element::Link(l)) => vec![s.model.link_path(l).to_string()],
             _ => return Err(bad(c, format!("element {id} is not a link"))),
         },
-        None => {
-            let mut paths: Vec<String> = Vec::new();
-            for e in s.model.elements.values() {
-                if let Element::Link(l) = e
-                    && !l.unloaded
-                    && !paths.contains(&l.path)
-                {
-                    paths.push(l.path.clone());
-                }
-            }
-            paths
-        }
+        None => s.model.link_types.values().filter(|t| !t.unloaded).map(|t| t.path.clone()).collect(),
     };
     let (mut reloaded, mut failed) = (Vec::new(), Vec::new());
     for path in paths {
@@ -10758,16 +10774,8 @@ fn reload(s: &mut Session, p: &Value) -> R {
             Ok(other) => {
                 let m = Arc::make_mut(&mut s.model);
                 m.loaded.insert(path.clone(), other);
-                let unloaded: Vec<Id> = m
-                    .elements
-                    .iter()
-                    .filter(|(_, e)| matches!(e, Element::Link(l) if l.path == path && l.unloaded))
-                    .map(|(id, _)| *id)
-                    .collect();
-                for id in unloaded {
-                    if let Some(Element::Link(l)) = m.elements.get_mut(id) {
-                        l.unloaded = false;
-                    }
+                for t in m.link_types.values_mut().filter(|t| t.path == path && t.unloaded) {
+                    t.unloaded = false;
                 }
                 reloaded.extend(names);
             }
@@ -10784,7 +10792,7 @@ fn link_names(s: &Session, path: &str) -> Vec<String> {
         .elements
         .values()
         .filter_map(|e| match e {
-            Element::Link(l) if l.path == path => Some(l.name.clone()),
+            Element::Link(l) if s.model.link_path(l) == path => Some(l.name.clone()),
             _ => None,
         })
         .collect()
@@ -10796,18 +10804,44 @@ fn reload_from(s: &mut Session, p: &Value) -> R {
     let id = id_opt(c, p, "id")?.ok_or_else(|| bad(c, "`id`, a link, is required"))?;
     let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path`, the file to read in its place, is required"))?;
     let old = match s.model.elements.get(id) {
-        Some(Element::Link(l)) => l.path.clone(),
+        Some(Element::Link(l)) => s.model.link_path(l).to_string(),
         _ => return Err(bad(c, format!("element {id} is not a link"))),
     };
     let other = read_link(s, &path).map_err(|e| bad(c, e))?;
     let elements = other.elements.len();
     let names = link_names(s, &old);
     let m = s.model_mut();
-    let ids: Vec<Id> = m.elements.iter().filter(|(_, e)| matches!(e, Element::Link(l) if l.path == old)).map(|(id, _)| *id).collect();
-    for id in ids {
-        if let Some(Element::Link(l)) = m.elements.get_mut(id) {
-            l.path.clone_from(&path);
-            l.unloaded = false;
+    // Another type that reads the new file already takes this one's links, so a file is one type.
+    let (from, onto) = (m.link_type_of(&old).map(String::from), m.link_type_of(&path).map(String::from));
+    if let Some(from) = from {
+        match onto.filter(|n| *n != from) {
+            Some(onto) => {
+                for e in m.elements.values_mut() {
+                    if let Element::Link(l) = e
+                        && l.type_name == from
+                    {
+                        l.type_name.clone_from(&onto);
+                    }
+                }
+                if let Some(t) = m.link_types.get_mut(&onto) {
+                    t.unloaded = false;
+                }
+            }
+            None => {
+                if let Some(t) = m.link_types.get_mut(&from) {
+                    (t.path, t.unloaded) = (path.clone(), false);
+                }
+                // A type called after its file is called after the new one: the same type, so what views say of it stays.
+                let stem = |p: &str| Path::new(p).file_stem().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+                if from == stem(&old) && old != path {
+                    let mut others = m.link_types.clone();
+                    others.remove(&from);
+                    let to = crate::link::type_name(&others, &path);
+                    if to != from && m.move_entry(&LibKind::LinkType, &from, &to) {
+                        rename_entry(m, &LibKind::LinkType, &from, &to);
+                    }
+                }
+            }
         }
     }
     m.loaded.remove(&old);
@@ -10822,16 +10856,13 @@ fn unload(s: &mut Session, p: &Value) -> R {
     let c = "unload";
     let id = id_opt(c, p, "id")?.ok_or_else(|| bad(c, "`id`, a link, is required"))?;
     let path = match s.model.elements.get(id) {
-        Some(Element::Link(l)) => l.path.clone(),
+        Some(Element::Link(l)) => s.model.link_path(l).to_string(),
         _ => return Err(bad(c, format!("element {id} is not a link"))),
     };
     let names = link_names(s, &path);
     let m = s.model_mut();
-    let ids: Vec<Id> = m.elements.iter().filter(|(_, e)| matches!(e, Element::Link(l) if l.path == path)).map(|(id, _)| *id).collect();
-    for id in ids {
-        if let Some(Element::Link(l)) = m.elements.get_mut(id) {
-            l.unloaded = true;
-        }
+    for t in m.link_types.values_mut().filter(|t| t.path == path) {
+        t.unloaded = true;
     }
     m.loaded.remove(&path);
     Ok(json!({"unloaded": names, "path": path}))
@@ -12591,6 +12622,7 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
             (touches_filters, Group::Filters, "filters"),
             (touches_phase, Group::Phase, "phase and phase filter"),
             (touches_options, Group::Options, "design options"),
+            (given("links"), Group::Links, "linked models"),
             (p.get("background_grid").is_some(), Group::BackgroundGrid, "background grids"),
             (p.get("discipline").is_some(), Group::Discipline, "discipline settings"),
             (p.get("show_hidden_lines").is_some(), Group::ShowHiddenLines, "hidden lines"),
@@ -12824,6 +12856,18 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
         Some(v) => return Err(bad(c, format!("`layers` is {{drawing: [layer, …] | null}}, not {v}"))),
         None => {}
     }
+    match p.get("links") {
+        v if absent(v) => {}
+        Some(Value::Object(o)) if o.len() <= graphics::MAX_ENTRIES => {
+            for (key, patch) in o {
+                edit_link_look(c, m, key, patch, &mut g.links)?;
+            }
+        }
+        Some(v) => {
+            return Err(bad(c, format!("`links` is {{link type or link: {{hidden?, halftone?, underlay?, display?}} | null}}, not {v}")));
+        }
+        None => {}
+    }
     match p.get("elements") {
         v if absent(v) => {}
         Some(Value::Object(o)) if o.len() <= graphics::MAX_ENTRIES => {
@@ -12898,12 +12942,47 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
     Ok(())
 }
 
+/// What `patch` says of the links `key` names, merged into `links`: a link type by its name, or one link by its id or GUID, or
+/// by its name where no type has that.
+fn edit_link_look(c: &str, m: &Model, key: &str, patch: &Value, links: &mut crate::link::shown::Links) -> Result<(), String> {
+    use crate::link::shown::LinkLook;
+    let of_key = || Guid::parse(key).filter(|g| matches!(m.elements.get(*g), Some(Element::Link(_)))).map(|g| m.guid(g));
+    let named = || {
+        m.lookup().rare("link").find_map(|id| match m.elements.get(id) {
+            Some(Element::Link(l)) if l.name == key => m.elements.guid(id),
+            _ => None,
+        })
+    };
+    let instance = if m.link_types.contains_key(key) { None } else { Some(of_key().or_else(named)) };
+    let was = match instance {
+        None => links.types.get(key),
+        Some(Some(g)) => links.instances.get(&g),
+        Some(None) => {
+            return Err(bad(c, format!("`links`: `{key}` is no link type and no link of the project; `links` lists them")));
+        }
+    };
+    let look = if patch.is_null() {
+        LinkLook::default()
+    } else {
+        let mut now = serde_json::to_value(was.cloned().unwrap_or_default()).map_err(|e| bad(c, e))?;
+        merge(&mut now, patch);
+        serde_json::from_value(now).map_err(|e| bad(c, format!("`links`: `{key}`: {e}")))?
+    };
+    match instance.flatten() {
+        None if look.is_empty() => drop(links.types.remove(key)),
+        None => drop(links.types.insert(key.to_string(), look)),
+        Some(g) if look.is_empty() => drop(links.instances.remove(&g)),
+        Some(g) => drop(links.instances.insert(g, look)),
+    }
+    Ok(())
+}
+
 /// A view's settings as the `graphics` command and the `template` command tell them: the
 /// categories hidden and overridden, and the filters applied.
 fn graphics_reply(g: &Graphics) -> Value {
     let hidden: Vec<&String> = g.categories.iter().filter(|(_, o)| o.hidden).map(|(k, _)| k).collect();
     json!({
-        "hidden": hidden, "categories": g.categories, "filters": g.filters, "layers": g.layers,
+        "hidden": hidden, "categories": g.categories, "filters": g.filters, "layers": g.layers, "links": g.links,
         "phase": g.phase, "phase_filter": g.phase_filter, "options": g.options,
         "scale": g.scale, "detail": g.detail, "visual_style": g.style,
         "discipline": g.discipline, "show_hidden_lines": g.show_hidden_lines,
@@ -13845,6 +13924,7 @@ fn view_template(s: &mut Session, p: &Value) -> R {
         "phase",
         "phase_filter",
         "options",
+        "links",
         "scale",
         "detail",
         "visual_style",
@@ -13891,6 +13971,7 @@ fn view_template(s: &mut Session, p: &Value) -> R {
             phase: resolved.phase.clone(),
             phase_filter: resolved.phase_filter.clone(),
             options: resolved.options.clone(),
+            links: resolved.links.clone(),
             scale: resolved.scale,
             detail: resolved.detail,
             discipline: resolved.discipline,
@@ -20065,7 +20146,7 @@ fn reset_coordinates(s: &mut Session) -> R {
             continue;
         }
         // Where it stands: worked out from its file, else where it stood when it was last loaded, as the project remembers.
-        let (at, angle, raised) = match (m.loaded.get(&l.path), l.placed) {
+        let (at, angle, raised) = match (m.link_source(l), l.placed) {
             (Some(other), _) => crate::link::placement(m, l, other),
             (None, Some(p)) => (p.at, p.angle, p.raised),
             (None, None) => {
@@ -20110,7 +20191,7 @@ fn coordinates(s: &mut Session, p: &Value) -> R {
                 g.specify([ci.at.0, ci.at.1, z], shared);
             }
             Some(Element::Link(l)) => {
-                let other = m.loaded.get(&l.path).ok_or_else(|| bad(c, format!("link `{}` isn't loaded: `reload` it first", l.name)))?;
+                let other = m.link_source(l).ok_or_else(|| bad(c, format!("link `{}` isn't loaded: `reload` it first", l.name)))?;
                 // Where its origin stands here, its shared coordinates are this project's from now on.
                 let (at, angle, dz) = crate::link::placement(m, l, other);
                 let theirs = l.location.as_deref().and_then(|n| other.site_named(n)).unwrap_or(other.site());
@@ -40387,7 +40468,15 @@ pub(crate) fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R 
     let mut hosts = BTreeMap::new();
     for (from, mut e) in copies.into_iter().chain(hosted).chain(on_faces) {
         let door = matches!(e, Element::Door(_));
-        if matches!(e, Element::RefPlane(_) | Element::View3D(_) | Element::DetailView(_) | Element::Section(_) | Element::Elevation(_)) {
+        if matches!(
+            e,
+            Element::RefPlane(_)
+                | Element::View3D(_)
+                | Element::DetailView(_)
+                | Element::Section(_)
+                | Element::Elevation(_)
+                | Element::Link(_)
+        ) {
             names.get_or_insert_with(|| crate::insert::Names::of(m, true)).next(&mut e);
         }
         match &mut e {
@@ -44590,9 +44679,10 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
         .filter(|id| !gone.contains(&m.guid(*id)))
         .filter(|id| {
             let e = m.elements.get(*id);
-            e.and_then(graphics::graphics_of_element)
-                .is_some_and(|g| g.elements.keys().any(|id| gone.contains(id)) || g.linework.iter().any(|l| gone.contains(&l.element)))
-                || e.and_then(crate::underlay::of_element).is_some_and(|u| gone.contains(&u.view))
+            e.and_then(graphics::graphics_of_element).is_some_and(|g| {
+                g.elements.keys().chain(g.links.instances.keys()).any(|id| gone.contains(id))
+                    || g.linework.iter().any(|l| gone.contains(&l.element))
+            }) || e.and_then(crate::underlay::of_element).is_some_and(|u| gone.contains(&u.view))
                 || e.and_then(crate::level_heads::of_element).is_some_and(|h| h.keys().any(|l| gone.contains(l)))
         })
         .collect();
@@ -44622,6 +44712,7 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
         if let Some(g) = m.elements.get_mut(id).and_then(graphics::graphics_mut) {
             g.elements.retain(|id, _| !gone.contains(id));
             g.linework.retain(|l| !gone.contains(&l.element));
+            g.links.forget(&[], &gone);
         }
         if let Some(e) = m.elements.get_mut(id) {
             crate::level_heads::forget(e, &gone);
@@ -44913,6 +45004,7 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
     for g in m.elements.values_mut().filter_map(graphics::graphics_mut) {
         g.elements.retain(|id, _| !gone.contains(id));
         g.linework.retain(|l| !gone.contains(&l.element));
+        g.links.forget(&[], &gone);
     }
     for e in m.elements.values_mut() {
         crate::level_heads::forget(e, &gone);

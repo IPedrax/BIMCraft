@@ -1,5 +1,5 @@
 //! Manage Links, as Revit's dialog lists them: every file the project reads from elsewhere, a tab for each kind, one row for
-//! each file (as Revit lists a link's type, its instances under it), with the path the project keeps, whether it's relative
+//! each file (a link's type, its instances under it), with the path the project keeps, whether it's relative
 //! to the project's file, where it resolves, its status and the elements that place it.
 //!
 //! A link (a BIMCraft project or an IFC) is never in the project's file, only its path; a CAD drawing and a scan are, so an
@@ -55,35 +55,28 @@ fn located(row: &mut Value, project: Option<&Path>, path: &str) -> PathBuf {
     full
 }
 
-/// The links to projects, or with `ifc` to IFC files: one row for each file, its instances the links that read it.
+/// The links to projects, or with `ifc` to IFC files: one row for each link type, its instances the links of it.
 fn links(m: &Model, project: Option<&Path>, ifc: bool) -> Vec<Value> {
-    let mut files: Vec<(String, Vec<Id>, Vec<String>)> = Vec::new();
-    for (id, e) in m.elements.iter() {
-        let Element::Link(l) = e else { continue };
-        let is_ifc = Path::new(&l.path).extension().is_some_and(|x| x.eq_ignore_ascii_case("ifc"));
-        if is_ifc != ifc {
-            continue;
-        }
-        match files.iter_mut().find(|(p, _, _)| *p == l.path) {
-            Some((_, ids, names)) => {
-                ids.push(*id);
-                names.push(l.name.clone());
+    m.link_types
+        .iter()
+        .filter(|(_, t)| Path::new(&t.path).extension().is_some_and(|x| x.eq_ignore_ascii_case("ifc")) == ifc)
+        .map(|(name, t)| {
+            let (mut ids, mut names) = (Vec::new(), Vec::new());
+            for (id, e) in &m.elements {
+                if let Element::Link(l) = e
+                    && l.type_name == *name
+                {
+                    ids.push(*id);
+                    names.push(l.name.clone());
+                }
             }
-            None => files.push((l.path.clone(), vec![*id], vec![l.name.clone()])),
-        }
-    }
-    files
-        .into_iter()
-        .map(|(path, ids, names)| {
-            let name = Path::new(&path).file_stem().map_or_else(|| path.clone(), |s| s.to_string_lossy().into_owned());
             let mut row = json!({"name": name, "instances": ids.len(), "ids": ids, "names": names});
-            let full = located(&mut row, project, &path);
-            let unloaded = ids.iter().any(|id| matches!(m.elements.get(*id), Some(Element::Link(l)) if l.unloaded));
-            let status = if unloaded {
+            let full = located(&mut row, project, &t.path);
+            let status = if t.unloaded {
                 "unloaded"
             } else if !full.is_file() {
                 "not found"
-            } else if m.loaded.contains_key(&path) {
+            } else if m.loaded.contains_key(&t.path) {
                 "loaded"
             } else {
                 "not loaded"

@@ -373,6 +373,8 @@ impl Model {
             routing_settings: _,
             library: _,
             loaded: _,
+            origins: _,
+            link_types: _,
             derived: _,
             code_cache: _,
         } = self;
