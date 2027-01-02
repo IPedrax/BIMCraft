@@ -137,5 +137,16 @@ fn view_tools_pictures() {
         h.hover_at(h.state().screen(P2(4000.0, 3000.0)));
         h.run();
         shot(&mut h, "paste");
+        h.key_press(Key::Escape);
+        h.run();
+        let walls = ids(&h, "wall");
+        let refs = json!([{"id": walls[1]}, {"id": walls[3]}]);
+        let dims: Vec<Id> = [-1000.0, -2000.0]
+            .map(|y| h.state_mut().run("dimension", json!({"refs": refs, "at": [4000, y]})).unwrap()["id"].as_u64().unwrap())
+            .to_vec();
+        h.state_mut().selection = dims;
+        h.state_mut().raise_context();
+        h.run();
+        shot(&mut h, "merge");
     }
 }

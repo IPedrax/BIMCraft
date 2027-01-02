@@ -724,6 +724,8 @@ mod dimension_edit_tests;
 #[cfg(test)]
 mod dimension_tests;
 #[cfg(test)]
+mod dims_merge_tests;
+#[cfg(test)]
 mod drafting_tests;
 #[cfg(test)]
 mod duplicate_tests;

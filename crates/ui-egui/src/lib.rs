@@ -45,6 +45,7 @@ pub mod cowork;
 mod cursor;
 mod curtain;
 mod dialog;
+mod dimension_merge;
 mod dimensions_lost;
 mod dimtypes;
 mod display;
@@ -10012,6 +10013,22 @@ impl BimApp {
                     } else {
                         self.start_dimension_refs_edit();
                     }
+                }
+            });
+        }
+        // Several selected: one string made of them, where their lines are parallel.
+        if let Some(can) = self.dimensions_to_merge() {
+            panel(ui, msg!("Dimension"), |ui| {
+                let tip = msg!(
+                    "Merge Dimension Strings: one string that measures to all the selected ones do, on the line nearest the elements; the gaps between them become dimensions"
+                );
+                let r = ui.add_enabled_ui(can.is_ok(), |ui| big_button(ui, Icon::Dimension, "Merge Dimension Strings", false, tip));
+                let clicked = r.inner.clicked();
+                if let Err(why) = &can {
+                    r.response.on_disabled_hover_text(why.as_str());
+                }
+                if clicked {
+                    self.merge_dimensions();
                 }
             });
         }

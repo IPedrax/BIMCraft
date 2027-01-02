@@ -1639,6 +1639,10 @@ resizes it wherever its references stand — side
 faces, corner handles, end faces or a mix — the wall being nudged until the measured value is reached (`dimension_value`), so face
 corners at joined ends no longer leave it short. Tab over a dimension chain steps through its segments, a click picks one, and Delete takes only that segment out
 (`dimension_segment`): the chains either side stay on their own references, the left keeping the dimension and the right becoming a new one.
+Two or more dimensions selected offer **Merge Dimension Strings**, on the Modify tab and the right-click menu (`merge_dimensions`,
+`dims/merge.rs`), greyed where their lines aren't parallel or they aren't aligned or linear ones of one view: one string measures to all they did, each
+reference once, with the gaps between them as segments, on the line of the one nearest what they measure. Locks and texts follow the
+references they were between; a lock another reference divides, and EQ, are let go, and the status says how many.
 A dimension selected also offers Edit Dimension References on the Modify tab, as its right-click menu does: the lines and points it
 measures to light up, and a click on a lit one takes it out; a click on another face, axis or corner adds it (faces are independent), a
 click in the open confirms and leaves the edit (Enter, or Finish in the Options Bar, too), and Esc or the bar's Cancel cancels. The

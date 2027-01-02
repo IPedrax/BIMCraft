@@ -485,6 +485,7 @@ pub static ALL: &[Capability] = &[
             "dimension_type",
             "dimension_text",
             "dimension_segment",
+            "merge_dimensions",
             "dimension_value",
             "dimension_constraint",
             "measure",

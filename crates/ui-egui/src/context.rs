@@ -135,6 +135,8 @@ pub(crate) enum Action {
     SendBackward,
     /// Edit Dimension References: the selected dimension's references picked again.
     EditDimensionReferences,
+    /// The dimensions selected made one string.
+    MergeDimensions,
     /// Delete Witness Line, on a witness line's grip: what it measures to taken out of the selected dimension.
     DeleteWitnessLine,
     /// Of a curtain wall's mullion picked: every mullion along its grid.
@@ -230,6 +232,7 @@ impl Action {
             Action::SendToBack => msg!("Send to Back"),
             Action::SendBackward => msg!("Send Backward"),
             Action::EditDimensionReferences => msg!("Edit Dimension References"),
+            Action::MergeDimensions => msg!("Merge Dimension Strings"),
             Action::DeleteWitnessLine => msg!("Delete Witness Line"),
             Action::SelectAlongGrid => msg!("Select Along Grid"),
             Action::SplitTruss => msg!("Split Off This Truss"),
@@ -642,6 +645,10 @@ impl BimApp {
                 groups.push(items);
             }
         }
+        // Several dimensions selected: one string made of them.
+        if let Some(can) = self.dimensions_to_merge() {
+            groups.push(vec![Item::new(Action::MergeDimensions, can.is_ok())]);
+        }
         // Nothing selected: the view's own overrides of its elements, for another view or from one.
         if !some && !section_box && self.sketch.is_none() && self.graphic_view().is_some() {
             groups.push(vec![
@@ -824,6 +831,7 @@ impl BimApp {
             Action::SendBackward => self.arrange("backward"),
             Action::Unpin => self.set_pinned(false),
             Action::EditDimensionReferences => self.start_dimension_refs_edit(),
+            Action::MergeDimensions => self.merge_dimensions(),
             Action::DeleteWitnessLine => self.delete_witness_line(),
             Action::Repeat => self.repeat_tool(0),
             Action::Recent(None) | Action::ChangeLevel(None) | Action::LevelHeads(None) => {}

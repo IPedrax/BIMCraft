@@ -239,7 +239,7 @@ How do I tag elements and note them with keynotes?
 
 How do I dimension a drawing, hold a dimension and note heights, slopes and coordinates?
 
-- Commands: `dimension`, `dimension_3d`, `dimension_type`, `dimension_text`, `dimension_segment`, `dimension_value`, `dimension_constraint`, `measure`, `spot`, `spot_elevation_type`, `spot_slope`, `spot_coordinate`, `spot_coordinate_type`, `north_arrow`, `level_type`, `level_head`, `arrange`
+- Commands: `dimension`, `dimension_3d`, `dimension_type`, `dimension_text`, `dimension_segment`, `merge_dimensions`, `dimension_value`, `dimension_constraint`, `measure`, `spot`, `spot_elevation_type`, `spot_slope`, `spot_coordinate`, `spot_coordinate_type`, `north_arrow`, `level_type`, `level_head`, `arrange`
 - Docs: `docs/areas/views-and-graphics.md`
 
 ## text-and-lines

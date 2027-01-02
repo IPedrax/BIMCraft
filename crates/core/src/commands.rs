@@ -3551,6 +3551,17 @@ pub static ALL: &[Command] = &[
         dimension_segment,
     ),
     edit(
+        "merge_dimensions",
+        ui_msg!("Merge Dimension Strings"),
+        &[],
+        "{ids: [id, id, …]} makes one string of aligned or linear dimensions of one view whose lines are parallel. It measures to \
+         everything they did, each reference once, and the gaps between them become segments. Its line is that of the dimension \
+         nearest what they measure, which stays, with its type; the others go. Locks and texts follow the references they were \
+         between; a lock another reference now divides, and EQ, are let go. Returns {id, deleted, values, released: how many locks \
+         and equalities went}",
+        merge_dimensions,
+    ),
+    edit(
         "dimension_text",
         ui_msg!("Dimension Text"),
         &[],
@@ -42734,6 +42745,23 @@ fn dimension_segment(s: &mut Session, p: &Value) -> R {
         reply["right_values"] = json!(values.into_iter().map(hundredth).collect::<Vec<_>>());
     }
     Ok(reply)
+}
+
+/// Merge Dimension Strings (see the catalog entry).
+fn merge_dimensions(s: &mut Session, p: &Value) -> R {
+    let c = "merge_dimensions";
+    only(c, p, &["ids"])?;
+    let ids = ids_param(c, &s.model, p)?;
+    refuse_pinned(c, &s.model, &ids, "merge")?;
+    let made = crate::dims::merge::merge(&s.model, &ids).map_err(|e| bad(c, e))?;
+    let m = s.model_mut();
+    for id in &made.gone {
+        m.elements.remove(*id);
+    }
+    m.elements.insert(made.id, Element::Dimension(made.dimension));
+    let now = current_dimension(s, c, made.id)?;
+    let values = s.model.dimension_values(&now).into_iter().map(hundredth).collect::<Vec<_>>();
+    Ok(json!({"id": made.id, "deleted": made.gone, "values": values, "released": made.released}))
 }
 
 /// Element `id` moved `by` in plan, as `move` moves it: what keeps a dimension's constraints.
