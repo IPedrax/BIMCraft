@@ -3390,6 +3390,7 @@ fn hostile_params_never_panic_or_break_the_model() {
     // A sloped reference plane and a work plane-based component on it, after the roof, so that no id moves; and the payloads
     // that name them.
     targeted.extend(crate::work_plane_tests::sweep_payloads(&mut base));
+    targeted.extend(crate::transfer_tests::sweep_payloads());
     targeted.extend(crate::rehost_tests::sweep_payloads(&mut base));
     targeted.extend(crate::key_tables::tests::sweep_payloads(&mut base));
     // A profile family and two joined walls, and the payloads that sweep them.

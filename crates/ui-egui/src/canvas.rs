@@ -4359,6 +4359,8 @@ impl BimApp {
             || self.tool == Tool::Modify
                 && local.is_some_and(|q| self.canvas.witnesses.on_grip(pos(rect.min, q)) || on_revision_grip(pos(rect.min, q)));
         let rehosting = self.rehosting_component();
+        // The eyedropper or the syringe, while its keys are held: a click is its own, whatever tool is in hand.
+        let transfer = self.transfer_keys(click_modifiers(ui));
         let c = &mut self.canvas;
         // How near the cursor a dimension's reference line must be, mm.
         let near = 2.0 * f64::from(PICK) / view.scale;
@@ -4373,6 +4375,9 @@ impl BimApp {
         let dim_prefer = self.dim_prefer;
         let refs_edited = self.dimension_refs_edit.as_ref().map(|e| e.refs.clone());
         let under_at = |q: (f32, f32)| {
+            if transfer.is_some() {
+                return d.pick(q, PICK);
+            }
             if outline_walls {
                 return d.pick_all(q, PICK).into_iter().find(|id| model.wall(*id).is_some());
             }
@@ -4775,7 +4780,7 @@ impl BimApp {
         {
             return;
         }
-        let double_clicked = !from_reference && response.double_clicked();
+        let double_clicked = !from_reference && transfer.is_none() && response.double_clicked();
         // A double click on a section's or an elevation's mark opens its view, as in Revit; on a note, writes in it.
         // A reference section's mark opens the section it refers to.
         if double_clicked && let Some(id) = hovered.and_then(|id| model.section_opened(id)) {
@@ -4817,6 +4822,7 @@ impl BimApp {
         // On a dimension, its text: the number under the cursor's, as Revit's Dimension Text. The widget over a selected
         // dimension's number may take the click, so the pointer's own double click counts too.
         if (double_clicked || ui.input(|i| i.pointer.button_double_clicked(PointerButton::Primary)))
+            && transfer.is_none()
             && !writing
             && let (Some(q), Some(Element::Dimension(dim))) = (local, hovered.and_then(|id| model.elements.get(id)))
             && let Some(id) = hovered
@@ -4856,7 +4862,9 @@ impl BimApp {
             // What lay under the press, which the hand may have left by the time the button came up. Walls' Outline's
             // Ctrl click always looks again: its hover was taken without Ctrl, when a wall was not what it sought.
             let found = if Some(q) == local && !outline_walls { hovered } else { under_at(q) };
-            if from_reference {
+            if let Some(transfer) = transfer.filter(|_| !from_reference) {
+                self.transfer_click(transfer, d.pick(q, PICK));
+            } else if from_reference {
                 let base = self.snap_point(&model, level, &view, q, &[], false);
                 let panel = self.new_origin_table();
                 self.from_snap = Some(FromSnap::Origin { base, panel: Some(panel) });
@@ -5408,7 +5416,8 @@ impl BimApp {
             let scene = Scene { p: &p, m: &model, d: &d, place: d.place, level, key, v: &view };
             if from_reference {
                 self.found(&scene, q, &[], false);
-            } else {
+            } else if transfer.is_none() {
+                // The eyedropper's click is on an element, not at a point: no snap is marked for it.
                 self.preview(&scene, q, hovered, mods.shift);
             }
         } else {

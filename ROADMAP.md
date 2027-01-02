@@ -262,7 +262,7 @@ category (0.9), more curtain wall patterns (0.6), the audit trail (1.x, step 2) 
 
 | Item | Size | Notes |
 |---|---|---|
-| Pick up and inject settings, as Archicad's pipette and syringe: take everything an element is set to and give it to others or to the next one drawn, choosing which settings go | M | ~~Match Properties~~ (MA) gives the type alone |
+| Pick up and inject settings, as Archicad's pipette and syringe: ~~take everything an element is set to and give it to others or to the next one drawn, by a click in the window~~ ([settings alone](docs/areas/copy-paste.md#settings-alone)), choosing which settings go | M | ~~Match Properties~~ (MA) gives the type alone; the commands take the settings to give, so a front end can leave some out |
 | Drawing by a reference, as Archicad's relative construction: parallel, perpendicular, at an offset or along the bisector of a picked edge, and an edge's points at halves, thirds, a percentage or a distance | M | ~~Perpendicular snaps and guides along and square to a marked edge~~ are in; divisions, bisectors and a mode that holds are not |
 | Saved selection sets: a selection named, kept in the project, called back, added to and used by filters, schedules and clash checks | S | ~~Filter on a selection~~ is in |
 | Plot boundary by coordinates in one step: a table of survey coordinates typed or pasted, one corner made the origin and the project's coordinates acquired from it | S | `property_line` takes points in millimetres of the project, and `specify_coordinates` is a step of its own |

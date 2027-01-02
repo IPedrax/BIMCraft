@@ -2183,6 +2183,9 @@ Over a view, the pointer says which tool is in hand (`cursor.rs` in `crates/ui-e
 - **A tool that cuts** (Split, a wall sweep's Modify Returns): a craft knife leaning up and to the right, alone, the tip
   of its blade the point that clicks. A new cutting tool takes it too.
 
+While Alt is held, or Ctrl and Alt (⌘ and Option on a Mac), the symbol is the eyedropper's or the syringe's wherever a click would be
+theirs, even with the symbols turned off ([settings alone](copy-paste.md#settings-alone)).
+
 The arrow is the system's own, so it differs from one system to the next and moves with the hand. The crosshair and the
 knife are pictures of ours, drawn in code (`cursor/image.rs`: black with a white rim, so one picture reads on a light and
 a dark view) and handed to the system as real cursors (`Context::set_cursor_image`), so they too move with the hand and

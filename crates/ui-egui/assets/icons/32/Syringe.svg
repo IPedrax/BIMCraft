@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
+<title>Syringe</title>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M3.50 60.50 L16.17 47.83" stroke="#8C95A3" stroke-width="3"/>
+<path d="M36.57 23.20 L47.83 11.94 L52.06 16.17 L40.80 27.43Z" fill="#8DA3C3" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M8.78 41.85 L32.70 17.93 L46.07 31.30 L22.15 55.22Z" fill="#8DA3C3" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M8.78 41.85 L22.85 27.78 L36.22 41.15 L22.15 55.22Z" fill="#3A88EE" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M28.13 16.17 L32.35 11.94 L52.06 31.65 L47.83 35.87Z" fill="#546782" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M42.20 7.72 L46.43 3.50 L60.50 17.57 L56.28 21.80Z" fill="#6D81A2" stroke="#1F2021" stroke-width="2.0"/>
+</g>
+</svg>

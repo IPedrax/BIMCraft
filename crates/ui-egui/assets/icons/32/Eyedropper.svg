@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
+<title>Eyedropper</title>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M3.50 58.11 L6.56 47.73 L31.21 23.09 L40.91 32.79 L16.27 57.44 L5.89 60.50Z" fill="#8DA3C3" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M3.50 58.11 L6.56 47.73 L20.00 34.29 L29.71 44.00 L16.27 57.44 L5.89 60.50Z" fill="#3A88EE" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M33.07 17.49 L44.27 6.28 L47.36 4.22 L51.00 3.50 L54.63 4.22 L57.72 6.28 L59.78 9.37 L60.50 13.00 L59.78 16.64 L57.72 19.73 L46.51 30.93Z" fill="#6D81A2" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M25.23 18.61 L30.46 13.38 L50.62 33.54 L45.39 38.77Z" fill="#546782" stroke="#1F2021" stroke-width="2.0"/>
+</g>
+</svg>

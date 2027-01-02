@@ -233,7 +233,9 @@ impl BimApp {
         if !self.canvas.over_view {
             return;
         }
-        let cursor = self.tool_cursor();
+        // The eyedropper's and the syringe's keys say whose the click is, whatever the tool.
+        let transfer = self.transfer_keys(ui.input(|i| i.modifiers));
+        let cursor = transfer.map_or_else(|| self.tool_cursor(), |t| Cursor::Symbol(t.icon()));
         if cursor == Cursor::Plain || ui.ctx().output(|o| o.cursor_icon) != CursorIcon::Default {
             return;
         }
@@ -250,7 +252,7 @@ impl BimApp {
                     ui.ctx().set_cursor_image(Some(self.pointer_pictures.get(picture, scale)));
                 }
             }
-            Cursor::Symbol(icon) if self.tool_symbol => {
+            Cursor::Symbol(icon) if self.tool_symbol || transfer.is_some() => {
                 let rect = Rect::from_min_size(at + OFFSET, vec2(SYMBOL, SYMBOL));
                 // On a sheet the ground is the desk round the paper or the paper, both light enough for the panels' ink.
                 let (ink, ground) = match self.sheet {
