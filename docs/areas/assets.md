@@ -45,7 +45,8 @@ picture is drawn once, on a thread. Add hands the library read to the command (`
 
 `delete_assets {<kind>: [names], …}` takes assets out (the Asset Manager's Delete, on the checked ones or the one picked): refused,
 naming up to three users, for one something uses that isn't among those named, so a line style and its own pattern go
-together. One undo step.
+together. One undo step. Each type's own command with `delete` (`line_style`, `filled_region_type`, `text_type`, …) ends its checks
+with the same list (`unused` in `commands.rs`), so a family's symbol or a view's overrides keep what they are drawn in there too.
 
 Families and types are listed too (`assets::LISTED`), each with its `category`, a family with its `types`. What names one is
 read off the same list (`names.rs`), and a test holds the rows against `Model::lib_refs_mut`. `export_assets` and

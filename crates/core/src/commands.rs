@@ -13905,6 +13905,7 @@ fn view_phase_filter(s: &mut Session, p: &Value) -> R {
         if let Some(t) = m.view_templates.iter().find(|(_, t)| t.graphics.phase_filter.as_ref() == Some(&name)) {
             return Err(bad(c, format!("`{name}` is the phase filter of view template `{}`; give it another first", t.0)));
         }
+        unused(c, &s.model, &LibKind::PhaseFilter, &name)?;
         s.model_mut().phase_filters.remove(&name);
         return Ok(json!({"name": name, "deleted": true}));
     }
@@ -25699,6 +25700,7 @@ fn viewport_type(s: &mut Session, p: &Value) -> R {
         if m.viewport_types.len() <= 1 {
             return Err(bad(c, format!("`{name}` is the last viewport type: a viewport needs one; make another first")));
         }
+        unused(c, &s.model, &LibKind::ViewportType, &name)?;
         s.model_mut().viewport_types.remove(&name);
         return Ok(json!({"deleted": name}));
     }
@@ -25957,6 +25959,7 @@ fn text_type(s: &mut Session, p: &Value) -> R {
         if let Some((tag, _)) = m.tag_types.iter().find(|(_, t)| t.letters_in(&name)) {
             return Err(bad(c, format!("tag type `{tag}` is lettered in `{name}`; give it another text type first")));
         }
+        unused(c, m, &LibKind::TextType, &name)?;
         m.text_types.remove(&name);
         m.standard_text_type_changed(&name, None);
         return Ok(json!({"deleted": name}));
@@ -26201,6 +26204,7 @@ fn dimension_type(s: &mut Session, p: &Value) -> R {
         if m.dimension_types.remove(&name).is_none() {
             return Err(bad(c, format!("there's no dimension type `{name}`")));
         }
+        unused(c, m, &LibKind::DimensionType, &name)?;
         return Ok(json!({"deleted": name}));
     }
     let t = match (m.dimension_types.get(&name), name_param(c, p, "like")?) {
@@ -26273,6 +26277,7 @@ fn grid_type(s: &mut Session, p: &Value) -> R {
         if m.grid_types.len() <= 1 {
             return Err(bad(c, "it's the last grid type: a grid needs one; make another first"));
         }
+        unused(c, m, &LibKind::GridType, &name)?;
         m.grid_types.remove(&name);
         return Ok(json!({"deleted": name}));
     }
@@ -26377,6 +26382,7 @@ fn section_type(s: &mut Session, p: &Value) -> R {
         if m.section_types.len() <= 1 {
             return Err(bad(c, "it's the last section type: a section needs one; make another first"));
         }
+        unused(c, m, &LibKind::SectionType, &name)?;
         m.section_types.remove(&name);
         m.standard_section_type_changed(&name, None);
         return Ok(json!({"deleted": name}));
@@ -26464,6 +26470,7 @@ fn elevation_type(s: &mut Session, p: &Value) -> R {
         if m.elevation_types.len() <= 1 {
             return Err(bad(c, "it's the last elevation type: an elevation needs one; make another first"));
         }
+        unused(c, m, &LibKind::ElevationType, &name)?;
         m.elevation_types.remove(&name);
         m.standard_elevation_type_changed(&name, None);
         return Ok(json!({"deleted": name}));
@@ -26695,6 +26702,7 @@ fn spot_coordinate_type(s: &mut Session, p: &Value) -> R {
         if m.spot_coordinate_types.remove(&name).is_none() {
             return Err(bad(c, format!("there's no spot coordinate type `{name}`")));
         }
+        unused(c, m, &LibKind::SpotCoordinateType, &name)?;
         return Ok(json!({"deleted": name}));
     }
     let t = match (m.spot_coordinate_types.get(&name), name_param(c, p, "like")?) {
@@ -26788,6 +26796,7 @@ fn spot_elevation_type(s: &mut Session, p: &Value) -> R {
             return Err(bad(c, format!("there's no spot elevation type `{name}`")));
         }
         m.standard_spot_type_changed(&name, None);
+        unused(c, m, &LibKind::SpotElevationType, &name)?;
         return Ok(json!({"deleted": name}));
     }
     let t = match (m.spot_elevation_types.get(&name), name_param(c, p, "like")?) {
@@ -26874,6 +26883,7 @@ fn level_type(s: &mut Session, p: &Value) -> R {
             return Err(bad(c, format!("there's no level type `{name}`")));
         }
         m.standard_level_type_changed(&name, None);
+        unused(c, m, &LibKind::LevelType, &name)?;
         return Ok(json!({"deleted": name}));
     }
     let t = match (m.level_types.get(&name), name_param(c, p, "like")?) {
@@ -42943,6 +42953,15 @@ fn rename(s: &mut Session, p: &Value) -> R {
     Ok(out)
 }
 
+/// Refuse to delete the entry `name` of `kind` while anything names it: a family's symbol, a group's member, a template. Each
+/// type's own command ends its checks with this one, read off the list of names, so none misses a user it doesn't know of.
+fn unused(c: &str, m: &Model, kind: &LibKind, name: &str) -> Result<(), String> {
+    match crate::used_by::refusal_but_standards(m, kind, name) {
+        Some(by) => Err(bad(c, format!("{} `{name}` is used by {by}: change or delete what uses it first", kind.label()))),
+        None => Ok(()),
+    }
+}
+
 fn delete_type(s: &mut Session, p: &Value) -> R {
     let c = "delete_type";
     let m = &s.model;
@@ -45083,6 +45102,7 @@ fn line_pattern(s: &mut Session, p: &Value) -> R {
         if let Some((user, _)) = m.object_styles.iter().find(|(_, st)| st.pattern.as_deref() == Some(&*name)) {
             return Err(bad(c, format!("`{name}` is object style `{user}`'s pattern; give it another first")));
         }
+        unused(c, m, &LibKind::LinePattern, &name)?;
         m.line_patterns.remove(&name);
         return Ok(json!({"deleted": name}));
     }
@@ -45159,6 +45179,7 @@ fn line_style(s: &mut Session, p: &Value) -> R {
         if let Some((style, _)) = m.schedule_styles.iter().find(|(_, s)| s.uses_line_style(&name)) {
             return Err(bad(c, format!("schedule style `{style}` uses line style `{name}`; give it another first")));
         }
+        unused(c, m, &LibKind::LineStyle, &name)?;
         m.line_styles.remove(&name);
         return Ok(json!({"deleted": name}));
     }
@@ -45512,6 +45533,7 @@ fn fill_pattern(s: &mut Session, p: &Value) -> R {
         if let Some((user, _)) = m.materials.iter().find(|(_, x)| shows(x)) {
             return Err(bad(c, format!("material `{user}` shows `{name}`; give it another first")));
         }
+        unused(c, m, &LibKind::FillPattern, &name)?;
         return Ok(json!({"deleted": name}));
     }
     let mut pattern = match (m.fill_patterns.get(&name), absent(p.get("lines")) && absent(p.get("target"))) {
@@ -45817,6 +45839,7 @@ fn filled_region_type(s: &mut Session, p: &Value) -> R {
         if let Some((id, _)) = m.elements.iter().find(|(_, e)| matches!(e, Element::FilledRegion(r) if r.type_name == name)) {
             return Err(bad(c, format!("filled region {id} is of `{name}`; give it another type first")));
         }
+        unused(c, m, &LibKind::FilledRegionType, &name)?;
         return Ok(json!({"deleted": name}));
     }
     let mut t = m.region_types.get(&name).cloned().unwrap_or_default();

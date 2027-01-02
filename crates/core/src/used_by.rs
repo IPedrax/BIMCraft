@@ -67,7 +67,18 @@ pub(crate) fn used_by(m: &Model, kind: &Kind, target: &str) -> Vec<UsedBy> {
 
 /// The users in a message, `component 100234 (…), section type Section 1 (heading family) and 2 more`; none when nothing uses it.
 pub(crate) fn refusal(m: &Model, kind: &Kind, target: &str) -> Option<String> {
-    let list = used_by(m, kind, target);
+    message(m, &used_by(m, kind, target))
+}
+
+/// [`refusal`] for a type's own command (`line_style`, `text_type`, …), which takes the type out of the project's standard
+/// too: a standard's copy of it is no reason to keep it.
+pub(crate) fn refusal_but_standards(m: &Model, kind: &Kind, target: &str) -> Option<String> {
+    let mut list = used_by(m, kind, target);
+    list.retain(|u| !matches!(&u.user, User::Entry { kind: Kind::Standard, .. }));
+    message(m, &list)
+}
+
+fn message(m: &Model, list: &[UsedBy]) -> Option<String> {
     if list.is_empty() {
         return None;
     }
