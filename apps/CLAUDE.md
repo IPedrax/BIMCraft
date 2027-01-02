@@ -7,6 +7,8 @@ tools run the same commands. Neither adds behaviour of its own: a feature is a c
 
 - Only the desktop reaches the network, for what the root rule lists; the CLI and the MCP server never do (a test reads every
   manifest). They run plugins from a folder read without a network (`bimcraft_plugin::load`).
+- On macOS the app's menu is ours (`mac_menu.rs`): winit's Quit ends the program at once, and ours asks about unsaved changes, as
+  the Dock's does. AppKit's `terminate:` must not come back into it.
 - `bimcraft --cowork-host NAME` hosts Co-Work with no window (`headless.rs`; [Co-Work](../docs/areas/cowork.md)): the one way the
   desktop binary serves without its window, through `bimcraft-cowork` as the window does.
 - The desktop listens only when asked (`--control PORT`, or File > Settings > Agents), only on 127.0.0.1, and lets in only a connection that

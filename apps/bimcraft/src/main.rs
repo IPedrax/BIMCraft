@@ -17,6 +17,8 @@ use bimcraft_ui_egui::{BimApp, Status, lang, software};
 use serde_json::json;
 
 mod headless;
+#[cfg(target_os = "macos")]
+mod mac_menu;
 mod startup;
 mod wgpu_log;
 
@@ -517,6 +519,10 @@ fn apple_events(app: &mut BimApp, ctx: &eframe::egui::Context, inbox: fmv_macos_
     use bimcraft_ui_egui::OsEvent;
     use fmv_macos_events::Event;
     let ctx = ctx.clone();
+    let menu = mac_menu::AppMenu::install(&ctx);
+    if let Err(e) = &menu {
+        log::warn!("the app's menu couldn't be made: {e}");
+    }
     inbox.set_wake(move || ctx.request_repaint());
     app.os_events = Some(Box::new(move || {
         let mut events = Vec::new();
@@ -525,6 +531,9 @@ fn apple_events(app: &mut BimApp, ctx: &eframe::egui::Context, inbox: fmv_macos_
                 Event::Open(paths) => events.extend(paths.into_iter().map(OsEvent::Open)),
                 Event::Quit => events.push(OsEvent::Quit),
             }
+        }
+        if menu.as_ref().is_ok_and(mac_menu::AppMenu::quit) {
+            events.push(OsEvent::Quit);
         }
         events
     }));

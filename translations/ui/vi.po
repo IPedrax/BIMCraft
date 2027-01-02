@@ -29235,7 +29235,7 @@ msgstr ""
 msgid "Profiles"
 msgstr ""
 
-#: apps/bimcraft/src/main.rs:503
+#: apps/bimcraft/src/main.rs:505
 #: crates/core/src/schedule/belongs.rs:42
 #: crates/ui-egui/src/central.rs:394
 #: crates/ui-egui/src/leveltypes.rs:29
