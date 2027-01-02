@@ -309,7 +309,8 @@ still (round 5, section 10). *The hover tint:* the element under the pointer is 
 only when the element under the pointer changes (`App::orbit_tint_hovered`), in a section's picture too. *The section box:* the top bar's Section Box button and BX turn it on and off
 (`section_box`, fitted round the model the first time); it is drawn over the picture as a frame with a square on each face's middle (`paint::section_box_frame`, from the camera as it is
 now), and a drag of a square moves that face along its axis (`Camera::along`, `move_box_face`: the frame follows the pointer, the cut and the project's box change when it is let go, one
-`section_box`). *Handles:* the wall or column selected alone has its handles (`handles::of`): a wall's two ends and its top and base, a column's place, top and base; a drag moves an end
+`section_box`). Hidden in its view (`graphics` with `sectionbox` or the view's own id, or Hide Category for now), neither is drawn or taken and the cut stays
+(`App::orbit_box_hidden`, over `Views::drawn`, the model the view was drawn from); Reveal Hidden Elements draws them. *Handles:* the wall or column selected alone has its handles (`handles::of`): a wall's two ends and its top and base, a column's place, top and base; a drag moves an end
 over the plane of its height (to 10 mm), a top or base up or down its plumb line landing on a level within reach (`handles::settled`), the element drawn as it would stand
 (`handles::preview`), and `handles::command` runs when it is let go (`move` or `modify`). Esc, or a cancelled press, lets a held grip go. Not here: Linked 3D View, the faces typed
 in Properties, the snaps a plan lends a dragged end, the level and window grips (in a 3D view the core has no handles for them; sections and plans have them, section 13), the ViewCube. The cut while a face is dragged and fly mode are round 5's.

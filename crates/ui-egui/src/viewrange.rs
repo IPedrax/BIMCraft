@@ -1,9 +1,11 @@
 //! View Range, as Revit's dialog: a plan's four planes, each a level it is measured from and an offset over it, under a
-//! picture of what each plane does (`assets/help/view-range.jpg`). The Properties palette's View Range row (Edit…) opens it
+//! picture of what each plane does ([`picture`]). The Properties palette's View Range row (Edit…) opens it
 //! on the plans it shows, and a view template's View Range row on the template's draft. One plan's planes are measured from
 //! levels by name (its own for the cut plane), or Unlimited; plans picked together, and a template, from the level of each
 //! plan (Associated Level, the level above or below), or Unlimited. OK and Apply run `modify` on the plans; the core keeps the
-//! planes in order and says which is out of place against which.
+//! planes in order, and the dialog says which is out of place against which in the interface's language.
+
+mod picture;
 
 use bimcraft_core::model::{Element, Guid, Id, Model};
 use bimcraft_core::view_range::{Base, Plane, ViewRange};
@@ -16,7 +18,7 @@ use crate::lang::{t, tf};
 use crate::popup::Modal;
 use crate::style::pal;
 
-/// The picture the dialog shows: the four planes in a section through a house, and what each does.
+/// The picture the dialog shows, without its words ([`picture::words`]): the four planes in a section through a house, and a card.
 const PICTURE: &[u8] = include_bytes!("../../../assets/help/view-range.jpg");
 /// How wide the picture is shown, points.
 const PICTURE_W: f32 = 700.0;
@@ -134,8 +136,9 @@ impl RangeForm {
         let size = picture.resolution_vec2();
         let shown = vec2(PICTURE_W, PICTURE_W * size.y / size.x.max(1.0));
         ui.vertical_centered(|ui| {
-            ui.add(egui::Image::new((picture.id(), shown)).corner_radius(4.0))
-                .on_hover_text(t("Top, Cut Plane, Bottom and View Depth, in a section through a house"));
+            let r = ui.add(egui::Image::new((picture.id(), shown)).corner_radius(4.0));
+            picture::words(&ui.painter_at(r.rect), r.rect);
+            r.on_hover_text(t("Top, Cut Plane, Bottom and View Depth, in a section through a house"));
         });
         ui.add_space(8.0);
         let mode = self.mode;
@@ -185,6 +188,33 @@ fn label(p: Plane) -> &'static str {
         Plane::Bottom => msg!("Bottom"),
         Plane::Depth => msg!("View Depth"),
     }
+}
+
+/// Where plane `p` of range `r` is in a plan of `level`: its height, and what it is measured from and how far over it.
+fn whereabouts(m: &Model, level: Guid, r: &ViewRange, p: Plane) -> String {
+    let (base, offset) = r.plane(p);
+    // The plan's own level by its name, as the form has it.
+    let from = base_name(m, if base == Base::Associated { Base::Level(level) } else { base });
+    let sign = if offset < 0.0 { "" } else { "+" };
+    format!("{}, {from} {sign}{}", m.with_unit(m.plane_height(level, r, p)), m.with_unit(offset))
+}
+
+/// What is wrong with range `r` in a plan of `level`, in the interface's language: the plane out of place, the one it crosses,
+/// where each is, and what to do. The core refuses the same in English, which agents read.
+fn out_of_order(m: &Model, level: Guid, r: &ViewRange) -> Option<String> {
+    let (upper, lower) = m.range_clash(level, r)?;
+    // Only an unlimited bottom can be out of order without a height: every view depth but an unlimited one is over it.
+    if m.plane_height(level, r, upper).is_infinite() {
+        return Some(t("The bottom is unlimited, so the view depth can't stop above it: set the view depth to Unlimited too.").to_string());
+    }
+    let template = match upper {
+        Plane::Top => msg!("The cut plane ({}) is above the top ({}): lower the cut plane or raise the top."),
+        Plane::Cut => msg!("The bottom ({}) is above the cut plane ({}): lower the bottom or raise the cut plane."),
+        Plane::Bottom | Plane::Depth => {
+            msg!("The view depth ({}) is above the bottom ({}): lower the view depth or raise the bottom.")
+        }
+    };
+    Some(tf(template, &[&whereabouts(m, level, r, lower), &whereabouts(m, level, r, upper)]))
 }
 
 /// The picture, as a texture.
@@ -291,6 +321,18 @@ impl BimApp {
         };
         if views.iter().all(|v| self.session.model.view_range_of(*v) == range) {
             return true;
+        }
+        let m = &self.session.model;
+        let wrong = views.iter().find_map(|v| {
+            let why = out_of_order(m, m.guid(m.plan_level(*v)?), &range)?;
+            // Of several plans, which one.
+            Some(if views.len() > 1 { format!("{}: {why}", m.view_name(*v).unwrap_or_default()) } else { why })
+        });
+        if wrong.is_some() {
+            if let Some(d) = self.view_range_dialog.as_mut() {
+                d.error = wrong;
+            }
+            return false;
         }
         if self.run("modify", json!({"ids": views, "view_range": range_json(&range)})).is_some() {
             if let Some(d) = self.view_range_dialog.as_mut() {

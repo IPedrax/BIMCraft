@@ -1,20 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>ModelByCode</title>
-<g transform="translate(-0.33 -1.03) scale(1.3900)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M2 8.5 L15.5 8.5 L15.5 22 L2 22 Z"/>
-<path d="M2 8.5 L8 2.5 L21.5 2.5 L15.5 8.5"/>
-<path d="M21.5 2.5 L21.5 16 L15.5 22"/>
-</g>
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M5.9 11.75 C4.9 11.75 5.9 15.25 4.4 15.25"/>
-<path d="M4.4 15.25 C5.9 15.25 4.9 18.75 5.9 18.75"/>
-<path d="M11.6 11.75 C12.6 11.75 11.6 15.25 13.1 15.25"/>
-<path d="M13.1 15.25 C11.6 15.25 12.6 18.75 11.6 18.75"/>
-<path d="M7.95 12.5 L7.55 18"/>
-<path d="M9.95 12.5 L9.55 18"/>
-<path d="M6.65 14.25 L10.85 14.25"/>
-<path d="M6.45 16.25 L10.65 16.25"/>
+<g transform="translate(32 32) scale(0.98) translate(-32 -32)">
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M25.82 61.50 L5.59 51.39 L5.59 18.80 L25.82 28.91Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M25.82 61.50 L58.41 45.20 L58.41 12.61 L25.82 28.91Z" fill="#2D70CB" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M25.82 28.91 L58.41 12.61 L38.18 2.50 L5.59 18.80Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M36.50 32.56 L30.88 42.68 L36.50 47.17" stroke="#FFFFFF" stroke-width="2.7"/>
+<path d="M47.73 26.94 L53.35 31.44 L47.73 41.55" stroke="#FFFFFF" stroke-width="2.7"/>
+<path d="M44.36 26.94 L39.87 47.17" stroke="#FFFFFF" stroke-width="2.7"/>
 </g>
 </g>
 </svg>

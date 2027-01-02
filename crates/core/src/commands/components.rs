@@ -753,6 +753,7 @@ pub(super) fn component_place(s: &mut Session, p: &Value) -> R {
             fitting: None,
             in_box: None,
             adaptive: None,
+            hangs: None,
             family: family_name.clone(),
             type_name: type_name.clone(),
             level,

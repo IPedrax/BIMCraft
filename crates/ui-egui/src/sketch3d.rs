@@ -164,10 +164,11 @@ impl BimApp {
             Of::Profile(id) => Surface::of_wall(&self.session.model, id),
             Of::Region { view, .. } if sheet == Sheet::Section(view) => Surface::of_view(&self.session.model, view),
             _ if sheet != Sheet::View3D => None,
-            Of::Edit(id) => self.session.model.sketch_plane(id).map(Surface::Plan),
+            Of::Edit(id) => self.session.model.sketch_plane(id).map(Surface::Plan).or_else(|| self.creeper_face()),
             Of::RailingPath(id) => crate::railingtype::path_plane(&self.session.model, id).map(Surface::Plan),
             Of::HedgeLine(id) => self.hedge_plane(id).map(Surface::Plan),
             Of::RoofProfile(id) => workplane::roof_profile(&self.session.model, id).map(Surface::Profile),
+            Of::Creeper(_) => self.creeper_face(),
             _ => sk.surface.map(Surface::Plan),
         }
     }
@@ -187,7 +188,8 @@ impl BimApp {
         if let Of::Profile(id) = sk.of {
             return on_lines(&crate::profile::traces(m, id));
         }
-        if matches!(sk.of, Of::RoofProfile(_)) {
+        // A creeper on a surface that isn't level is in the plane's own axes too.
+        if matches!(sk.of, Of::RoofProfile(_) | Of::Creeper(_) | Of::Edit(_)) && matches!(plane.surface, Surface::Profile(_)) {
             return on_lines(&[]);
         }
         // A region in a section or an elevation: on what the view draws of its own, its levels and grids, and the sketch's
@@ -209,7 +211,8 @@ impl BimApp {
             | Of::Toposolid(level)
             | Of::Hardscape(level)
             | Of::PlantingArea(level)
-            | Of::Hedge(level) => (Some(level), None),
+            | Of::Hedge(level)
+            | Of::Creeper(level) => (Some(level), None),
             Of::Subdivide(id) | Of::SplitToposolid(id) | Of::FloorOnGround(id) | Of::HardscapeCentreline(id) | Of::HardscapeArea(id) => {
                 (m.elements.get(id).and_then(|e| m.level_of(e)).and_then(|g| m.elements.id(g)), None)
             }
@@ -260,6 +263,9 @@ impl BimApp {
         tab: bool,
     ) {
         let m = std::sync::Arc::clone(&self.session.model);
+        // What Pick Walls and Pick Lines take is a plan's: nothing of it lies on a creeper's own plane.
+        let leaning = matches!(plane.surface, Surface::Profile(_)) && self.creeper_face().is_some();
+        let under = under.filter(|_| !leaning);
         let (hover, latest, shift) =
             ui.input(|i| (i.pointer.hover_pos().filter(|_| response.hovered()), i.pointer.latest_pos(), i.modifiers.shift));
         // A held grip let go: every end there moves to where it went, snapped; a quick one was a click, and moves nothing.

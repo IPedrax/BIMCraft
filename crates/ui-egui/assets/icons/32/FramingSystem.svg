@@ -1,23 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>FramingSystem</title>
-<g fill="none" stroke="#353535" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
-<path d="M14.6 5.2L29.39 13.02L28.09 13.71L13.29 5.89Z" fill="#f4f4f2" stroke-width="1"/>
-<path d="M13.29 5.89L28.09 13.71L28.09 16.71L13.29 8.89Z" fill="#b3b3b1" stroke-width="1"/>
-<path d="M29.39 13.02L28.09 13.71L28.09 16.71L29.39 16.02Z" fill="#dededc" stroke-width="1"/>
-<path d="M13.29 5.89L14.6 6.58L5.03 11.64L3.72 10.95Z" fill="#f4f4f2" stroke-width="1"/>
-<path d="M3.72 10.95L5.03 11.64L5.03 14.64L3.72 13.95Z" fill="#b3b3b1" stroke-width="1"/>
-<path d="M14.6 6.58L5.03 11.64L5.03 14.64L14.6 9.58Z" fill="#dededc" stroke-width="1"/>
-<path d="M17.82 8.28L19.12 8.97L9.55 14.03L8.25 13.34Z" fill="#f4f4f2" stroke-width="1"/>
-<path d="M8.25 13.34L9.55 14.03L9.55 17.03L8.25 16.34Z" fill="#b3b3b1" stroke-width="1"/>
-<path d="M19.12 8.97L9.55 14.03L9.55 17.03L19.12 11.97Z" fill="#dededc" stroke-width="1"/>
-<path d="M22.34 10.67L23.65 11.36L14.08 16.42L12.77 15.73Z" fill="#f4f4f2" stroke-width="1"/>
-<path d="M12.77 15.73L14.08 16.42L14.08 19.42L12.77 18.73Z" fill="#b3b3b1" stroke-width="1"/>
-<path d="M23.65 11.36L14.08 16.42L14.08 19.42L23.65 14.36Z" fill="#dededc" stroke-width="1"/>
-<path d="M26.78 13.02L28.09 13.71L18.52 18.77L17.21 18.08Z" fill="#f4f4f2" stroke-width="1"/>
-<path d="M17.21 18.08L18.52 18.77L18.52 21.77L17.21 21.08Z" fill="#b3b3b1" stroke-width="1"/>
-<path d="M28.09 13.71L18.52 18.77L18.52 21.77L28.09 16.71Z" fill="#dededc" stroke-width="1"/>
-<path d="M3.72 10.95L18.52 18.77L17.21 19.46L2.42 11.64Z" fill="#f4f4f2" stroke-width="1"/>
-<path d="M2.42 11.64L17.21 19.46L17.21 22.46L2.42 14.64Z" fill="#b3b3b1" stroke-width="1"/>
-<path d="M18.52 18.77L17.21 19.46L17.21 22.46L18.52 21.77Z" fill="#dededc" stroke-width="1"/>
+<g transform="translate(32 32) scale(0.98) translate(-32 -32)">
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M58.71 35.64 L30.50 21.54 L30.50 15.89 L58.71 30.00Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.2"/>
+<path d="M58.71 35.64 L62.00 34.00 L62.00 28.36 L58.71 30.00Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.2"/>
+<path d="M58.71 30.00 L62.00 28.36 L33.79 14.25 L30.50 15.89Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.2"/>
+<path d="M8.87 35.64 L5.29 33.86 L5.29 28.21 L8.87 30.00Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.2"/>
+<path d="M8.87 35.64 L33.79 23.18 L33.79 17.54 L8.87 30.00Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.2"/>
+<path d="M8.87 30.00 L33.79 17.54 L30.21 15.75 L5.29 28.21Z" fill="#62A5F5" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.2"/>
+<path d="M17.17 39.80 L13.60 38.01 L13.60 32.37 L17.17 34.16Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.2"/>
+<path d="M17.17 39.80 L42.09 27.34 L42.09 21.69 L17.17 34.16Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.2"/>
+<path d="M17.17 34.16 L42.09 21.69 L38.52 19.91 L13.60 32.37Z" fill="#62A5F5" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.2"/>
+<path d="M25.48 43.95 L21.91 42.16 L21.91 36.52 L25.48 38.31Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.2"/>
+<path d="M25.48 43.95 L50.40 31.49 L50.40 25.85 L25.48 38.31Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.2"/>
+<path d="M25.48 38.31 L50.40 25.85 L46.83 24.06 L21.91 36.52Z" fill="#62A5F5" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.2"/>
+<path d="M33.79 48.11 L30.21 46.32 L30.21 40.68 L33.79 42.46Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.2"/>
+<path d="M33.79 48.11 L58.71 35.64 L58.71 30.00 L33.79 42.46Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.2"/>
+<path d="M33.79 42.46 L58.71 30.00 L55.13 28.21 L30.21 40.68Z" fill="#62A5F5" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.2"/>
+<path d="M30.50 49.75 L2.00 35.50 L2.00 29.86 L30.50 44.11Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.2"/>
+<path d="M30.50 49.75 L33.79 48.11 L33.79 42.46 L30.50 44.11Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.2"/>
+<path d="M30.50 44.11 L33.79 42.46 L5.29 28.21 L2.00 29.86Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.2"/>
+</g>
 </g>
 </svg>

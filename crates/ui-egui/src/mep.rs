@@ -7,7 +7,10 @@ use bimcraft_i18n::msg;
 
 use bimcraft_core::codes::Discipline;
 use bimcraft_core::family::Category;
+use bimcraft_core::geom::P2;
+use bimcraft_core::ids::Id;
 use egui::Ui;
+use serde_json::json;
 
 use crate::icons::Icon;
 use crate::structure::same_tool;
@@ -53,6 +56,15 @@ pub(crate) const FIXTURES: &[FixtureTool] = &[
         title: msg!("Place Pipe Accessory"),
         tip: msg!("Pipe Accessory (PA): a valve, where you click on a pipe's height; Space turns it"),
         icon: Icon::Accessory,
+    },
+    FixtureTool {
+        key: "hanger",
+        kinds: &[Category::Hanger],
+        letters: "HG",
+        label: msg!("Hanger"),
+        title: msg!("Place Hanger"),
+        tip: msg!("Hanger (HG): click a duct, a pipe, a conduit, a tray or a unit; its rod reaches the structure over that point"),
+        icon: Icon::Hanger,
     },
     FixtureTool {
         key: "equipment",
@@ -329,7 +341,30 @@ impl BimApp {
         });
     }
 
-    /// The HVAC tab: the duct tool (DU) and its settings, the mechanical code's sections.
+    /// The Hanger tool's click at plan point `at` on element `on`: a hanger of the picked type there, or where the project has no
+    /// hanger family yet, of the one the command brings for what is held.
+    pub(crate) fn hang(&mut self, on: Option<Id>, at: P2) {
+        let Some(id) = on else {
+            self.status = Status {
+                text: t("Click the duct, the pipe, the conduit, the tray or the unit the hanger holds.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
+            return;
+        };
+        let mut p = json!({"ids": [id], "at": [[at.0, at.1]]});
+        if let Some((family, ty)) = self.placing() {
+            p["family"] = json!(family);
+            p["type"] = json!(ty);
+        }
+        if let Some(made) = self.run("hanger", p)
+            && let Some(said) = made["warnings"][0].as_str()
+        {
+            self.status = Status { text: said.into(), error: true, folders: Vec::new() };
+        }
+    }
+
+    /// The HVAC tab: the duct tool (DU) and its settings, the mechanical code's sections, and what the ducts hang by.
     pub(crate) fn hvac_tab(&mut self, ui: &mut Ui) {
         self.tools(ui, "Select", &[(Icon::Modify, "Modify", "Modify (MD): select elements", Tool::Modify)]);
         panel(ui, msg!("Ducts"), |ui| {
@@ -348,5 +383,6 @@ impl BimApp {
             self.settings_button(ui, Icon::Duct, "Duct Settings", tip, Discipline::Mechanical, &["duct_segments", "duct_systems"]);
             self.show_disconnects_button(ui);
         });
+        panel(ui, msg!("Supports"), |ui| self.buttons(ui, &[Self::fixture_button("hanger")]));
     }
 }

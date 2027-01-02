@@ -35,7 +35,7 @@ use crate::spots::Arrowhead;
 pub const MAX_TYPES: usize = 1000;
 
 /// The categories whose elements can be tagged: what has a place in a plan and fields to read.
-pub const CATEGORIES: [&str; 32] = [
+pub const CATEGORIES: [&str; 33] = [
     "door",
     "window",
     "room",
@@ -53,6 +53,7 @@ pub const CATEGORIES: [&str; 32] = [
     "toposolid",
     "propertyline",
     "beam",
+    "structuralframing",
     "stripfooting",
     "pipe",
     "duct",
@@ -556,6 +557,12 @@ impl TagType {
             let heading = Heading { family: self.family.clone(), ..Heading::default() };
             heading.check(&who, &[])?;
             m.check_heading_family(&heading, &who)?;
+            if !hf.params.is_empty()
+                && let Some(family) = self.drawn_by(m)
+                && let Some(p) = family.parameters.iter().find(|p| !p.instance && hf.params.contains_key(&p.name))
+            {
+                return Err(format!("{who}: `{}` is a type parameter of `{}`; change it in its type, with `family`", p.name, hf.family));
+            }
         }
         if !(0.0..=MAX_GAP).contains(&self.gap) {
             return Err(format!("{who}: `gap` is 0 to {MAX_GAP} mm on paper"));
@@ -683,6 +690,15 @@ impl TagType {
                     _ => continue,
                 }
             };
+            // A power or an airflow is lettered in the project's units; a formula of the family's reads the number.
+            let measured = match p.kind {
+                crate::family::Kind::Power => Some(crate::schedule::Kind::Power),
+                crate::family::Kind::Airflow => Some(crate::schedule::Kind::Airflow),
+                _ => None,
+            };
+            if let (Some(kind), Val::Number(x)) = (measured, &v) {
+                values.insert(crate::family::said_as(&p.name), Val::Text(crate::schedule::said_with_unit(m, kind, &serde_json::json!(x))));
+            }
             values.insert(p.name.clone(), v);
         }
         Some(values)
@@ -920,6 +936,7 @@ fn category_word(c: &str) -> &str {
         "toposolid" => msg!("Toposolid"),
         "propertyline" => msg!("Property Line"),
         "beam" => msg!("Beam"),
+        "structuralframing" => msg!("Framing"),
         "stripfooting" => msg!("Strip Footing"),
         "pipe" => msg!("Pipe"),
         "duct" => msg!("Duct"),
@@ -995,6 +1012,13 @@ impl Model {
         moved.offset = if home { None } else { Some(self.tag_place(t) + by) };
         self.settle_tag(t, &mut moved);
         moved
+    }
+
+    /// The `view` a tag of element `host` keeps to be in plan `plan`, a level for its own plan, a plan view or a detail of a plan: none in
+    /// the own plan of the element's level, where a tag of no view is; else that plan.
+    pub fn tag_view_in(&self, host: impl crate::ids::Key, plan: Guid) -> Option<Guid> {
+        let home = self.elements.get(host).and_then(|e| self.level_of(e)).unwrap_or(plan);
+        (home != plan || !matches!(self.elements.get(plan), Some(Element::Level(_)))).then_some(plan)
     }
 
     /// The view tag `t` is in: its own, a cloud's that it names, else the plan of the level of what it names.
@@ -1307,6 +1331,7 @@ impl Model {
         let (plane, anchor) = (crate::drawing_plane::DrawingPlane::of(self, view)?, self.tag_anchor(t)?);
         let e = self.elements.get(t.host)?;
         let corners: Vec<[f64; 3]> = match e {
+            Element::FramingMember(mb) => mb.corners().to_vec(),
             Element::Door(_) | Element::Window(_) => (self.tag_names(t).into_iter())
                 .filter_map(|id| {
                     let e = self.elements.get(id)?;
@@ -1387,8 +1412,9 @@ impl Model {
                 })
             }
             Element::DetailLine(l) => Reach::of(anchor, along, l.curve.points()),
+            Element::FramingMember(mb) => Reach::of(anchor, along, mb.corners().into_iter().map(|q| P2(q[0], q[1]))),
             Element::Beam(_) if self.member_clad(e, None) => Reach::of(anchor, along, self.beam_finished_footprint(e, None)),
-            _ => self.run_geom(e).and_then(|g| Reach::of(anchor, along, g.footprint())),
+            _ => e.run().and_then(|_| Reach::of(anchor, along, self.run_footprint(e))),
         };
         Some(reach.filter(|r| [r.lo.0, r.lo.1, r.hi.0, r.hi.1].iter().all(|v| v.is_finite())).unwrap_or(point))
     }

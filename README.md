@@ -245,6 +245,9 @@ ribbon, the green Modify tab, the Options Bar, Properties and the Project Browse
 you like, and work in thirteen languages. Autosave keeps a recovery copy while you work, and every click runs the same command an
 agent would, so it is checked and can be undone.
 
+To see the Welcome house build itself whenever you launch BIMCraft, select **Show animated splashscreen at startup**
+under **Settings → User Interface → Startup**. Click or press Escape to skip it.
+
 The wiki shows you how, step by step:
 
 - [Getting Started](https://github.com/IPedrax/BIMCraft/wiki/Getting-Started): draw your first house.

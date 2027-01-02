@@ -44,6 +44,35 @@ fn a_compound_element_is_made_of_its_layers_materials() {
     assert_eq!(run(&mut s, "materials_used", json!({"id": w}))["materials"][0]["priority"], 720);
 }
 
+#[test]
+fn a_building_part_lists_its_effective_material_and_the_layer_it_inherits() {
+    let mut s = Session::new();
+    let layers = json!([
+        {"function": "finish", "material": "Plaster", "thickness": 15},
+        {"function": "structure", "material": "Concrete", "thickness": 200},
+        {"function": "finish", "material": "Plaster", "thickness": 15}
+    ]);
+    run(&mut s, "type", json!({"category": "wall", "name": "Core", "layers": layers}));
+    let w = wall(&mut s, "Core", 0.0);
+    let parts = run(&mut s, "create_parts", json!({"id": w}));
+    let id = parts["ids"][2].as_u64().unwrap();
+    let said = |s: &mut Session| run(s, "materials_used", json!({"id": id}));
+    let inherited = said(&mut s);
+    assert_eq!(inherited["materials"].as_array().unwrap().len(), 1);
+    assert_eq!(inherited["materials"][0]["name"], "Plaster");
+    assert_eq!(inherited["materials"][0]["elements"], json!([id]));
+    assert_eq!(inherited["materials"][0]["layers"], json!([{"type": "Core", "layer": 3}]));
+
+    for own in ["Plaster", "Concrete"] {
+        run(&mut s, "part", json!({"id": id, "material": own}));
+        let changed = said(&mut s);
+        assert_eq!(changed["materials"].as_array().unwrap().len(), 1);
+        assert_eq!(changed["materials"][0]["name"], own);
+        assert_eq!(changed["materials"][0]["elements"], json!([id]));
+        assert_eq!(changed["materials"][0]["layers"], json!([]));
+    }
+}
+
 /// Of one material each: a column, a beam, a footing, by their types; one that names none is of none.
 #[test]
 fn a_framing_element_is_made_of_its_types_material() {

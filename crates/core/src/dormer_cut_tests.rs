@@ -109,6 +109,22 @@ fn meets(x: f64) -> f64 {
 }
 
 #[test]
+fn a_dormer_cut_joins_the_dormer_to_a_wing_that_already_joins_another_roof() {
+    let mut h = house();
+    let upper = id(run(
+        &mut h.s,
+        "roof",
+        json!({"level":"Level 2","boundary":[[0,6000],[12000,6000],[12000,14000],[0,14000]],"slope":45,"gables":[1,3]}),
+    ));
+    run(&mut h.s, "modify", json!({"id":h.main,"join":upper}));
+    h.cut("inside");
+    assert!(!h.covers(6000., 1500.));
+    assert!(h.covers(5050., 1500.));
+    assert_eq!(h.roof(h.dormer).join, h.s.model.elements.guid(h.main));
+    assert_eq!(h.roof(h.main).join, h.s.model.elements.guid(upper));
+}
+
+#[test]
 fn a_main_roof_opens_inside_the_faces_picked_up_to_where_the_dormers_roof_meets_it() {
     let mut h = house();
     assert!(h.covers(6000.0, 1500.0), "closed before");

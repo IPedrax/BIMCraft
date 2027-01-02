@@ -27,6 +27,8 @@ pub fn why_not(m: &Model, id: Id, e: &Element) -> Option<String> {
         | Element::Toposolid(_)
         | Element::Soffit(_)
         | Element::Downspout(_)
+        | Element::Truss(_)
+        | Element::Creeper(_)
         | Element::Room(_)
         | Element::Column(_)
         | Element::StructuralColumn(_)
@@ -35,11 +37,14 @@ pub fn why_not(m: &Model, id: Id, e: &Element) -> Option<String> {
         | Element::Roof(_)
         | Element::PointCloud(_) => None,
         e if e.run().is_some() => None,
+        // One hosted on a floor lies under it.
+        Element::FramingSystem(sys) if sys.level.is_some() => None,
         Element::Component(c) if c.host.is_none() => None,
         Element::Component(_) => Some(format!("component {id} is hosted: it goes where its host goes")),
         Element::Railing(r) if r.host.is_none() => None,
         Element::Railing(_) => Some(format!("railing {id} follows its stair or ramp")),
         Element::Door(_) | Element::Window(_) => Some(format!("{kind} {id} stands on its wall's level")),
+        Element::Part(_) => Some(format!("part {id} stands on the level of what it is a part of")),
         _ if m.level_of(e).is_some() => Some(format!("{kind} {id} has no offset from its level to keep it where it is")),
         _ => Some(format!("{kind} {id} stands on no level")),
     }
@@ -62,12 +67,15 @@ fn moved(e: &Element, to: crate::ids::Guid, by: f64) -> Element {
         Element::Floor(f) => (f.level, f.offset) = (to, f.offset + by),
         Element::Ceiling(c) => (c.level, c.offset, c.flat_at) = (to, c.offset + by, c.flat_at.map(|f| f + by)),
         Element::Downspout(d) => (d.level, d.offset) = (to, d.offset + by),
+        Element::Truss(t) => (t.level, t.offset) = (to, t.offset + by),
+        Element::Creeper(x) => (x.level, x.origin[2]) = (to, x.origin[2] + by),
         Element::Toposolid(t) => (t.level, t.offset) = (to, t.offset + by),
         Element::Soffit(so) => (so.level, so.offset) = (to, so.offset + by),
         Element::Roof(r) => (r.level, r.offset) = (to, r.offset + by),
         Element::Component(c) => (c.level, c.offset) = (to, c.offset + by),
         Element::PointCloud(pc) => (pc.level, pc.offset) = (to, pc.offset + by),
         Element::Railing(r) => (r.level, r.base_offset) = (to, r.base_offset + by),
+        Element::FramingSystem(sys) => (sys.level, sys.offset) = (Some(to), sys.offset + by),
         // A stair's offset is how far its foot stands below its level.
         Element::Stair(st) => (st.level, st.base_offset) = (to, st.base_offset - by),
         other => {
@@ -85,7 +93,12 @@ fn moved(e: &Element, to: crate::ids::Guid, by: f64) -> Element {
 fn kept_tall(mut e: Element, dz: f64) -> Element {
     match &mut e {
         Element::Wall(w) if w.top_level.is_some() => w.top_offset += dz,
-        Element::Column(c) | Element::StructuralColumn(c) if c.top_level.is_some() => c.top_offset += dz,
+        Element::Column(c) | Element::StructuralColumn(c) => {
+            if c.top_level.is_some() {
+                c.top_offset += dz;
+            }
+            c.segment_tops.iter_mut().flatten().filter(|t| t.level.is_some()).for_each(|t| t.offset += dz);
+        }
         _ => {}
     }
     e
@@ -157,6 +170,8 @@ pub(crate) fn lifted(m: &Model, e: &Element, dz: f64) -> Option<Element> {
         | Element::Toposolid(_)
         | Element::Soffit(_)
         | Element::Downspout(_)
+        | Element::Truss(_)
+        | Element::Creeper(_)
         | Element::Room(_)
         | Element::Column(_)
         | Element::StructuralColumn(_)
@@ -167,6 +182,8 @@ pub(crate) fn lifted(m: &Model, e: &Element, dz: f64) -> Option<Element> {
         | Element::Component(_)
         | Element::Railing(_) => m.level_of(e).map(|l| kept_tall(moved(e, l, dz), dz)),
         e if e.run().is_some() => m.level_of(e).map(|l| moved(e, l, dz)),
+        // One that lays beams, which are laid again as high; the members of a Framing Rule have heights of their own.
+        Element::FramingSystem(sys) if crate::framing::beams::settings(m, sys).is_some() => sys.level.map(|l| moved(e, l, dz)),
         _ => None,
     }
 }

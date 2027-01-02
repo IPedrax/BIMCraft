@@ -70,6 +70,12 @@
     }
    ]
   },
+  "steel": {
+   "lists": [
+    "EN"
+   ],
+   "sections": []
+  },
   "concrete": {
    "standard": "EN 1992-1-1",
    "classes": [
@@ -325,6 +331,7 @@
   }
  },
  "sources": {
+  "steel": "Hot rolled sections as EN 10365:2017 lists them: the usual ones, a practice, not a rule of EN 1993",
   "loads": "EN 1990 Table A1.1 and A1.2(B), EN 1991-1-1 Tables 6.2 and A.1, recommended values (unchecked)",
   "concrete.cover": {
    "doc": "en1992",
@@ -380,6 +387,7 @@
   }
  },
  "kinds": {
+  "steel": "practice",
   "concrete": "practice"
  }
 }

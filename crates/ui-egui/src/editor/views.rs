@@ -695,6 +695,13 @@ impl FamilyEditor {
     }
 }
 
+impl FamilyEditor {
+    /// The name its view `which` goes by: a truss family's one view, its plan, shows the truss from its side.
+    pub(crate) fn view_title(&self, which: Option<Which>) -> String {
+        view_title(which.map(|w| if self.is_truss() { Which::Elevation(bimcraft_core::family::views::Side::Front) } else { w }))
+    }
+}
+
 /// The name a family's view goes by, as Revit's browser and title name it.
 pub(crate) fn view_title(which: Option<Which>) -> String {
     match which {
@@ -1044,7 +1051,11 @@ impl FamilyEditor {
         let host_hidden = self.temp_hidden_host();
         // Its planes where the type's dimensions put them.
         let flexed = f.flexed(&values).map(std::borrow::Cow::into_owned).unwrap_or_else(|_| f.clone());
-        let mut st = fv::stage(model, &flexed, &values, &|g| !self.plane_hidden(g));
+        let mut st = fv::stage(model, &flexed, &values, &|g| {
+            // A truss family has no centre: its sample truss says where it is.
+            let datum = self.is_truss() && flexed.planes.iter().all(|p| p.guid != g || p.datum());
+            !self.plane_hidden(g) && !datum
+        });
         for id in copies {
             st.identify_copy(id);
         }
@@ -1468,6 +1479,7 @@ impl FamilyEditor {
             let (x, y) = view.px(q);
             pane.min + vec2(x, y)
         };
+        self.paint_sample(painter, screen);
         for (corners, dashed) in self.paper_outlines() {
             let pts: Vec<egui::Pos2> = rectangle(corners).into_iter().map(screen).collect();
             if dashed {
@@ -1941,7 +1953,8 @@ impl FamilyEditor {
         let editable = self.adaptive.is_none();
         self.paint_paper(&painter, view, pane);
         // Annotation symbols have paper marks and their own grips; a component family keeps the selection #598 gives it.
-        let annotation = self.category.is_paper();
+        // A truss family's webs are dragged by their ends as an annotation's lines are.
+        let annotation = self.category.is_paper() || self.is_truss();
         // A filled region's boundary is invisible in the project; here a dashed hint shows where its contour is. It is the
         // editor's alone, not a symbol line: it never reaches the family's drawing or a sheet.
         if editable {
@@ -2495,7 +2508,7 @@ impl FamilyEditor {
         let connector_marks = if editable { self.connector_marks() } else { Vec::new() };
         let project = |q: [f64; 3]| Some(screen(c.staged.to_view(which, q)));
         // The insertion point, where the planes that define the origin cross (O1).
-        if let Some(at) = self.origin_mark() {
+        if let Some(at) = self.origin_mark().filter(|_| !self.is_truss()) {
             super::origin_mark::paint(&painter, &project, at);
         }
         // What is selected, over the picture: each of it as one selected alone is drawn (FE-1, `select_box.rs`); the
@@ -3590,6 +3603,7 @@ impl FamilyEditor {
                     if matches!(node, SymbolNode::Box(_)) {
                         settle = Some(i);
                     }
+                    self.loosen_web(i);
                     self.views.symbol_drag = Some((i, Some(node), grip));
                 }
             }
@@ -4061,6 +4075,7 @@ fn snap_targets(
             segments.extend(fv::outline_edges(f, values, st, which, i));
         }
     }
+    segments.extend(super::truss::sample_segments(f, values));
     // A title block's paper and drawing area: their edges and corners.
     segments.extend(f.outlines(values).into_iter().flat_map(|(c, _)| rectangle(c).windows(2).map(|w| (w[0], w[1])).collect::<Vec<_>>()));
     SnapTargets { traces, segments, curves, anchors }

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
+<title>Truss</title>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M16.42 37.76 L22.71 45.03 L25.37 42.73 L19.08 35.45Z" fill="#6D81A2" stroke="#1F2021" stroke-width="1.6"/>
+<path d="M25.64 44.61 L33.60 27.05 L30.40 25.59 L22.43 43.15Z" fill="#8DA3C3" stroke="#1F2021" stroke-width="1.6"/>
+<path d="M44.92 35.45 L38.63 42.73 L41.29 45.03 L47.58 37.76Z" fill="#6D81A2" stroke="#1F2021" stroke-width="1.6"/>
+<path d="M41.57 43.15 L33.60 25.59 L30.40 27.05 L38.36 44.61Z" fill="#8DA3C3" stroke="#1F2021" stroke-width="1.6"/>
+<path d="M6.85 41.70 L57.15 41.70 L57.15 46.90 L6.85 46.90Z" fill="#8DA3C3" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 16.27 L60.50 41.87 L60.50 47.73 L32.00 22.13Z" fill="#2D70CB" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 16.27 L3.50 41.87 L3.50 47.73 L32.00 22.13Z" fill="#62A5F5" stroke="#1F2021" stroke-width="2.0"/>
+</g>
+</svg>

@@ -1,5 +1,5 @@
 //! Pictures and drawings of a view or a sheet: PNG, JPEG and JPEG XL, a picture a page at the page setup's resolution; SVG, the
-//! drawing as lines.
+//! drawing as lines, in groups that say the category and the id of the element they draw.
 //!
 //! JPEG is lossy, at the options' quality (90 if none); JPEG XL is lossless (zune-jpegxl: the only lossy JPEG XL encoder in Rust
 //! is AGPL). A page in grey or black and white is written as one channel of grey.
@@ -194,7 +194,11 @@ impl Format for Svg {
     fn write(&self, items: &[Prepared], options: &Options, _: &Ctx) -> Result<Vec<Out>, String> {
         let (_, paged) = drawing(items)?;
         let restyled = styled(&paged.drawing, &options.page);
-        Ok(vec![Out { suffix: None, bytes: render::svg(restyled.as_ref().unwrap_or(&paged.drawing)).into_bytes() }])
+        let element = |i: usize| {
+            let id = paged.drawn.get(i).copied().flatten()?;
+            Some((*paged.categories.get(&id)?, id))
+        };
+        Ok(vec![Out { suffix: None, bytes: render::svg_of(restyled.as_ref().unwrap_or(&paged.drawing), element).into_bytes() }])
     }
 }
 
@@ -330,6 +334,76 @@ mod tests {
         let out = Svg.write(&[p], &Options::default(), &Ctx::quiet()).unwrap();
         let text = String::from_utf8(out[0].bytes.clone()).unwrap();
         assert!(text.starts_with("<svg") || text.starts_with("<?xml"));
+    }
+
+    /// The groups of an exported SVG: each one's category, id and what it holds. Panics where one is inside another or left open.
+    fn groups(svg: &str) -> Vec<(String, u64, String)> {
+        let parts: Vec<&str> = svg.split("<g ").collect();
+        assert_eq!(svg.matches("</g>").count(), parts.len() - 1, "each group is closed");
+        parts[1..]
+            .iter()
+            .map(|part| {
+                let (head, rest) = part.split_once('>').unwrap();
+                let value = |name: &str| head.split_once(&format!("{name}=\"")).unwrap().1.split_once('"').unwrap().0.to_string();
+                let (body, _) = rest.split_once("</g>").expect("closed before the next one opens");
+                (value("data-category"), value("data-id").parse().unwrap(), body.to_string())
+            })
+            .collect()
+    }
+
+    fn exported(s: &Session, id: crate::ids::Id) -> (Paged, String) {
+        let m: Arc<_> = s.model.clone();
+        let p = prepare(&m, &m, Some(id), Takes::Drawing).unwrap();
+        let bytes = Svg.write(std::slice::from_ref(&p), &Options::default(), &Ctx::quiet()).unwrap().remove(0).bytes;
+        let Content::Drawing(paged) = p.content else { panic!("no drawing") };
+        (*paged, String::from_utf8(bytes).unwrap())
+    }
+
+    /// `svg` with its groups' tags taken out.
+    fn without_groups(svg: &str) -> String {
+        let mut parts = svg.split("<g ");
+        let first = parts.next().unwrap().to_string();
+        parts.fold(first, |s, part| s + part.split_once('>').unwrap().1).replace("</g>", "")
+    }
+
+    #[test]
+    fn an_svg_says_the_category_and_id_of_each_element() {
+        let mut s = Session::new();
+        s.script(
+            r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+               door {"at": [4000, 0]}"#,
+        )
+        .unwrap();
+        let (paged, svg) = exported(&s, 100000);
+        let found = groups(&svg);
+        for (id, category) in &paged.categories {
+            assert!(found.iter().any(|(c, i, body)| c == category && i == id && body.contains("<path")), "{category} {id}");
+        }
+        assert!(found.iter().all(|(c, i, _)| paged.categories.get(i) == Some(&c.as_str())), "and nothing else");
+        for want in ["wall", "door"] {
+            assert!(found.iter().any(|(c, ..)| c == want), "a {want}");
+        }
+        for w in found.windows(2).filter(|w| w[0].1 == w[1].1) {
+            let split = format!(r#"{}</g><g data-category="{}" data-id="{}">"#, w[0].2, w[1].0, w[1].1);
+            assert!(!svg.contains(&split), "one group for shapes of one element that follow each other");
+        }
+        assert_eq!(without_groups(&svg), render::svg(&paged.drawing), "it draws the same, in the same order");
+    }
+
+    #[test]
+    fn a_sheets_svg_says_what_its_viewports_show() {
+        let mut s = Session::new();
+        s.script(
+            r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+               sheet {"name": "Plans"}
+               place {"sheet": "A101", "view": "Level 1"}"#,
+        )
+        .unwrap();
+        let sheet = s.model.sheet_numbered("A101").unwrap();
+        let (paged, svg) = exported(&s, sheet);
+        let found = groups(&svg);
+        assert!(found.iter().any(|(c, i, _)| c == "wall" && paged.drawn.contains(&Some(*i))), "the walls, not the viewport");
+        assert_eq!(without_groups(&svg), render::svg(&paged.drawing));
     }
 
     #[test]

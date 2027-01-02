@@ -101,10 +101,10 @@ pub const LIGHT: Palette = Palette {
 pub const CANVAS_LIGHT: Palette = Palette { hover: rgb(0x4A90E2), select_fill: rgb(0xBFD8F7), ..LIGHT };
 
 pub const DARK: Palette = Palette {
-    accent: rgb(0x3A88EE),
+    accent: rgb(0x81ACFF),
     primary_fill: rgb(0x2E6DBE),
     accent_ink: rgb(0x89B8F5),
-    hover: rgb(0x60A5FA),
+    hover: rgb(0xA9C7FF),
     select_fill: rgb(0x2A466E),
     hover_fill: rgb(0x363D4A),
     text: rgb(0xDEE2E8),
@@ -385,7 +385,7 @@ fn grounds(p: &Palette) -> Vec<Color32> {
 }
 
 /// `from` stepped toward `to` a twentieth at a time until it holds `least`:1 on every one of `grounds`; `to` if it never does.
-fn step(from: Color32, to: Color32, grounds: &[Color32], least: f32) -> Color32 {
+pub(crate) fn step(from: Color32, to: Color32, grounds: &[Color32], least: f32) -> Color32 {
     (0..=20).map(|i| mix(from, to, i as f32 / 20.0)).find(|c| grounds.iter().all(|g| contrast(*c, *g) >= least)).unwrap_or(to)
 }
 

@@ -1,7 +1,7 @@
 //! Edit Lines: a family's symbolic lines selected (lines, arcs, circles, ellipses and splines its plans draw, which the line
 //! tool makes: `line_tool.rs`) sketched again together on Ref. Level, with the whole Draw panel, their handles and
 //! Trim/Extend. What isn't changed keeps its formulas; what is keeps its line style, subcategory, colour and visibility. An
-//! ellipse's and a spline's grips and Properties are here too.
+//! ellipse's and a spline's grips and Properties are here too, and Join into Polyline: those that meet made one.
 
 use std::collections::BTreeMap;
 
@@ -12,6 +12,7 @@ use bimcraft_core::family::views::Which;
 use bimcraft_core::family::{Expr, Kind as Holds, MAX_SYMBOLS, PlaneRef, REF_LEVEL, Val};
 use bimcraft_core::geom::P2;
 use bimcraft_core::ids::Guid;
+use bimcraft_core::model::Model;
 use bimcraft_core::sketch::SketchLine;
 use bimcraft_i18n::msg;
 use eframe::egui::{Align, Layout, Ui};
@@ -142,6 +143,35 @@ impl FamilyEditor {
         Ok(())
     }
 
+    /// Join into Polyline: the straight symbolic lines at `of` (all of them when none) that meet end to end made polylines where they look
+    /// the same joined (`family/join.rs`), drawn by project `m`'s styles; how many symbols fewer there are. Those joined stay
+    /// selected as the ones they went into.
+    pub(crate) fn join_linework(&mut self, of: &[usize], m: &Model) -> Result<usize, String> {
+        let mut family = self.family()?;
+        let among = (!of.is_empty()).then(|| of.iter().copied().collect());
+        let done = family.join_lines(among.as_ref(), m);
+        let mut left = family.symbols.iter();
+        for (i, slot) in self.symbols.iter_mut().enumerate().filter(|(i, _)| !done.gone.contains(i)) {
+            let Some(y) = left.next() else { break };
+            if done.longer.contains(&i) {
+                *slot = SymbolText { ident: slot.ident, ..SymbolText::of(y) };
+            }
+        }
+        for i in done.gone.iter().rev() {
+            self.remove_symbol(*i);
+        }
+        Ok(done.gone.len())
+    }
+
+    /// How many symbols a family of its category holds.
+    pub(crate) fn most_symbols(&self) -> usize {
+        if self.category == bimcraft_core::family::Category::TitleBlock {
+            bimcraft_core::family::title_block::MAX_SYMBOLS
+        } else {
+            MAX_SYMBOLS
+        }
+    }
+
     /// Sketch mode on Ref. Level, in a plan, on the symbols at `of` as the type previewed works them out.
     fn linework_sketch(&mut self, of: Vec<usize>) -> Result<(), String> {
         self.last_tool = None;
@@ -213,8 +243,11 @@ impl FamilyEditor {
         }
         let mut places = work.symbols();
         let count = self.symbols.len() + new.len() - kept.iter().filter(|k| k.is_none()).count();
-        if self.category != bimcraft_core::family::Category::TitleBlock && count > MAX_SYMBOLS {
-            return Err(tf("A family's plans draw up to {} symbols: draw fewer.", &[&MAX_SYMBOLS.to_string()]));
+        if count > self.most_symbols() {
+            return Err(tf(
+                "This makes {} symbols, and a family's plans draw up to {}: draw fewer, or cancel and use Join into Polyline on those that meet.",
+                &[&count.to_string(), &self.most_symbols().to_string()],
+            ));
         }
         self.sketch = None;
         let mut gone = Vec::new();

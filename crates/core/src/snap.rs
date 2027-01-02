@@ -558,7 +558,7 @@ impl<'a> Scene<'a> {
                 // as in a plan.
                 Element::Text(n) if in_either(m, e, view) => {
                     s.points.push((n.at, Kind::Anchor, of));
-                    if let Some(to) = n.leader {
+                    for to in n.leader_points() {
                         s.points.push((to, Kind::Anchor, of));
                     }
                 }
@@ -670,14 +670,14 @@ impl<'a> Scene<'a> {
                 Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) if c.level == level => {
                     // Only the columns near the cursor are worked out: the box its type can fill, turned any way. One whose type is
                     // gone has no outline and keeps its centre, as it always had.
-                    let half = m.column_type(e).map_or(0.0, |t| t.width.hypot(t.depth) / 2.0)
+                    let half = m.column_size(e).map_or(0.0, |(w, d, _)| w.hypot(d) / 2.0)
                         + crate::model::MemberSide::COLUMN.iter().map(|side| m.member_max_side_thickness(e, *side)).fold(0.0, f64::max);
                     if !near(&[c.at - P2(half, half), c.at + P2(half, half)]) {
                         continue;
                     }
                     let outline = m.column_finished_outline(e, None);
                     s.points.push((c.at, Kind::Centre, of));
-                    if m.column_type(e).is_some_and(|t| t.round) {
+                    if m.column_size(e).is_some_and(|(.., round)| round) {
                         // A round one has no corners: the 24-gon's vertices due east, north, west and south of its centre.
                         s.points.extend(outline.iter().step_by(6).map(|q| (*q, Kind::Quadrant, of)));
                     } else {
@@ -701,14 +701,13 @@ impl<'a> Scene<'a> {
                         // Its body may reach `width` past its line: a mitred corner lies there.
                         let h = m.run_geom(e).map_or(0.0, |g| g.width / 2.0);
                         let h = P2(h, h);
-                        near(&[r.start - h, r.start + h, r.end - h, r.end + h])
+                        // A bowed one's line leaves the straight one between its ends.
+                        let line = if r.curve.bow.is_some() { m.member_line(e) } else { Vec::new() };
+                        near(&[r.start - h, r.start + h, r.end - h, r.end + h]) || (line.len() > 2 && near(&line))
                     } =>
                 {
-                    s.points.extend([
-                        (r.start, Kind::Endpoint, of),
-                        (r.end, Kind::Endpoint, of),
-                        (r.start + (r.end - r.start) * 0.5, Kind::Midpoint, of),
-                    ]);
+                    let middle = m.run_middle(r);
+                    s.points.extend([(r.start, Kind::Endpoint, of), (r.end, Kind::Endpoint, of), (middle, Kind::Midpoint, of)]);
                     // The corners of its outline as the plan fills it: mitred where it joins, so a click near a
                     // mitre lands on the corner that is there, not in the air where the rectangle was. The axis
                     // keeps its line, which is what a run is picked and turned by.
@@ -717,7 +716,12 @@ impl<'a> Scene<'a> {
                     } else {
                         s.points.extend(crate::runs::outline(m, id).into_iter().map(|q| (q, Kind::Endpoint, of)));
                     }
-                    s.lines.push((r.start, r.end, of));
+                    if r.curve.bow.is_some_and(|b| !b.upright) {
+                        let line = m.member_line(e);
+                        s.lines.extend(line.iter().zip(line.iter().skip(1)).map(|(a, b)| (*a, *b, of)));
+                    } else {
+                        s.lines.push((r.start, r.end, of));
+                    }
                 }
                 // Its outline and symbols were added above, among the nearest; its insertion point always.
                 Element::Component(c) if c.level == level => {
@@ -777,6 +781,7 @@ impl<'a> Scene<'a> {
                 Element::PropertyLine(pl) if pl.level == level => s.polyline(&pl.points, true, of),
                 Element::PlantingArea(a) if a.level == level => s.polyline(&a.boundary, true, of),
                 Element::Hedge(h) if h.level == level => s.polyline(&h.line, false, of),
+                Element::Creeper(x) if x.level == level => x.plan(m).iter().for_each(|r| s.polyline(r, true, of)),
                 // A scope box's corners, its edges' middles and its edges, in every plan it may be drawn in.
                 Element::ScopeBox(b) if near(&b.outline) => s.ring(&b.outline, of),
                 Element::CadImport(ci) if ci.level == level => cad_scene(&mut s, m, ci, p, window, look, id),

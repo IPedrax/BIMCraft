@@ -262,9 +262,7 @@ fn tag_all_takes_several_kinds_at_once() {
 /// The four corners of the box tag `id` draws its words in, in the model, and the plan it is in.
 fn box_of(s: &Session, id: u64) -> Vec<P2> {
     let level = s.model.levels()[0].0;
-    // As near as shows lettering at its size on paper: it is held to a tenth and ten times.
-    let d =
-        [4000, 2000, 1000, 500, 250].into_iter().map(|w| render::plan(&s.model, level, w, w)).find(|d| d.k > 0.11 && d.k < 9.9).unwrap();
+    let d = render::plan(&s.model, level, 1000, 1000);
     let ring = d.prims.iter().zip(&d.owners).find_map(|(p, o)| match p {
         Prim::Fill { rings, .. } if *o == Some(id as Id) => Some(rings[0].clone()),
         _ => None,

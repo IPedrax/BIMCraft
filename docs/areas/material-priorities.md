@@ -20,7 +20,7 @@ steel section, concrete for a type named so and for a footing. Nothing in an exi
 Column, structural column and footing types have a `material`, as beams' have: the `type` command and Edit Type set it, and the 3D
 view, schedules and IFC show it.
 
-While a project has it on, Edit Type and a floor's Instance Composition show how strong each layer's material is in a Priority
+While a project has it on, Edit Type and a floor's Instance Floor Layers show how strong each layer's material is in a Priority
 column, to read (`typeprops::priority_label`); a column's, a beam's or a footing's type has it as a row under Material. The
 window is as much wider as the column. A ramp's or a toposolid's layers show theirs too, though those cut nothing.
 

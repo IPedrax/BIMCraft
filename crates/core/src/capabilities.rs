@@ -99,6 +99,12 @@ pub static ALL: &[Capability] = &[
         docs: &["docs/areas/levels-walls-roofs.md"],
     },
     Capability {
+        topic: "parts",
+        question: "How do I take a wall, floor, ceiling or roof apart into its layers, and measure and schedule each one?",
+        commands: &["create_parts", "part", "parts", "schedule"],
+        docs: &["docs/areas/parts.md", "docs/areas/schedules.md"],
+    },
+    Capability {
         topic: "roofs",
         question: "How do I make a roof with its soffits, fascias, gutters and dormers?",
         commands: &[
@@ -224,7 +230,7 @@ pub static ALL: &[Capability] = &[
     },
     Capability {
         topic: "planting",
-        question: "How do I place plants, hedges and planting areas from a plant database?",
+        question: "How do I place plants, hedges, creepers and planting areas from a plant database?",
         commands: &[
             "plant",
             "planting_area",
@@ -234,6 +240,7 @@ pub static ALL: &[Capability] = &[
             "plant_database_export",
             "scatter",
             "hedge",
+            "creeper",
             "number",
         ],
         docs: &["docs/areas/planting.md"],
@@ -271,6 +278,8 @@ pub static ALL: &[Capability] = &[
             "framing_member",
             "unframe",
             "timber_framing",
+            "truss",
+            "truss_split",
             "column_schedule",
             "load_points",
         ],
@@ -298,6 +307,12 @@ pub static ALL: &[Capability] = &[
             "carrier_fill",
         ],
         docs: &["docs/areas/structure-and-mep.md"],
+    },
+    Capability {
+        topic: "hangers",
+        question: "How do I hang ducts, pipes, trays and units from the structure over them, and find what nothing holds?",
+        commands: &["hanger"],
+        docs: &["docs/areas/hvac.md"],
     },
     Capability {
         topic: "routing",
@@ -340,7 +355,15 @@ pub static ALL: &[Capability] = &[
     Capability {
         topic: "building-codes",
         question: "How do I choose the building codes a project follows, read their rules and check the model?",
-        commands: &["building_code", "building_code_import", "building_code_export", "code_rules", "code_check", "site_climate"],
+        commands: &[
+            "building_code",
+            "building_code_import",
+            "building_code_export",
+            "code_rules",
+            "code_check",
+            "site_climate",
+            "steel_library",
+        ],
         docs: &["docs/areas/building-codes.md"],
     },
     Capability {
@@ -386,7 +409,7 @@ pub static ALL: &[Capability] = &[
     Capability {
         topic: "materials",
         question: "How do I set materials, colours and paint?",
-        commands: &["material", "material_priorities", "materials_used", "standard_color", "paint"],
+        commands: &["material", "material_priorities", "materials_used", "standard_color", "paint", "align_material"],
         docs: &["docs/areas/materials.md", "docs/areas/material-priorities.md"],
     },
     Capability {
@@ -507,6 +530,7 @@ pub static ALL: &[Capability] = &[
             "align_pattern",
             "rotate_pattern",
             "move_pattern",
+            "align_material",
             "import_fill_patterns",
             "export_fill_patterns",
         ],
@@ -557,6 +581,8 @@ pub static ALL: &[Capability] = &[
             "viewport_type",
             "revisions",
             "revision",
+            "revision_cloud",
+            "element_revision",
             "sheet_revisions",
             "revision_move",
             "revision_merge",
@@ -621,6 +647,7 @@ pub static ALL: &[Capability] = &[
             "corner",
             "trim_extend",
             "split",
+            "split_segments",
             "fillet",
             "vertex",
             "match_properties",

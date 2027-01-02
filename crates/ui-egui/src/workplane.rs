@@ -382,6 +382,15 @@ impl BimApp {
         self.session.model.units.parse(&d.offset).ok_or_else(|| tf("`{}` is not a length", &[d.offset.trim()]))
     }
 
+    /// The next click in the 3D view takes the face under it for the work plane, as the dialog's Pick a plane does.
+    pub(crate) fn pick_work_surface(&mut self) {
+        self.open_work_plane();
+        if let Some(d) = &mut self.work_plane {
+            (d.by, d.offset, d.picking) = (By::Plane, String::new(), Some(Picking::Surface));
+        }
+        self.status = Status { text: t(PICK_SURFACE).into(), error: false, folders: Vec::new() };
+    }
+
     /// OK: by name, the plane set at once; with a Pick, the dialog makes way for the clicks, which set it. What's wrong is
     /// said in the dialog.
     fn apply_work_plane(&mut self) {
@@ -458,6 +467,7 @@ impl BimApp {
             Some(_) => {
                 self.work_plane = None;
                 self.status = Status::default();
+                self.creeper_follows_plane();
             }
             None => {
                 let e = std::mem::take(&mut self.status).text;

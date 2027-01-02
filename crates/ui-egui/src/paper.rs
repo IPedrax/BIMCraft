@@ -1,7 +1,8 @@
 //! Sheets in the desktop app: the core's drawing of a sheet (its title block, its views at their
 //! scales, its schedules and notes) made at paper density once per change, and scaled as the view
 //! zooms, so lettering and line weights keep to the paper. Click a view to select it, drag it (or
-//! a note) to move it, double-click it to edit it here (`onsheet.rs`) or open it; the Text tool writes on the paper. Properties
+//! a note) to move it, double-click it to edit it here (`onsheet.rs`) or open it; click a label of the title block selected to type
+//! over it (`title_block_labels.rs`); the Text tool writes on the paper. Properties
 //! shows the sheet's parameters when nothing is selected.
 
 use std::sync::Arc;
@@ -57,6 +58,8 @@ pub struct Papers {
     work: Option<Latest<SheetJob, Vec<retained::Made>>>,
     /// The grips of the placed schedule selected.
     pub(crate) table: crate::schedpaper::Placed,
+    /// The labels of the title block selected, and the one being typed over.
+    pub(crate) labels: crate::title_block_labels::Labels,
     drag: Option<P2>,
     title_drag: Option<TitleDrag>,
     /// The rebar detail on screen between frames: drawn once a change, as a sheet is.
@@ -396,6 +399,25 @@ impl Papers {
 }
 
 impl BimApp {
+    /// The sheet and the faded background of an in-place edit share the same layers, including pictures between them.
+    pub(crate) fn paint_paper(
+        &mut self,
+        ui: &Ui,
+        p: &egui::Painter,
+        at: Place,
+        selected: &[Id],
+        hovered: Option<Id>,
+        pictures: &[TextureId],
+    ) {
+        if !self.paper.layers.is_empty()
+            && let Some(pipeline) = self.card.canvas()
+        {
+            self.paper.paint_kept(ui, &pipeline, p, at, selected, hovered, self.thin, pictures);
+        } else if let Some((_, _, d)) = &self.paper.drawn {
+            paint(p, at, d, selected, hovered, self.thin, pictures);
+        }
+    }
+
     /// Keeps `d`, sheet `id` of `model`, as the drawing on screen, and says once which of its views were too busy to show as lines.
     pub(crate) fn show_paper(&mut self, model: Arc<Model>, id: Id, d: Arc<Drawing>, mut busy: sheet::Busy) {
         let untold = busy.untold(&model);
@@ -414,6 +436,9 @@ impl BimApp {
         // The whole paper and what stands past its edge.
         let fit = |w: u32, h: u32| crate::onsheet::fit(crate::onsheet::whole(&model, id).unwrap_or([P2(0.0, 0.0), size]), w, h);
         let Some((view, local)) = self.canvas.navigate(ui, &response, rect, id, fit) else { return };
+        // A label typed over may change the project: the sheet is drawn as it is after.
+        self.label_field(ui, id, &view, rect);
+        let model = Arc::clone(&self.session.model);
         // Title block corners take a schedule's own corners, as object snap does in a plan.
         let snap = self.snaps_now().endpoint;
         // A view or a schedule dragged out of the Project Browser and let go over the paper: `place` makes the
@@ -531,12 +556,7 @@ impl BimApp {
         let framed = |id: &Id| frames.iter().any(|f| f.id == *id);
         let lit: Vec<Id> = self.selection.iter().copied().filter(|s| !framed(s)).collect();
         let lit_under = hovered.filter(|h| !framed(h));
-        match self.card.canvas() {
-            Some(pipeline) if !self.paper.layers.is_empty() => {
-                self.paper.paint_kept(ui, &pipeline, &p, at, &lit, lit_under, self.thin, &pictures);
-            }
-            _ => paint(&p, at, &d, &lit, lit_under, self.thin, &pictures),
-        }
+        self.paint_paper(ui, &p, at, &lit, lit_under, &pictures);
         self.image_frames(&p, rect, &view, id, hovered);
         self.image_grip_overlay(ui, &p, rect, &view, id);
         // Rows on no sheet are said under their schedule, on screen and never on paper.
@@ -587,6 +607,11 @@ impl BimApp {
             if let Some([lo, hi]) = f.title {
                 border(&p, [P2(lo.0, hi.1), hi, P2(hi.0, lo.1), lo].map(screen), title, colour);
             }
+        }
+        let title_block = self.labelled(&model, id);
+        if title_block.is_some() && self.paper.drag.is_none() {
+            let under = local.filter(|_| hovered.is_none() || hovered == title_block).map(|q| view.mm(q));
+            self.label_frames(ui, &p, &model, id, &view, rect, under, crate::style::lit_pal(at.white()).accent);
         }
         // A view or a schedule being dragged: the frame it would take at the pointer, a schedule at its own size, snapped
         // by its corners to the sheet border's or the title block's when one is near.
@@ -725,8 +750,16 @@ impl BimApp {
             return;
         }
         if let Some(q) = self.clicked_at(&response) {
+            self.finish_label();
             match pick(q) {
-                found if modify => self.pick_up(found.into_iter().collect(), click_modifiers(ui)),
+                found if modify => {
+                    let (mods, on) = (click_modifiers(ui), view.mm((q.x - rect.min.x, q.y - rect.min.y)));
+                    // The title block selected already, a click on its label types over it.
+                    let label = mods.is_none() && (found.is_none() || found == title_block);
+                    if !(label && self.open_label(&Arc::clone(&self.session.model), id, &view, on)) {
+                        self.pick_up(found.into_iter().collect(), mods);
+                    }
+                }
                 _ if self.tool == Tool::Paste => {
                     let p = view.mm((q.x - rect.min.x, q.y - rect.min.y));
                     self.paste_at(id, P2((p.0 * 2.0).round() / 2.0, (p.1 * 2.0).round() / 2.0));

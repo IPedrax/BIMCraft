@@ -224,7 +224,7 @@ fn a_texts_box_is_kept_checked_and_snapped_to_by_its_sides_and_corners() {
     assert!(rect.iter().any(|p| (p.0 - 50.0).abs() < 1e-9 && (p.1 - 12.0).abs() < 1e-9), "{rect:?}");
     assert!(shapes.iter().any(|(_, sh)| matches!(sh, crate::family::SnapShape::Anchor(_))));
     // What the family takes reaches its box's corners.
-    let [lo, hi] = crate::family::annotation::bounds(f, &values).unwrap().unwrap();
+    let [lo, hi] = crate::family::annotation::bounds(&s.model, f, &values).unwrap().unwrap();
     assert!(lo.1 <= 12.0 + 1e-9 && hi.0 >= 50.0 - 1e-9, "{lo:?} {hi:?}");
     // A box of no height is refused, as a wrap of none is.
     let e = s.execute("family", &boxed(json!({"wrap": 40, "box_height": 0}))).unwrap_err();

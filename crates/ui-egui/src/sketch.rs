@@ -66,6 +66,8 @@ pub enum Of {
     Profile(Id),
     /// An existing extrusion roof's open profile, in its upright reference plane.
     RoofProfile(Id),
+    /// A new creeper's outline, on this level's plan, or on any plane in the 3D view (`Sketch::frame`), snapping to the level's.
+    Creeper(Id),
     /// A railing's path, redrawn in plan: lines joined end to end into one open line.
     RailingPath(Id),
     /// A new ramp on the level, sketched: its sides, and its run lines.
@@ -170,6 +172,8 @@ pub struct Sketch {
     pub plan: Sheet,
     /// The work plane a new one begun in the 3D view lies on (`workplane.rs`): what it makes stands on the level below it.
     pub surface: Option<bimcraft_core::walls::Plane>,
+    /// The plane a new creeper begun in the 3D view lies on, at any angle; its lines are in the plane's own coordinates.
+    pub frame: Option<bimcraft_core::workplane::Frame>,
     /// The lines as they were before each change, oldest first, and as the last frame saw them: Ctrl+Z takes back one change
     /// (a line drawn, a trim, a fillet, a grip moved), not one line. The picks go with them, so a line taken back keeps its
     /// wall while it is still at that face.
@@ -213,6 +217,7 @@ impl Sketch {
             Of::HardscapeCentreline(_) => msg!("Create Hardscape Centerline"),
             Of::HardscapeArea(_) | Of::Hardscape(_) => msg!("Create Hardscape Boundary"),
             Of::PlantingArea(_) => msg!("Create Planting Area Boundary"),
+            Of::Creeper(_) => msg!("Create Creeper Boundary"),
             Of::Hedge(_) => msg!("Create Hedge Line"),
             Of::HedgeLine(_) => msg!("Edit Hedge Line"),
             Of::Ramp(_) => msg!("Create Ramp Sketch"),
@@ -252,6 +257,7 @@ impl Sketch {
             hosts: BTreeMap::new(),
             plan: Sheet::View3D,
             surface: None,
+            frame: None,
             history: Vec::new(),
             seen_picks: BTreeMap::new(),
             seen_outlines: Vec::new(),
@@ -998,6 +1004,7 @@ impl BimApp {
             hosts,
             plan,
             surface: None,
+            frame: None,
             history: Vec::new(),
             seen,
             seen_picks: picks,
@@ -1021,6 +1028,7 @@ impl BimApp {
         if let Some(r) = self.run("edit_boundary", json!({"id": id}))
             && let Ok(lines) = serde_json::from_value::<Vec<SketchLine>>(r["sketch"].clone())
         {
+            self.face_creeper(id);
             self.start_sketch(Of::Edit(id), lines);
             // A roof's opens in Modify, its edges ready to be picked: a line is drawn once a shape is taken.
             if self.sketching_roof() {
@@ -1098,7 +1106,8 @@ impl BimApp {
                     | Element::FilledRegion(_)
                     | Element::FramingSystem(_)
                     | Element::Soffit(_)
-                    | Element::Toposolid(_),
+                    | Element::Toposolid(_)
+                    | Element::Creeper(_),
                 ) => true,
                 Some(Element::Roof(r)) => r.extrusion.is_none(),
                 _ => false,
@@ -1298,6 +1307,7 @@ impl BimApp {
                 Some(p) => ("planting_area", p),
                 None => return,
             },
+            Of::Creeper(level) => ("creeper", self.creeper_params(level, lines)),
             Of::Region { view, .. } => {
                 ("filled_region", json!({"view": view, "sketch": lines, "type": sk.region.0, "line_style": sk.region.1}))
             }
@@ -2045,7 +2055,9 @@ impl BimApp {
         // Edit Slopes on a ceiling: the way out of it.
         let sloping = !sketching && matches!(self.tool, Tool::CeilingSlopes(_));
         let cutting = self.tool == Tool::DormerCut;
-        if !sketching && !points && !sloping && !cutting && !boundary && !profile && !placing && family.is_none() && !unloaded {
+        let aligning = self.tool == Tool::AlignMaterial;
+        if !sketching && !points && !sloping && !cutting && !aligning && !boundary && !profile && !placing && family.is_none() && !unloaded
+        {
             return;
         }
         // A sketch's Mode is the tab's first panel on the ribbon, as Revit's: Cancel's X over Finish's check.
@@ -2076,7 +2088,7 @@ impl BimApp {
         }
         // Pushed to the right end by the room the rest leaves: its width as it was last drawn.
         ribbon::push_right(ui, self.mode_width);
-        if (sketching || points || sloping || cutting) && !ribbon::listing() {
+        if (sketching || points || sloping || cutting || aligning) && !ribbon::listing() {
             self.mode_shown = ui.ctx().cumulative_pass_nr();
         }
         let drawn = ui.scope(|ui| {
@@ -2099,6 +2111,16 @@ impl BimApp {
                     let tip = msg!("Cancel Edit Mode: drop the picks, leave the roof as it was");
                     if inked_button(ui, Icon::Close, "Cancel Edit Mode", false, tip, Some(pal().error)).clicked() {
                         self.dormer_cut_cancel();
+                    }
+                } else if aligning {
+                    if inked_button(ui, Icon::Check, "Finish Edit Mode", false, crate::align_material::FINISH, Some(pal().context))
+                        .clicked()
+                    {
+                        self.finish_align_material();
+                    }
+                    if inked_button(ui, Icon::Close, "Cancel Edit Mode", false, crate::align_material::CANCEL, Some(pal().error)).clicked()
+                    {
+                        self.cancel_align_material();
                     }
                 } else if sketching {
                     let tip = if self.editing_roof_profile() {
@@ -2405,7 +2427,8 @@ impl BimApp {
         }
         let sloping = matches!(self.tool, Tool::CeilingSlopes(_));
         let cutting = self.tool == Tool::DormerCut;
-        if self.sketch.is_none() && !points && !group && !hosts && !refs && !sloping && !cutting {
+        let aligning = self.tool == Tool::AlignMaterial;
+        if self.sketch.is_none() && !points && !group && !hosts && !refs && !sloping && !cutting && !aligning {
             return;
         }
         // The ribbon's own pair is enough while it shows: a second pair under it would be noise.
@@ -2430,6 +2453,15 @@ impl BimApp {
             let tip = msg!("Cancel Edit Mode: drop the picks, leave the roof as it was");
             if mode_chip(ui, Icon::Close, msg!("Cancel"), msg!("Cancel Dormer Cut"), cancel, tip).clicked() {
                 self.dormer_cut_cancel();
+            }
+        } else if aligning {
+            let (tip, name) = (crate::align_material::FINISH, msg!("Finish Align Material"));
+            if mode_chip(ui, Icon::Check, msg!("Finish"), name, finish, tip).clicked() {
+                self.finish_align_material();
+            }
+            let (tip, name) = (crate::align_material::CANCEL, msg!("Cancel Align Material"));
+            if mode_chip(ui, Icon::Close, msg!("Cancel"), name, cancel, tip).clicked() {
+                self.cancel_align_material();
             }
         } else if group {
             let tip = msg!("Finish Edit Group: the group's type becomes what it now is");
@@ -2866,7 +2898,7 @@ fn mode_button(ui: &mut Ui, icon: Icon, label: &str, tip: &str, own: Color32) ->
         if r.hovered() { (pal().hover_fill, egui::Stroke::new(1.0, pal().hover)) } else { (Color32::TRANSPARENT, egui::Stroke::NONE) };
     let stroke = if r.has_focus() { crate::style::focus_ring() } else { stroke };
     ui.painter().rect(rect, 6.0, fill, stroke, egui::StrokeKind::Inside);
-    crate::icons::paint(ui.painter(), icon, egui::Rect::from_center_size(rect.center(), egui::vec2(24.0, 24.0)), own);
+    crate::icons::paint_inked(ui.painter(), icon, egui::Rect::from_center_size(rect.center(), egui::vec2(24.0, 24.0)), own);
     crate::tooltip(r, &tip)
 }
 

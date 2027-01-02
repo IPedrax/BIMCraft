@@ -1,10 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>Dormer</title>
-<g fill="none" stroke="#353535" stroke-width="1.24" stroke-linecap="round" stroke-linejoin="round">
-<path d="M3.63 20.6 10.41 6.77l17.96 4.4-6.9 14.06Z" fill="#dededc"/>
-<path d="M15.5 15.3 20.5 13.7v5l-5 1.6Z" fill="#dededc"/>
-<path d="M12 10.1 17 8.5l3.5 5.2-5 1.6Z" fill="#b3b3b1"/>
-<path d="M8.5 19.1V14.1L12 10.1l3.5 5.2v5Z" fill="#f4f4f2"/>
-<path d="M11.3 19.58V16l1.55.27v3.58" fill="none"/>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M28.84 57.79 L4.49 18.83 L35.16 3.50 L59.51 42.46Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M28.84 60.50 L59.51 45.17 L59.51 42.46 L28.84 57.79Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M28.84 60.50 L4.49 48.32 L4.49 18.83 L28.84 57.79Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.45 46.52 L26.71 37.34 L32.45 40.21Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.45 40.21 L26.71 37.34 L26.71 22.19 L39.67 28.66Z" fill="#62A5F5" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.45 46.52 L46.88 39.31 L46.88 32.99 L39.67 28.66 L32.45 40.21Z" fill="#2D70CB" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M36.96 42.46 L42.37 39.76 L42.37 33.89 L36.96 36.60Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.5"/>
 </g>
 </svg>

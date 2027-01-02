@@ -183,10 +183,13 @@ pub struct Settings {
     pub view_name: bool,
     /// The tool in hand drawn as a small symbol beside the pointer (`cursor.rs`).
     pub tool_symbol: bool,
+    pub show_animated_splash: bool,
     /// The key held with the primary button to orbit a 3D view (Settings > Graphics), for a hand with no middle button.
     pub orbit_modifier: crate::orbit::OrbitModifier,
     /// What two fingers on a trackpad do over a view (Settings > Mouse and Trackpad).
     pub two_fingers: crate::scrolling::TwoFingers,
+    /// What a double click on an element edits (Settings > Mouse and Trackpad).
+    pub double_click: crate::double_click::Edits,
     /// Show the unit beside a dimensional value in Properties, family parameters and Family Types.
     pub show_units: bool,
     /// The shortcuts: chords and sequences, many per action, saved as a full effective set.
@@ -265,8 +268,10 @@ impl Settings {
             "origin_marker": self.origin_marker,
             "view_name": self.view_name,
             "tool_symbol": self.tool_symbol,
+            "show_animated_splash": self.show_animated_splash,
             "orbit_modifier": self.orbit_modifier.key(),
             "two_fingers": self.two_fingers.key(),
+            "double_click": self.double_click.to_json(),
             "show_units": self.show_units,
             "shortcuts": self.shortcuts.to_json(),
             "system_title_bar": self.system_title_bar,
@@ -365,8 +370,10 @@ impl Settings {
             origin_marker: v["origin_marker"].as_bool().unwrap_or(base.origin_marker),
             view_name: v["view_name"].as_bool().unwrap_or(base.view_name),
             tool_symbol: v["tool_symbol"].as_bool().unwrap_or(base.tool_symbol),
+            show_animated_splash: v["show_animated_splash"].as_bool().unwrap_or(false),
             orbit_modifier: v["orbit_modifier"].as_str().and_then(crate::orbit::OrbitModifier::from_key).unwrap_or(base.orbit_modifier),
             two_fingers: v["two_fingers"].as_str().and_then(crate::scrolling::TwoFingers::from_key).unwrap_or(base.two_fingers),
+            double_click: crate::double_click::Edits::from_json(&v["double_click"], base.double_click),
             show_units: v["show_units"].as_bool().unwrap_or(base.show_units),
             shortcuts: if v["profile"] == "archicad" && !v["shortcuts"].is_object() {
                 crate::shortcuts::Config::defaults(crate::shortcuts::Profile::Archicad)
@@ -692,8 +699,10 @@ impl BimApp {
         self.wall_witnesses = kept.wall_witnesses;
         (self.show_origin, self.show_view_name) = (kept.origin_marker, kept.view_name);
         self.tool_symbol = kept.tool_symbol;
+        self.show_animated_splash = kept.show_animated_splash;
         self.orbit_modifier = kept.orbit_modifier;
         self.two_fingers = kept.two_fingers;
+        self.double_click = kept.double_click;
         self.show_units = kept.show_units;
         self.ac.other_dock = kept.other_dock.clone();
         self.shortcuts = crate::shortcuts::Shortcuts::from_config(&kept.shortcuts);
@@ -785,8 +794,10 @@ impl BimApp {
             origin_marker: self.show_origin,
             view_name: self.show_view_name,
             tool_symbol: self.tool_symbol,
+            show_animated_splash: self.show_animated_splash,
             orbit_modifier: self.orbit_modifier,
             two_fingers: self.two_fingers,
+            double_click: self.double_click,
             show_units: self.show_units,
             shortcuts: self.shortcuts_config(),
             system_title_bar: self.system_title_bar,
@@ -937,6 +948,8 @@ impl BimApp {
     }
 
     fn interface_page(&mut self, ui: &mut Ui, ctx: &Context) {
+        heading(ui, msg!("Startup"));
+        ui.checkbox(&mut self.show_animated_splash, t("Show animated splashscreen at startup"));
         heading(ui, msg!("Profile"));
         ui.horizontal(|ui| {
             for (profile, tip) in [
@@ -1046,6 +1059,15 @@ impl BimApp {
             "The name of the plan, section or elevation in its bottom left corner. It is drawn on the screen only, and the view's tab \
              names it too",
         ));
+        let was = self.wall_witnesses.location_lines;
+        ui.checkbox(&mut self.wall_witnesses.location_lines, t("Measure a selected wall from its location line")).on_hover_text(t(
+            "The temporary dimensions across a selected wall open from its location line to the next wall's. Off, they open between \
+             the faces, or where their ends were last put",
+        ));
+        if self.wall_witnesses.location_lines != was {
+            // The wall selected now opens its again.
+            self.canvas.witnesses = Default::default();
+        }
         later(ui, |ui| {
             let (mut scale, mut keys, mut reopen, mut views) = (100.0, true, false, false);
             ui.horizontal(|ui| {
@@ -1202,6 +1224,17 @@ impl BimApp {
                     .color(pal().muted),
             );
         }
+        heading(ui, msg!("Double click"));
+        let edits = &mut self.double_click;
+        ui.checkbox(&mut edits.on, t("A double click on an element edits it"))
+            .on_hover_text(t("In Modify, as the element's own edit button does. Off, a double click only selects it"));
+        ui.add_enabled_ui(edits.on, |ui| {
+            ui.indent("settings-double-click", |ui| {
+                ui.checkbox(&mut edits.groups, t("Groups"));
+                ui.checkbox(&mut edits.sketches, t("Sketches: floors, roofs, walls, railings and others"));
+                ui.checkbox(&mut edits.families, t("Families: doors, windows, components and others"));
+            });
+        });
     }
 
     fn graphics_page(&mut self, ui: &mut Ui) {

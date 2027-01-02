@@ -111,6 +111,38 @@ fn dimensions_and_schedules_follow_the_project_s_decimals_unless_their_own_say_o
     assert_eq!(crate::schedule::shown(Units::Metres, crate::schedule::Kind::Length, &json!(55.0)), "0.06");
 }
 
+/// Issue 1418: a type of the same units and precision as the project labelled 50 mm 1 15/16" where the project's read 2".
+#[test]
+fn a_dimension_type_rounds_inches_to_the_fraction_it_asks_for() {
+    let mut s = Session::new();
+    s.script(
+        r#"units {"length":"ft-in","decimals":3}
+           @a = detail_line {"view":"Level 1","start":[0,0],"end":[0,120]}
+           @b = detail_line {"view":"Level 1","start":[50,0],"end":[50,120]}
+           dimension_type {"name":"Eighths","units":"ft-in","decimals":3}
+           dimension_type {"name":"Halves","decimals":1}
+           dimension_type {"name":"Sixteenths","decimals":4}
+           dimension {"level":"Level 1","refs":[{"id":"@a"},{"id":"@b"}],"at":[0,300]}
+           dimension {"level":"Level 1","type":"Eighths","refs":[{"id":"@a"},{"id":"@b"}],"at":[0,600]}
+           dimension {"level":"Level 1","type":"Halves","refs":[{"id":"@a"},{"id":"@b"}],"at":[0,900]}
+           dimension {"level":"Level 1","type":"Sixteenths","refs":[{"id":"@a"},{"id":"@b"}],"at":[0,1200]}"#,
+    )
+    .unwrap();
+    let all = s.execute("elements", &json!({"category": "dimension"})).unwrap();
+    let labels: Vec<&str> = all["elements"].as_array().unwrap().iter().filter_map(|e| e["labels"][0].as_str()).collect();
+    assert_eq!(labels, ["0'-2\"", "0'-2\"", "0'-2\"", "0'-1 15/16\""]);
+    // Each fraction, of a length that tells them apart.
+    let at =
+        |units, decimals| DimensionType { units: Some(units), decimals, ..DimensionType::default() }.length(Units::Metres, Some(3), 71.5);
+    let inches: Vec<String> = (0..=4).map(|d| at(Units::Inches, Some(d))).collect();
+    assert_eq!(inches, ["3\"", "3\"", "2 3/4\"", "2 7/8\"", "2 13/16\""]);
+    assert_eq!(at(Units::FeetInches, Some(2)), "0'-2 3/4\"");
+    // Nothing is finer than a sixteenth, and a type of its own units alone shows sixteenths, as the units do.
+    assert_eq!([at(Units::Inches, Some(6)), at(Units::Inches, None)], ["2 13/16\"", "2 13/16\""]);
+    // Decimal feet keep their decimals.
+    assert_eq!(at(Units::Feet, Some(3)), "0.235'");
+}
+
 #[test]
 fn a_project_s_signs_are_read_written_reset_and_undone() {
     use crate::dims::{PositiveSign, Signs, ZeroSign};

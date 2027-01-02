@@ -95,6 +95,8 @@ mod coordinates_tests;
 pub mod cowork;
 #[cfg(test)]
 mod cowork_tests;
+#[cfg(test)]
+mod creeper_tests;
 pub mod crosscheck;
 pub mod crs;
 mod csg;
@@ -305,6 +307,9 @@ pub mod gutter;
 mod gutter_tests;
 pub mod handles;
 #[cfg(test)]
+mod hanger_tests;
+pub mod hangers;
+#[cfg(test)]
 mod hardscape_tests;
 pub mod headings;
 #[cfg(test)]
@@ -312,6 +317,8 @@ mod host_face_tests;
 #[cfg(test)]
 mod host_void_tests;
 pub mod hosting;
+#[cfg(test)]
+mod hvac_tests;
 pub mod hydrant;
 pub mod ids;
 pub mod ifc;
@@ -383,7 +390,9 @@ pub mod material_use;
 #[cfg(test)]
 mod material_use_tests;
 pub mod materials;
+pub mod member_axis;
 pub mod member_finish;
+pub mod member_shape;
 pub mod memory;
 pub mod mesh_in;
 #[cfg(test)]
@@ -418,6 +427,15 @@ pub mod panel_schedule;
 #[cfg(test)]
 mod parameter_tests;
 pub mod parameters;
+pub mod parts;
+#[cfg(test)]
+mod parts_host_tests;
+#[cfg(test)]
+mod parts_phase_tests;
+#[cfg(test)]
+mod parts_quantity_tests;
+#[cfg(test)]
+mod parts_tests;
 pub mod pat;
 pub mod pdf;
 pub mod pdf_in;
@@ -561,6 +579,7 @@ mod section_dimension_tests;
 mod section_fineness_tests;
 #[cfg(test)]
 mod section_reference_tests;
+pub mod segments;
 pub mod selection;
 pub mod shape_change;
 #[cfg(test)]
@@ -589,6 +608,8 @@ mod spot_coordinate_tests;
 pub mod spots;
 #[cfg(test)]
 mod stair_dimension_tests;
+#[cfg(test)]
+mod stair_foot_tests;
 #[cfg(test)]
 mod stair_number_tests;
 #[cfg(test)]
@@ -627,11 +648,18 @@ mod timber;
 #[cfg(test)]
 mod title_block_family_tests;
 #[cfg(test)]
+mod title_block_labels_tests;
+#[cfg(test)]
 mod title_block_sheet_tests;
 #[cfg(test)]
 mod toposurface_tests;
 pub mod triad;
 pub mod triangulation;
+pub mod truss;
+#[cfg(test)]
+mod truss_run_tests;
+#[cfg(test)]
+mod truss_tests;
 #[cfg(test)]
 mod type_catalog_tests;
 pub mod type_mark;
@@ -734,6 +762,7 @@ mod room_outline_tests;
 #[cfg(test)]
 mod room_plan_tests;
 pub mod steel;
+pub mod steel_library;
 #[cfg(test)]
 mod steel_tests;
 #[cfg(test)]
@@ -770,6 +799,8 @@ mod text_tests;
 mod wall_function_tests;
 
 #[cfg(test)]
+mod member_shape_tests;
+#[cfg(test)]
 mod profile_tests;
 pub mod profiles;
 pub mod project_geometry;
@@ -777,6 +808,10 @@ pub mod project_geometry;
 mod project_relation_tests;
 #[cfg(test)]
 mod project_void_tests;
+#[cfg(test)]
+mod segment_tests;
+#[cfg(test)]
+mod split_segments_tests;
 #[cfg(test)]
 mod wall_quantity_tests;
 
