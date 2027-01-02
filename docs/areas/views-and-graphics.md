@@ -751,9 +751,9 @@ control `discipline` and `show_hidden_lines` independently. Older files use the 
 
 Only elements the view shows and its range reaches contribute edges. A wall cut above a column keeps its fill and hatching.
 The column's own projection draws over the cut where covered (`render/hidden.rs`, `stage::HIDDEN`). A line on the cut boundary
-is left to the cut. For a visible floor or roof, `render/under_roofs.rs` splits projected lines at the cover, including the
-edges of openings. Exposed portions keep their usual line style. A beam's centre mark stops at the slab. An outline-only slab
-or cut (`no_fill`) does not mask edges. Hidden lines have the same owner and take the same projection overrides as visible ones.
+is left to the cut. For a visible floor or roof, and whatever else stands over something (`render/covers.rs`: a table over the chair
+under it), `render/under_roofs.rs` splits projected lines at the cover, including the edges of openings. Exposed portions keep their usual line style. A beam's centre mark stops at the slab. Anything drawn as its outline
+only (`no_fill`) does not mask edges. Hidden lines have the same owner and take the same projection overrides as visible ones.
 
 The setting lives on the view. Filters and categories still govern visibility and line appearance. The framing system contour,
 framing-line subcategories, lines above the cut and how services cross each other (`mep_hidden`) have separate controls.
@@ -1419,6 +1419,29 @@ view range set to the storey under its roof. A roof joined into another (`Roof::
 it, and isn't hidden by it. A roof the view hides hides nothing, nor does one the cut plane passes through; the ground
 is drawn whole. `Roofs::hide` runs once the model's passes are drawn, before regions and annotation, on every roof the plan looks at, so
 a plan drawn again after an edit hides the same.
+
+What stands on the floor hides what is lower the same way (`render/covers.rs`), whatever order things are drawn in: a floor's pattern,
+the edges of lower components, walls and floors, and model lines stop at whatever higher thing covers them, by the heights they have.
+- What hides: a component's solids under the cut plane, each by its own top (a table's top hides the floor, the space round it doesn't);
+  floors, less their openings; the stairs and ramps the plan looks down on, up to their cut; walls, columns and beams lower than the
+  cut plane; ducts and pipes drawn with two lines. A family whose forms are hidden in plans still hides by its solids, under its
+  symbolic lines.
+- What doesn't: anything of a see-through material; an element or category Visibility/Graphics makes see-through or draws as its
+  outline alone, which is how a view shows what's under one; a beam drawn as its centre line; what's over the cut plane or under the view range's bottom; demolished or temporary work; plants; pipes and
+  fittings of one line. Two things of one height leave each other whole.
+- What is never hidden: detail lines, notes, tags and dimensions, and rooms and their colour.
+- What a floor and a roof hide, and nothing else does: beams, columns, footings, pipes, ducts, plumbing fixtures (so a sink set in a
+  counter with no hole for it shows) and a family's own symbolic lines.
+- A floor doesn't hide the ground, which shows across it, nor the floors and roofs of the plan's underlay; a table hides the ground's
+  pattern as it does a floor's.
+Hidden edges are dashed where the view shows hidden lines (above); a surface's pattern is no edge. Where something cuts a floor's
+solid fill out, a fill of the paper's colour and of no element stays under it, so a CAD drawing under the floor doesn't show there.
+A thing that is wholly covered can't be picked in that plan. `Covers` asks first, of boxes alone (`BoxGrid`), what has something
+lower under it, each element's whole before its lines one by one, and works out what covers only of that: a plan with nothing under anything costs the asking. What a family's
+shape covers is kept with the shape (`shape::Built::covers`), from draw to draw; an outline of many sides is asked by bands
+(`under_roofs::Bands`), and the lines are looked at on every core. `cargo run --release -p bimcraft-core --example plan_covers`
+times it ([performance](../performance.md)). A kept drawing's `Raw::hidden` holds the boxes of what was hidden whole, so an edit
+that uncovers it draws it again.
 
 ## Selecting overlapping project elements
 

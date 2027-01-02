@@ -541,6 +541,22 @@ The first table is made on every core. A schedule with a field worked out from t
 bars), and any schedule after a type, a level or a setting changed, is still made whole after an edit.
 `cargo run --release -p bimcraft-core --example schedules -- 100` measures it.
 
+### What a plan hides under what is higher (2027-01-02)
+
+A plan asks of everything it draws whether something higher is over it ([how](areas/views-and-graphics.md)). In ms, release, Linux,
+4 cores, with roofs and floors alone hiding (404de135) and with everything, the two run in turn three times: the middle median, and the
+slowest of all.
+
+| Plan | Whole, before | Whole, now | A chair moved | A table moved | A wall moved |
+|---|---:|---:|---:|---:|---:|
+| 4,320 pieces of furniture on boards, chairs under tables | 468 (694) | 114 (193) | 21.1 to 19.4 | 21.8 to 19.5 | 24.2 to 20.3 |
+| As much furniture, nothing under anything | 59.1 (76) | 60.9 (66) | 15.4 to 15.9 | 15.0 to 15.4 | 18.2 to 18.4 |
+| 360 pieces and 240 imported meshes of 20,000 triangles | 116 (134) | 40.7 (46) | 5.6 to 6.1 | 5.6 to 6.5 | 8.4 to 14.4 |
+| One room | 0.86 (1.6) | 1.13 (1.7) | 0.8 to 1.3 | 0.8 to 1.5 | 0.8 to 1.4 |
+
+Moving a wall among meshes takes the longest: finding where each line goes under an outline, which a mesh has many sides of.
+`cargo run --release -p bimcraft-core --example plan_covers` measures it.
+
 ## 3D on the graphics card
 
 `view3d::gpu::Mesh` keeps a view's shown triangles for the card (retained geometry, uploaded once for each model on a view worker), and

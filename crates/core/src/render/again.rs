@@ -236,15 +236,23 @@ fn drawn_boxes(d: &Drawing, only: Option<&HashSet<Id>>) -> BTreeMap<Id, [f64; 4]
         let e = px.entry(*id).or_insert(b);
         *e = [e[0].min(b[0]), e[1].min(b[1]), e[2].max(b[2]), e[3].max(b[3])];
     }
-    px.into_iter()
-        .filter_map(|(id, b)| {
-            let corners = [(b[0], b[1]), (b[2], b[1]), (b[0], b[3]), (b[2], b[3])].map(|q| d.view.mm(q));
-            let lo = corners.iter().fold(P2(f64::INFINITY, f64::INFINITY), |a, p| P2(a.0.min(p.0), a.1.min(p.1)));
-            let hi = corners.iter().fold(P2(f64::NEG_INFINITY, f64::NEG_INFINITY), |a, p| P2(a.0.max(p.0), a.1.max(p.1)));
-            let b = [lo.0, lo.1, hi.0, hi.1];
-            b.iter().all(|v| v.is_finite()).then_some((id, b))
-        })
-        .collect()
+    px.into_iter().filter_map(|(id, b)| Some((id, in_model(b, &d.view)?))).collect()
+}
+
+/// Pixel box `b` of `view` in the model, mm.
+fn in_model(b: [f32; 4], view: &View) -> Option<[f64; 4]> {
+    let corners = [(b[0], b[1]), (b[2], b[1]), (b[0], b[3]), (b[2], b[3])].map(|q| view.mm(q));
+    let lo = corners.iter().fold(P2(f64::INFINITY, f64::INFINITY), |a, p| P2(a.0.min(p.0), a.1.min(p.1)));
+    let hi = corners.iter().fold(P2(f64::NEG_INFINITY, f64::NEG_INFINITY), |a, p| P2(a.0.max(p.0), a.1.max(p.1)));
+    let b = [lo.0, lo.1, hi.0, hi.1];
+    b.iter().all(|v| v.is_finite()).then_some(b)
+}
+
+/// Element `id`'s box in `boxes` grown to pixel box `b` of `view`.
+pub(super) fn grow_box(boxes: &mut BTreeMap<Id, [f64; 4]>, id: Id, b: [f32; 4], view: &View) {
+    if let Some(b) = in_model(b, view).and_then(|b| union(Some(b), boxes.get(&id).copied())) {
+        boxes.insert(id, b);
+    }
 }
 
 /// The boxes of the elements `raw` looked at: each one's own grown to what it drew; of those in `only`, else all.
@@ -255,7 +263,8 @@ fn boxes_of(m: &Model, raw: &Raw, only: Option<&HashSet<Id>>) -> BTreeMap<Id, [f
     ids.into_par_iter()
         .filter_map(|id| {
             let own = m.elements.get(id).filter(|e| !matches!(e, Element::Component(_))).and_then(|e| plan_box(m, id, e));
-            union(own, drawn.get(&id).copied()).map(|b| (id, b))
+            // What it drew that is hidden, too: it shows again once what hides it moves.
+            union(union(own, drawn.get(&id).copied()), raw.hidden.get(&id).copied()).map(|b| (id, b))
         })
         .collect()
 }
@@ -347,6 +356,7 @@ fn again(m: &Arc<Model>, kept: PlanKept) -> Option<(Raw, BTreeMap<Id, [f64; 4]>)
         }
         // What the changed elements draw now may reach past their boxes: drawn again with what is near that too.
         reach.extend(drawn_boxes(&new.d, Some(&changed_set)).into_values());
+        reach.extend(new.hidden.iter().filter(|(id, _)| changed_set.contains(id)).map(|(_, b)| *b));
         let mut more = to_draw([m, &before], &old, &boxes, &changed, &reach, &lookups);
         // An outline next to one drawn again whose inked edges changed too, as a corner carried on along another's changed.
         more.extend(changed_edges(&old.edges, &new.edges, &only));
@@ -569,7 +579,17 @@ pub(crate) fn splice(old: &mut Old, new: &mut Drawing, upto: u16, copy: bool) ->
 fn merge(mut old: Old, old_raw: Raw, new: Raw) -> Option<Raw> {
     let only = &old.only;
     let Raw { underlay, outlines: _, edges: old_edges, rooms, coloured, .. } = old_raw;
-    let Raw { d: mut b, underlay: new_underlay, outlines, edges: new_edges, rooms: new_rooms, coloured: new_coloured, elements, .. } = new;
+    let Raw {
+        d: mut b,
+        underlay: new_underlay,
+        outlines,
+        edges: new_edges,
+        rooms: new_rooms,
+        coloured: new_coloured,
+        elements,
+        hidden,
+        ..
+    } = new;
     let mut edges: Vec<(Id, Vec<Vec<P2>>)> = old_edges.into_iter().filter(|(id, _)| !only.contains(id)).collect();
     edges.extend(new_edges.into_iter().filter(|(id, _)| only.contains(id)));
     edges.sort_by_key(|(id, _)| *id);
@@ -589,7 +609,7 @@ fn merge(mut old: Old, old_raw: Raw, new: Raw) -> Option<Raw> {
     b.notes = Vec::new();
     b.stage = 0;
     b.drawer = None;
-    Some(Raw { d: b, underlay, elements, outlines, edges, rooms, coloured, whole: false })
+    Some(Raw { d: b, underlay, elements, outlines, edges, rooms, hidden, coloured, whole: false })
 }
 
 /// The first primitive where two drawings differ, in what it is or whose it is; none, the same.

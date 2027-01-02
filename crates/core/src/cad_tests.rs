@@ -480,6 +480,32 @@ fn a_floor_the_view_makes_transparent_shows_the_drawing_under_its_solid_fill() {
     crate::pdf::document(&[crate::pdf::Page::new(&clear, paper)], &settings).unwrap();
 }
 
+/// What stands on a floor cuts its solid fill out under it, and not what that fill covers.
+#[test]
+fn a_solid_floor_hides_the_drawing_under_it_under_what_stands_on_it_too() {
+    let mut s = Session::new();
+    let path = file("stands", "line.dxf", &dxf("4", &[("REF", "5", false)], &line("REF", (-500.0, 500.0), (1500.0, 500.0))));
+    run(&mut s, "import_cad", json!({"path": path, "view": "Level 1", "position": "origin", "units": "mm"}));
+    run(&mut s, "floor", json!({"boundary": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}));
+    let form = json!({"profile": [[0, 0], [400, 0], [400, 400], [0, 400]], "from": 0, "to": 500});
+    run(&mut s, "family", json!({"name": "Box", "types": {"A": {}}, "forms": [form]}));
+    run(&mut s, "component", json!({"family": "Box", "at": [300, 300]}));
+    let yellow = json!({"foreground": {"pattern": "Solid fill", "color": [255, 255, 204]}});
+    run(&mut s, "graphics", json!({"view": "Level 1", "categories": {"floor": {"projection": yellow}}}));
+    let view = render::View { angle: 0.0, scale: 0.4, cx: 500.0, cy: 500.0, width: 1000, height: 800 };
+    let d = render::draw(&s.model, s.model.levels()[0].0, view);
+    // Down a column of pixels across the line: whether any is blue.
+    let blue = |x: f64| (0..20).map(|i| pixel(&d, P2(x, 475.0 + 2.5 * f64::from(i)))).any(|c| c.2 > 200 && c.0 < 150);
+    assert!(blue(-250.0), "past the floor the drawing shows");
+    assert!(!blue(100.0), "not under it");
+    assert!(!blue(500.0), "nor in the box on it");
+    assert_eq!(pixel(&d, P2(500.0, 600.0)), Rgb(255, 255, 255), "which is the paper's colour");
+    // What covers it there is no one's to pick.
+    let of_paper = |p: &render::Prim| matches!(p, render::Prim::Fill { color: render::PAPER, .. });
+    let paper: Vec<_> = d.prims.iter().zip(&d.owners).filter(|(p, _)| of_paper(p)).map(|(_, o)| *o).collect();
+    assert!(!paper.is_empty() && paper.iter().all(Option::is_none));
+}
+
 #[test]
 fn a_plan_sees_through_a_materials_surface_and_never_through_what_it_cuts() {
     let mut s = Session::new();
