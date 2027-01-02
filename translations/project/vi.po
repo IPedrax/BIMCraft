@@ -1670,7 +1670,7 @@ msgstr "Các pha"
 msgid "Photo"
 msgstr "Ảnh"
 
-#: crates/core/src/framing.rs:1707
+#: crates/core/src/framing.rs:1708
 #: crates/core/src/model.rs:11418
 #: crates/core/src/model.rs:11485
 #: crates/core/src/model.rs:11492
@@ -2543,7 +2543,7 @@ msgstr "Gạch ốp lát 300"
 
 #: crates/core/src/family.rs:5545
 #: crates/core/src/fascia/starters.rs:46
-#: crates/core/src/truss.rs:416
+#: crates/core/src/truss.rs:418
 msgid "Timber"
 msgstr "Gỗ"
 
