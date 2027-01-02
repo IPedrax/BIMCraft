@@ -65,6 +65,7 @@ mod hanger;
 mod join_geometry;
 mod model_by_code;
 mod osm_plans;
+pub(crate) mod overrides;
 pub(crate) use osm_plans::floor_plans_bbox;
 mod pipe_layer;
 mod quantities;
@@ -7046,6 +7047,18 @@ pub static ALL: &[Command] = &[
          frame and grips and keep the cut, `graphics {view, hide_elements: [the view's own id]}`. The reply's `hidden` says whether \
          they are",
         section_box,
+    ),
+    edit(
+        "match_overrides",
+        ui_msg!("Match Graphic Overrides"),
+        &[],
+        "{view?: a view's name or id, or {3D} (the lowest level's plan unless given), from: id | override: {…}, from_view?, to: [id, …]} \
+         gives elements `to` the graphic override element `from` has in the view (Revit's Override Graphics in View > By Element), \
+         in place of theirs: colours, patterns, weights, dashes, halftone and transparency. From an element with none they have \
+         none either. `from_view` reads it from another view; `override` is one itself, as `graphics` writes it under `elements`. \
+         A group in `to` is its members. Whether the view hides an element stays its own, a grid's `heads` go to grids alone and \
+         a scan's `scan` to scans. Returns how many were `matched` and how many `changed`",
+        overrides::match_overrides,
     ),
     edit(
         "orient_to_view",

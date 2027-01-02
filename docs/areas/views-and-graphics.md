@@ -1136,6 +1136,15 @@ dimension between detail lines not copied) stays too, counted in the reply's `le
 annotation is said of the copies (`follow_copies`). The window's box (`crates/ui-egui/src/duplicate.rs`) keeps its last ticks while the
 app runs. A dependent view and a schedule take no `include`.
 
+### Copying graphic overrides
+
+**Copy Graphic Overrides** and **Paste Graphic Overrides**, under Override on the right-click menu, draw the elements selected as
+another is drawn: the override one element has in the view on screen is kept by the window (`BimApp::overrides_held`) and given to
+the selection in the view it is pasted in, in place of what each had there. It runs `match_overrides {view, from | override, from_view?,
+to}` (`commands/overrides.rs`). Whether a view hides an element is never copied: one hidden stays hidden and one shown stays shown.
+A grid's `heads` go to grids alone and a scan's colours to scans; a group takes it as its members do. An element with no override
+copied takes those of others away.
+
 Fill patterns, filled region types and filled regions (`fills.rs`) follow line patterns and styles. A `FillPattern` is
 families of parallel lines as a PAT file has them (`HatchLine`: an angle, an origin, a spacing across, a shift along, and
 dashes, a space negative and a dot 0), drafting (mm on paper, so the same at any scale) or model (mm in the building); no

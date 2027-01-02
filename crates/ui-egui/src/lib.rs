@@ -72,6 +72,7 @@ mod framing_ui;
 mod gpu;
 mod halftone;
 pub mod keys;
+mod overrides;
 mod pictures;
 mod plant_pick;
 mod plants;
@@ -1886,6 +1887,8 @@ pub struct BimApp {
     /// Advanced Duplicate's box while it is open, and what was last ticked in it, for the next one.
     pub(crate) duplicate_dialog: Option<duplicate::DuplicateDialog>,
     pub(crate) duplicate_include: bimcraft_core::duplicate::Include,
+    /// An element's graphic overrides copied, which Paste Graphic Overrides gives to others.
+    pub(crate) overrides_held: Option<bimcraft_core::graphics::Override>,
     /// Ctrl+V's question in a 3D view, while it's asked: the clipboard it would paste.
     pub(crate) paste_where: Option<clipboard::Pasting>,
     /// Scale's popups: how it scales, the percentage and the length typed.
@@ -3482,6 +3485,7 @@ impl BimApp {
             paste_choose: None,
             duplicate_dialog: None,
             duplicate_include: bimcraft_core::duplicate::Include::ALL,
+            overrides_held: None,
             paste_where: None,
             scaling: scale::Options { percent: "100".into(), ..Default::default() },
             arraying: array::Options::default(),

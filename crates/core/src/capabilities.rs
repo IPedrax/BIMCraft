@@ -558,6 +558,7 @@ pub static ALL: &[Capability] = &[
             "background",
             "graphic_display_options",
             "graphics",
+            "match_overrides",
             "object_styles",
             "line_weights",
             "halftone",

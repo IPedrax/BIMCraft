@@ -416,6 +416,8 @@ mod osm_import_tests;
 #[cfg(test)]
 mod osm_plans_tests;
 pub mod overlay;
+#[cfg(test)]
+mod overrides_tests;
 pub mod paint;
 pub mod panel_schedule;
 #[cfg(test)]
