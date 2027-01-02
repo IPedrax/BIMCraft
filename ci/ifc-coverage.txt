@@ -125,3 +125,8 @@ hedge {"name": "East Hedge", "line": [[30000,-3000],[45000,-3000]], "plant": {"f
 # A vault that goes flat, open through its ridge, and a level ceiling: a shell round each slope, and an extrusion.
 ceiling {"boundary":[[0,60000],[8000,60000],[8000,66000],[0,66000]],"offset":2400,"slopes":[30,0,30,0],"flat_at":3400,"openings":[[[3000,62000],[4000,62000],[4000,64000],[3000,64000]]]}
 ceiling {"boundary":[[10000,60000],[18000,60000],[18000,66000],[10000,66000]],"offset":2400}
+# A family's forms written exactly in IFC4: a slot with round ends swept up, a hole right through it (a hole in its profile),
+# a void part way (a difference), and a ring turned about an axis. Type B, of which a copy is mirrored, goes as triangles.
+family {"name": "Exact Panel", "category": "generic", "parameters": [{"name": "H", "value": 300}], "types": {"A": {}, "B": {"H": 400}}, "forms": [{"sketch": [{"start": [0, -100], "end": [400, -100]}, {"start": [400, -100], "end": [400, 100], "turn": 180}, {"start": [400, 100], "end": [0, 100]}, {"start": [0, 100], "end": [0, -100], "turn": 180}], "from": 0, "to": "H", "material": "Timber"}, {"sketch": [{"centre": [100, 0], "radius": 40}], "from": -10, "to": "H + 10", "void": true}, {"sketch": [{"centre": [300, 0], "radius": 40}], "from": 10, "to": "H + 10", "void": true}, {"sketch": [{"start": [500, 0], "end": [600, 0]}, {"start": [600, 0], "end": [600, 200], "turn": 40}, {"start": [600, 200], "end": [500, 200]}, {"start": [500, 200], "end": [500, 0]}, {"start": [450, 0], "end": [450, 1], "axis": true}], "from": 30, "to": 300}]}
+component {"family": "Exact Panel", "type": "A", "at": [90000, 0], "angle": 30}
+component {"family": "Exact Panel", "type": "B", "at": [92000, 0], "mirrored": true}

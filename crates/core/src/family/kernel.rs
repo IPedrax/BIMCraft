@@ -12,7 +12,8 @@ use crate::view3d::P3;
 use std::collections::{BTreeMap, HashMap};
 
 pub(super) trait FormKernel {
-    type Solid: Into<Piece>;
+    /// What it builds, whose triangles are always at hand.
+    type Solid: Into<Piece> + AsRef<Piece>;
     type Cutter;
 
     /// Build the visible form in family coordinates: its solid, or a form's code's several. Hidden forms build none.
@@ -50,6 +51,15 @@ pub(super) trait FormKernel {
 
     /// Subtract this cutter using the CSG budget shared by the family build.
     fn cut(&self, solid: &mut Self::Solid, cutter: &Self::Cutter, budget: &mut csg::Meter) -> Result<(), String>;
+
+    /// Subtract a cutter there are only the triangles of, a nested family's.
+    fn cut_mesh(&self, solid: &mut Self::Solid, cutter: &MeshCutter, budget: &mut csg::Meter) -> Result<(), String>;
+}
+
+impl AsRef<Piece> for Piece {
+    fn as_ref(&self) -> &Piece {
+        self
+    }
 }
 
 pub(super) struct MeshKernel;
@@ -88,6 +98,10 @@ thread_local! {
 impl FormKernel for MeshKernel {
     type Solid = Piece;
     type Cutter = MeshCutter;
+
+    fn cut_mesh(&self, solid: &mut Piece, cutter: &MeshCutter, budget: &mut csg::Meter) -> Result<(), String> {
+        self.cut(solid, cutter, budget)
+    }
 
     fn form<'a>(
         &self,
