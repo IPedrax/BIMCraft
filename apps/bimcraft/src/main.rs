@@ -83,7 +83,25 @@ fn pressure() -> Option<bimcraft_core::memory::Pressure> {
     Some(bimcraft_core::memory::Pressure { swap_used: s.used_swap(), available: s.available_memory(), total: s.total_memory() })
 }
 
+/// On X11, drop the launcher's startup-notification token before egui-winit reads it.
+///
+/// `egui-winit` passes `XDG_ACTIVATION_TOKEN` / `DESKTOP_STARTUP_ID` to winit, whose X11
+/// `remove_activation_token` writes `_NET_STARTUP_ID` as `STRING` instead of the `UTF8_STRING`
+/// EWMH requires and sends `remove:`. GNOME Shell 46 rejects that and closes the window right
+/// after it opens. The `.desktop` entry sets `StartupNotify=false`; this clears the token for
+/// launchers and manual starts that still set it. Wayland's activation token is kept so the
+/// compositor still grants focus to the first window.
+#[cfg(target_os = "linux")]
+fn drop_x11_startup_token() {
+    let x11 = std::env::var("XDG_SESSION_TYPE").ok().as_deref() == Some("x11") || std::env::var_os("WAYLAND_DISPLAY").is_none();
+    if x11 {
+        winit::platform::startup_notify::reset_activation_token_env();
+    }
+}
+
 fn main() -> ExitCode {
+    #[cfg(target_os = "linux")]
+    drop_x11_startup_token();
     bimcraft_core::memory::install(meter());
     bimcraft_core::memory::install_pressure(pressure);
     // An update runs the installer from a copy of this program, once the app has exited: nothing else here applies to it.

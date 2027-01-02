@@ -496,6 +496,7 @@ dependencies = [
  "serde_json",
  "sysinfo",
  "tempfile",
+ "winit",
 ]
 
 [[package]]
