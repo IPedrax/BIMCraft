@@ -17317,9 +17317,19 @@ impl Model {
     }
 
     /// A length as a dimension of type `t` reads it ([`crate::dims::DimensionType::length`]), without zero feet where the
-    /// project's Length format suppresses them.
+    /// project's Length format suppresses them, its decimal point as the project writes it.
     pub fn dimension_length(&self, t: &crate::dims::DimensionType, mm: f64) -> String {
+        self.display.decimal_style.apply(self.dimension_number(t, mm), false)
+    }
+
+    /// [`Model::dimension_length`] with a `.` for its decimal point, as [`crate::units::Units::parse`] reads it.
+    fn dimension_number(&self, t: &crate::dims::DimensionType, mm: f64) -> String {
         self.display.options(crate::units::Quantity::Length).without_zero_feet(t.length(self.units, self.decimals, mm))
+    }
+
+    /// A length typed into a drawing's own number, in mm: with the project's decimal point, or a `.`.
+    pub fn typed_length(&self, text: &str) -> Option<f64> {
+        self.units.parse(&self.display.decimal_style.typed(text))
     }
 
     /// What a dimension's numbers read, as its type and its own text say: each segment's length (a baseline string's
@@ -17343,7 +17353,10 @@ impl Model {
                     crate::dims::DimString::Ordinate => std::iter::once(0.0).chain(sums).map(length).collect(),
                 }
             }
-            DimKind::Angular => values.iter().map(|v| format!("{}°", (v * 100.0).round() / 100.0 + 0.0)).collect(),
+            DimKind::Angular => values
+                .iter()
+                .map(|v| self.display.decimal_style.apply(format!("{}", (v * 100.0).round() / 100.0 + 0.0), false) + "°")
+                .collect(),
             DimKind::Radial => values.iter().map(|&v| format!("{} {}", t.radius_symbol, length(v)).trim().to_string()).collect(),
             DimKind::Diameter => values.iter().map(|&v| format!("{} {}", t.diameter_symbol, length(v)).trim().to_string()).collect(),
             DimKind::ArcLength => values.iter().map(|&v| length(v)).collect(),
@@ -17375,12 +17388,15 @@ impl Model {
                 let total = length(v);
                 let each = t.step_length(self.units, self.decimals, steps.count, steps.each).unwrap_or_else(|| {
                     // A fraction takes no more places: a size that doesn't make the total as shown is marked as rounded.
-                    let shown = length(steps.each);
+                    let shown = self.dimension_number(&t, steps.each);
                     let units = t.units.unwrap_or(self.units);
-                    let off =
-                        units.parse(&shown).zip(units.parse(&total)).is_some_and(|(e, v)| (e * f64::from(steps.count) - v).abs() > 1.0);
+                    let off = units
+                        .parse(&shown)
+                        .zip(units.parse(&self.dimension_number(&t, v)))
+                        .is_some_and(|(e, v)| (e * f64::from(steps.count) - v).abs() > 1.0);
                     if units.imperial() && off { format!("{shown}±") } else { shown }
                 });
+                let each = self.display.decimal_style.apply(each, false);
                 let each = each.strip_prefix("0'-").map_or(each.as_str(), |inches| inches.strip_prefix("0 ").unwrap_or(inches));
                 (words.replace("{count}", &steps.count.to_string())).replace("{each}", each).replace("{total}", &total)
             })
@@ -17525,7 +17541,7 @@ impl Model {
 
     /// Spot coordinate `sp`'s lines of text, as its type lays them.
     pub fn spot_coordinate_text(&self, sp: &Spot) -> Vec<String> {
-        self.spot_coordinate_type(sp).lines(self.spot_coordinate_reads(sp), self.units)
+        self.spot_coordinate_type(sp).lines(self.spot_coordinate_reads(sp), self.units, self.display.decimal_style)
     }
 
     /// A level's elevation as it is shown: from its elevation base.
@@ -17788,7 +17804,7 @@ impl Model {
         let Some(z) = self.spot_reads(sp) else { return "?".into() };
         let units = t.units.unwrap_or(self.units);
         let z = self.rounding.map_or(z, |digits| units.round_before(z, digits));
-        t.format().text(z, self.units, self.decimals, &crate::elevation_types::spot_signs(self))
+        t.format().text(z, self.units, self.decimals, self.display.decimal_style, &crate::elevation_types::spot_signs(self))
     }
 
     /// A level's label: its height as its type reads it.
@@ -17797,7 +17813,7 @@ impl Model {
         let units = t.units.unwrap_or(self.units);
         let z = self.level_shown(l);
         let z = self.rounding.map_or(z, |digits| units.round_before(z, digits));
-        t.format().text(z, self.units, self.decimals, &crate::elevation_types::level_signs(self))
+        t.format().text(z, self.units, self.decimals, self.display.decimal_style, &crate::elevation_types::level_signs(self))
     }
 
     /// What a spot slope reads: in a plan, how steeply its host's top falls at its point, %, and which way, a unit vector

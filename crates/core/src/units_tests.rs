@@ -331,3 +331,64 @@ fn a_length_loses_its_zero_feet_and_nothing_else() {
         assert_eq!(crate::units::FormatOptions::default().without_zero_feet(text.into()), text);
     }
 }
+
+#[test]
+fn drawings_write_the_decimal_point_the_project_does() {
+    let mut s = Session::new();
+    s.script(
+        r#"level {"name": "Upper", "elevation": 3250}
+           wall {"points": [[0, 0], [0, 3000]]}
+           wall {"points": [[4200, 0], [4200, 3000]]}
+           floor {"boundary": [[0, 0], [4200, 0], [4200, 3000], [0, 3000]], "offset": 155}"#,
+    )
+    .unwrap();
+    let ask = |s: &mut Session, c: &str, p: Value| s.execute(c, &p).unwrap_or_else(|e| panic!("{c} {p}: {e}"));
+    let element = |s: &mut Session, id: &Value| {
+        let all = ask(s, "elements", json!({}));
+        all["elements"].as_array().unwrap().iter().find(|e| e["id"] == *id).cloned().unwrap()
+    };
+    let linear = ask(&mut s, "dimension", json!({"refs": [[0, 1000], [4200, 1000]], "at": [2000, -1000]}))["id"].clone();
+    let spot = ask(&mut s, "spot", json!({"at": [2000, 1500]}))["id"].clone();
+    let coordinate = ask(&mut s, "spot_coordinate", json!({"at": [1250, 1500]}))["id"].clone();
+    let level = s.model.levels().last().map(|l| json!(l.0)).unwrap();
+    let read = |s: &mut Session| {
+        [
+            element(s, &linear)["labels"][0].clone(),
+            element(s, &spot)["text"].clone(),
+            element(s, &coordinate)["text"].clone(),
+            element(s, &level)["elevation_text"].clone(),
+        ]
+    };
+    run(&mut s, json!({"length": "m"}));
+    assert_eq!(read(&mut s), [json!("4.20"), json!("+0.16"), json!(["N 1.5000", "E 1.2500"]), json!("3.25")]);
+    run(&mut s, json!({"decimal_style": "comma-dot"}));
+    assert_eq!(read(&mut s), [json!("4,20"), json!("+0,16"), json!(["N 1,5000", "E 1,2500"]), json!("3,25")]);
+    // The other styles keep the point, and thousands stay ungrouped on a drawing.
+    run(&mut s, json!({"length": "mm", "decimal_style": "comma-dot"}));
+    assert_eq!(read(&mut s)[0], "4200");
+    run(&mut s, json!({"length": "m", "decimal_style": "space-dot"}));
+    assert_eq!(read(&mut s)[0], "4.20");
+}
+
+#[test]
+fn a_length_typed_with_the_project_s_decimal_comma_is_read_and_a_point_still_is() {
+    let mut s = Session::new();
+    run(&mut s, json!({"length": "m"}));
+    assert_eq!((s.model.typed_length("4.20"), s.model.typed_length("4,20")), (Some(4200.0), None));
+    run(&mut s, json!({"decimal_style": "comma-dot"}));
+    for (typed, mm) in [("4,20", 4200.0), ("4.20", 4200.0), ("1.234,5", 1_234_500.0), ("4,2 m", 4200.0), ("-0,45", -450.0)] {
+        assert_eq!(s.model.typed_length(typed), Some(mm), "{typed}");
+    }
+    // Typed the other way round, or with two commas: not a length, never 1.2345.
+    for typed in ["1,234.5", "1,234.5 m", "1,234,567.8", "1.234,5.6", "4,2,0", "1,234,567"] {
+        assert_eq!(s.model.typed_length(typed), None, "{typed}");
+    }
+}
+
+#[test]
+fn a_sign_s_own_text_keeps_the_point_it_was_typed_with() {
+    use crate::dims::{PositiveSign, Signs, ZeroSign, signed_in};
+    let signs = Signs { positive: PositiveSign::Always, zero: ZeroSign::Signed, text: Some("P.".into()), ..Signs::default() };
+    let read = |mm| signed_in(Units::Metres, Some(3), crate::units::DecimalStyle::CommaDot, &signs, mm);
+    assert_eq!([read(3600.0), read(-450.0), read(-0.4)], ["P.+3,600", "P.-0,450", "P.±0,000"]);
+}

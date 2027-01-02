@@ -521,7 +521,7 @@ msgstr ""
 msgid "A box of degrees"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:787
+#: crates/ui-egui/src/standards.rs:791
 msgid "A built-in standard is read-only: to change its pens, styles, sheets or annotation types, make your own copy. A standard of the project's is edited whole."
 msgstr ""
 
@@ -1481,7 +1481,7 @@ msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:619
 #: crates/ui-egui/src/parameters.rs:1918
-#: crates/ui-egui/src/standards.rs:856
+#: crates/ui-egui/src/standards.rs:860
 msgid "Active"
 msgstr ""
 
@@ -1513,17 +1513,17 @@ msgstr ""
 msgid "Actual Tread Depth"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:912
+#: crates/ui-egui/src/standards.rs:916
 #: crates/ui-rune/src/messages.rs:14
 msgid "Adapt Line Weights"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:913
+#: crates/ui-egui/src/standards.rs:917
 #: crates/ui-rune/src/messages.rs:15
 msgid "Adapt Object Styles"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:911
+#: crates/ui-egui/src/standards.rs:915
 #: crates/ui-rune/src/messages.rs:16
 msgid "Adapt Project Units"
 msgstr ""
@@ -2057,11 +2057,11 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:331
 #: crates/ui-egui/src/sectiontypes.rs:195
 #: crates/ui-egui/src/sectiontypes.rs:327
-#: crates/ui-egui/src/standards.rs:914
+#: crates/ui-egui/src/standards.rs:918
 msgid "Adopt Dimensions & Annotations"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:868
+#: crates/ui-egui/src/standards.rs:872
 msgid "Adopt {}"
 msgstr ""
 
@@ -2887,7 +2887,7 @@ msgstr ""
 msgid "Annotation Crop: show only the notes, tags and dimensions in the crop region and the margins round it; off, the crop cuts the model alone"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:743
+#: crates/ui-egui/src/standards.rs:747
 msgid "Annotation Families"
 msgstr ""
 
@@ -3045,7 +3045,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:1936
 #: crates/ui-egui/src/properties.rs:5278
 #: crates/ui-egui/src/stairdisplay.rs:138
-#: crates/ui-egui/src/standards.rs:938
+#: crates/ui-egui/src/standards.rs:942
 #: crates/ui-egui/src/table_edit.rs:639
 #: crates/ui-egui/src/tagdrawn.rs:181
 #: crates/ui-egui/src/texttypes.rs:437
@@ -3955,8 +3955,8 @@ msgstr ""
 msgid "BIMCraft projects"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:1097
-#: crates/ui-egui/src/standards.rs:1104
+#: crates/ui-egui/src/standards.rs:1101
+#: crates/ui-egui/src/standards.rs:1108
 msgid "BIMCraft standard"
 msgstr ""
 
@@ -4268,7 +4268,7 @@ msgid "Based on the last completed export of each print set"
 msgstr ""
 
 #: crates/ui-egui/src/standards.rs:117
-#: crates/ui-egui/src/standards.rs:879
+#: crates/ui-egui/src/standards.rs:883
 msgid "Based on {}"
 msgstr ""
 
@@ -5025,7 +5025,7 @@ msgstr ""
 msgid "Built-in"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:745
+#: crates/ui-egui/src/standards.rs:749
 msgid "Built-in heads"
 msgstr ""
 
@@ -5046,7 +5046,7 @@ msgstr ""
 #: crates/ui-egui/src/objectstyles.rs:208
 #: crates/ui-egui/src/sectiontypes.rs:198
 #: crates/ui-egui/src/sectiontypes.rs:330
-#: crates/ui-egui/src/standards.rs:858
+#: crates/ui-egui/src/standards.rs:862
 #: crates/ui-egui/src/texttypes.rs:291
 msgid "Built-in — read-only"
 msgstr ""
@@ -5581,8 +5581,8 @@ msgstr ""
 #: crates/ui-egui/src/sketch.rs:2443
 #: crates/ui-egui/src/sketch.rs:2461
 #: crates/ui-egui/src/stairdisplay.rs:137
-#: crates/ui-egui/src/standards.rs:883
-#: crates/ui-egui/src/standards.rs:939
+#: crates/ui-egui/src/standards.rs:887
+#: crates/ui-egui/src/standards.rs:943
 #: crates/ui-egui/src/tagdrawn.rs:180
 #: crates/ui-egui/src/tagtypes.rs:454
 #: crates/ui-egui/src/takeoff.rs:98
@@ -6070,7 +6070,7 @@ msgstr ""
 msgid "Center Marks"
 msgstr ""
 
-#: crates/core/src/dims.rs:600
+#: crates/core/src/dims.rs:605
 #: crates/ui-egui/src/canvas/witness.rs:301
 msgid "Center of core"
 msgstr ""
@@ -9700,7 +9700,7 @@ msgstr ""
 #: crates/ui-egui/src/printsets.rs:149
 #: crates/ui-egui/src/publisher.rs:626
 #: crates/ui-egui/src/pyaddins.rs:1130
-#: crates/ui-egui/src/standards.rs:882
+#: crates/ui-egui/src/standards.rs:886
 #: crates/ui-egui/src/templates.rs:526
 #: crates/ui-egui/src/texttypes.rs:324
 #: crates/ui-egui/src/texttypes.rs:325
@@ -10180,8 +10180,8 @@ msgstr ""
 #: crates/ui-egui/src/fillpatterns.rs:659
 #: crates/ui-egui/src/footer.rs:331
 #: crates/ui-egui/src/materials.rs:680
-#: crates/ui-egui/src/standards.rs:806
-#: crates/ui-egui/src/standards.rs:858
+#: crates/ui-egui/src/standards.rs:810
+#: crates/ui-egui/src/standards.rs:862
 msgid "Custom"
 msgstr ""
 
@@ -10716,7 +10716,7 @@ msgstr ""
 #: crates/ui-egui/src/shortcuts.rs:3471
 #: crates/ui-egui/src/site/contour_display.rs:119
 #: crates/ui-egui/src/site/flat.rs:531
-#: crates/ui-egui/src/standards.rs:924
+#: crates/ui-egui/src/standards.rs:928
 #: crates/ui-egui/src/templates.rs:506
 #: crates/ui-egui/src/texttypes.rs:309
 #: crates/ui-rune/src/discipline/codecheck.rs:483
@@ -12471,7 +12471,7 @@ msgstr ""
 msgid "Duplicate as Dependent"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:874
+#: crates/ui-egui/src/standards.rs:878
 msgid "Duplicate standard"
 msgstr ""
 
@@ -12487,7 +12487,7 @@ msgstr ""
 #: crates/ui-egui/src/objectstyles.rs:265
 #: crates/ui-egui/src/plants.rs:934
 #: crates/ui-egui/src/revisions/numbering.rs:197
-#: crates/ui-egui/src/standards.rs:930
+#: crates/ui-egui/src/standards.rs:934
 #: crates/ui-egui/src/templates.rs:497
 #: crates/ui-egui/src/texttypes.rs:299
 #: crates/ui-egui/src/typeprops.rs:133
@@ -13380,7 +13380,7 @@ msgstr ""
 msgid "Elevation Base:"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:708
+#: crates/ui-egui/src/standards.rs:712
 msgid "Elevation Head"
 msgstr ""
 
@@ -13398,7 +13398,7 @@ msgstr ""
 msgid "Elevation from Level"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:712
+#: crates/ui-egui/src/standards.rs:716
 msgid "Elevation type name"
 msgstr ""
 
@@ -14069,7 +14069,7 @@ msgstr ""
 msgid "Exported"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:1178
+#: crates/ui-egui/src/standards.rs:1182
 msgid "Exported standard to {}."
 msgstr ""
 
@@ -14096,7 +14096,7 @@ msgstr ""
 #: crates/ui-egui/src/plants.rs:710
 #: crates/ui-egui/src/schedgrid/exchange.rs:204
 #: crates/ui-egui/src/shortcuts.rs:3503
-#: crates/ui-egui/src/standards.rs:925
+#: crates/ui-egui/src/standards.rs:929
 #: crates/ui-egui/src/steel.rs:465
 #: crates/ui-rune/src/discipline/codecheck.rs:894
 #: crates/ui-rune/src/discipline/quantities.rs:562
@@ -14235,7 +14235,7 @@ msgstr ""
 msgid "Faces"
 msgstr ""
 
-#: crates/core/src/dims.rs:601
+#: crates/core/src/dims.rs:606
 msgid "Faces of core"
 msgstr ""
 
@@ -16471,7 +16471,7 @@ msgstr ""
 msgid "Give to Selection"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:915
+#: crates/ui-egui/src/standards.rs:919
 msgid "Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."
 msgstr ""
 
@@ -18383,7 +18383,7 @@ msgstr ""
 msgid "Imported from this file"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:1163
+#: crates/ui-egui/src/standards.rs:1167
 msgid "Imported standard {}."
 msgstr ""
 
@@ -18426,8 +18426,8 @@ msgstr ""
 #: crates/ui-egui/src/plants.rs:709
 #: crates/ui-egui/src/schedgrid/exchange.rs:142
 #: crates/ui-egui/src/shortcuts.rs:3500
-#: crates/ui-egui/src/standards.rs:926
-#: crates/ui-egui/src/standards.rs:931
+#: crates/ui-egui/src/standards.rs:930
+#: crates/ui-egui/src/standards.rs:935
 #: crates/ui-rune/src/discipline/codecheck.rs:509
 #: crates/ui-rune/src/discipline/codecheck.rs:542
 msgid "Import…"
@@ -24588,7 +24588,7 @@ msgstr ""
 #: crates/ui-egui/src/spots.rs:344
 #: crates/ui-egui/src/spots.rs:368
 #: crates/ui-egui/src/standards.rs:455
-#: crates/ui-egui/src/standards.rs:737
+#: crates/ui-egui/src/standards.rs:741
 #: crates/ui-egui/src/steel.rs:425
 #: crates/ui-egui/src/steel.rs:427
 #: crates/ui-egui/src/tagdrawn.rs:75
@@ -25149,8 +25149,8 @@ msgstr ""
 #: crates/ui-egui/src/revisions/numbering.rs:226
 #: crates/ui-egui/src/revisions.rs:275
 #: crates/ui-egui/src/revisions.rs:531
-#: crates/ui-egui/src/standards.rs:705
-#: crates/ui-egui/src/standards.rs:732
+#: crates/ui-egui/src/standards.rs:709
+#: crates/ui-egui/src/standards.rs:736
 msgid "Numbering"
 msgstr ""
 
@@ -25266,7 +25266,7 @@ msgstr ""
 #: crates/ui-egui/src/site/toposolid.rs:717
 #: crates/ui-egui/src/site/toposurface.rs:195
 #: crates/ui-egui/src/stairdisplay.rs:139
-#: crates/ui-egui/src/standards.rs:940
+#: crates/ui-egui/src/standards.rs:944
 #: crates/ui-egui/src/tagdrawn.rs:182
 #: crates/ui-egui/src/tagtypes.rs:455
 #: crates/ui-egui/src/takeoff.rs:99
@@ -26183,7 +26183,7 @@ msgstr ""
 msgid "Other level types stay with the project and are not edited here."
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:672
+#: crates/ui-egui/src/standards.rs:674
 msgid "Other spot elevation types stay with the project and are not edited here."
 msgstr ""
 
@@ -29051,8 +29051,8 @@ msgstr ""
 #: crates/ui-egui/src/linestyles/creator.rs:120
 #: crates/ui-egui/src/materials.rs:1151
 #: crates/ui-egui/src/sectiontypes.rs:80
-#: crates/ui-egui/src/standards.rs:704
-#: crates/ui-egui/src/standards.rs:731
+#: crates/ui-egui/src/standards.rs:708
+#: crates/ui-egui/src/standards.rs:735
 #: crates/ui-egui/src/tagtypes.rs:552
 #: crates/ui-rune/src/discipline/patternlines.rs:135
 msgid "Preview"
@@ -29063,11 +29063,11 @@ msgstr ""
 msgid "Preview Visibility"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:642
+#: crates/ui-egui/src/standards.rs:644
 msgid "Preview: levels {}"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:679
+#: crates/ui-egui/src/standards.rs:683
 msgid "Preview: spot elevations {}"
 msgstr ""
 
@@ -30782,7 +30782,7 @@ msgstr ""
 #: crates/ui-egui/src/printsets.rs:149
 #: crates/ui-egui/src/publisher.rs:628
 #: crates/ui-egui/src/schedstyle.rs:190
-#: crates/ui-egui/src/standards.rs:923
+#: crates/ui-egui/src/standards.rs:927
 #: crates/ui-egui/src/templates.rs:527
 #: crates/ui-egui/src/texttypes.rs:326
 #: crates/ui-egui/src/typeprops.rs:133
@@ -32518,7 +32518,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:7592
 #: crates/ui-egui/src/plugins.rs:583
 #: crates/ui-egui/src/publisher.rs:481
-#: crates/ui-egui/src/standards.rs:922
+#: crates/ui-egui/src/standards.rs:926
 #: crates/ui-rune/src/discipline/codecheck.rs:508
 #: crates/ui-rune/src/discipline/report.rs:303
 #: crates/ui-rune/src/ui/family/window.rs:104
@@ -32601,7 +32601,7 @@ msgstr ""
 msgid "Save as"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:867
+#: crates/ui-egui/src/standards.rs:871
 msgid "Save as my standard"
 msgstr ""
 
@@ -33159,7 +33159,7 @@ msgstr ""
 msgid "Section Box: cut the 3D view to a box, each face moved by its grip in the view or typed here (BX)"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:681
+#: crates/ui-egui/src/standards.rs:685
 msgid "Section Head"
 msgstr ""
 
@@ -33167,7 +33167,7 @@ msgstr ""
 msgid "Section Types"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:685
+#: crates/ui-egui/src/standards.rs:689
 msgid "Section type name"
 msgstr ""
 
@@ -35486,11 +35486,11 @@ msgstr ""
 msgid "Spot Slope: click a floor or a roof in a plan; an arrow points downhill with how steeply its top falls"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:648
+#: crates/ui-egui/src/standards.rs:650
 msgid "Spot elevation type name"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:644
+#: crates/ui-egui/src/standards.rs:646
 msgid "Spot elevations owned by this standard"
 msgstr ""
 
@@ -35677,12 +35677,12 @@ msgstr ""
 msgid "Standard Fittings: every standard fitting of the carrier loaded and set for the type, at once"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:792
+#: crates/ui-egui/src/standards.rs:796
 msgid "Standard Preset:"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:876
-#: crates/ui-egui/src/standards.rs:919
+#: crates/ui-egui/src/standards.rs:880
+#: crates/ui-egui/src/standards.rs:923
 msgid "Standard name"
 msgstr ""
 
@@ -35806,7 +35806,7 @@ msgstr ""
 msgid "Start from an editable project outside a shared session."
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:880
+#: crates/ui-egui/src/standards.rs:884
 msgid "Start from the project's current settings"
 msgstr ""
 
@@ -37107,7 +37107,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:6228
 #: crates/ui-egui/src/lib.rs:9622
-#: crates/ui-egui/src/standards.rs:783
+#: crates/ui-egui/src/standards.rs:787
 #: crates/ui-rune/src/discipline/standards.rs:40
 msgid "Technical Standards"
 msgstr ""
@@ -37344,7 +37344,7 @@ msgid "Text Type"
 msgstr ""
 
 #: crates/core/src/commands.rs:3455
-#: crates/ui-egui/src/standards.rs:735
+#: crates/ui-egui/src/standards.rs:739
 #: crates/ui-egui/src/texttypes.rs:287
 msgid "Text Types"
 msgstr ""
@@ -40064,7 +40064,7 @@ msgstr ""
 msgid "This project and that one now use the same file: rebuilding or deleting the index in either project changes it for both."
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:866
+#: crates/ui-egui/src/standards.rs:870
 msgid "This project differs from {}"
 msgstr ""
 
@@ -41311,11 +41311,11 @@ msgstr ""
 msgid "Type a name no entry has"
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:1028
+#: crates/ui-egui/src/standards.rs:1032
 msgid "Type a new name next to Rename first."
 msgstr ""
 
-#: crates/ui-egui/src/standards.rs:921
+#: crates/ui-egui/src/standards.rs:925
 msgid "Type a new name, then Rename: everything that names the standard follows."
 msgstr ""
 
@@ -43021,7 +43021,7 @@ msgstr ""
 msgid "Wall by Face (WB): a wall on each edge of the selected masses' footprints"
 msgstr ""
 
-#: crates/core/src/dims.rs:598
+#: crates/core/src/dims.rs:603
 msgid "Wall centerlines"
 msgstr ""
 
@@ -43033,7 +43033,7 @@ msgstr ""
 msgid "Wall clearance {}"
 msgstr ""
 
-#: crates/core/src/dims.rs:599
+#: crates/core/src/dims.rs:604
 msgid "Wall faces"
 msgstr ""
 
@@ -44813,7 +44813,7 @@ msgid "add point: `{}` is not {}"
 msgstr ""
 
 #: crates/ui-egui/src/standards.rs:632
-#: crates/ui-egui/src/standards.rs:669
+#: crates/ui-egui/src/standards.rs:671
 msgid "adopted"
 msgstr ""
 

@@ -13,7 +13,7 @@ use crate::ids::Key;
 use crate::model::{DimKind, Dimension, Face, Line, Model, Orient, Reference};
 use crate::pen::Pen;
 use crate::text::TextType;
-use crate::units::Units;
+use crate::units::{DecimalStyle, Units};
 
 impl Model {
     /// The next line of its element that dimension `d`'s reference `at` may measure to instead, as a click on its witness
@@ -460,8 +460,13 @@ pub fn rounded(units: Units, decimals: Option<u8>, mm: f64) -> String {
 /// A length in `units` to `decimals`, signed as `signs` says. Rounding comes first: -0.0004 m at three places is
 /// `±0.000`, not `-0.000`.
 pub fn signed(units: Units, decimals: Option<u8>, signs: &Signs, mm: f64) -> String {
-    let zero = rounded(units, decimals, 0.0);
-    signed_text(rounded(units, decimals, mm), &zero, signs)
+    signed_in(units, decimals, DecimalStyle::default(), signs, mm)
+}
+
+/// [`signed`], its decimal point as `style` writes it; the signs' own text is left as it was typed.
+pub fn signed_in(units: Units, decimals: Option<u8>, style: DecimalStyle, signs: &Signs, mm: f64) -> String {
+    let shown = |x: f64| style.apply(rounded(units, decimals, x), false);
+    signed_text(shown(mm), &shown(0.0), signs)
 }
 
 /// `shown` with the sign `signs` asks for; `zero` is how zero reads in the same units and precision, so a value that
