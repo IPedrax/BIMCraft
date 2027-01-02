@@ -156,6 +156,7 @@ mod ducts;
 mod floors;
 mod framing;
 mod generic;
+mod holes;
 mod import;
 mod inventory;
 mod metadata;

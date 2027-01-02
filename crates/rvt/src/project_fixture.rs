@@ -1213,6 +1213,53 @@ pub fn box_tree(id: u32, size: [f64; 3], whole: Option<[f64; 6]>) -> Objects {
     objects
 }
 
+/// The tree of several boxes, each from its low corner to its high one (feet): a [`box_tree`] for each, side by side under one root,
+/// as a wall cut by an opening draws the parts round it.
+pub fn boxes_tree(id: u32, boxes: &[[f64; 6]]) -> Objects {
+    // A box tree's objects are numbered from 3 and are fewer than this.
+    const EACH: u32 = 100;
+    fn moved(v: &V, by: u32, to: [f64; 3]) -> V {
+        let all = |vs: &[V]| vs.iter().map(|v| moved(v, by, to)).collect::<Vec<V>>();
+        match v {
+            V::Own(i, class) => V::Own(i + by, class),
+            V::Weak(i) => V::Weak(i + by),
+            V::Seq(vs) => V::Seq(all(vs)),
+            V::Counted(vs) => V::Counted(all(vs)),
+            V::Inline("Plane", fields) => {
+                let mut fields = fields.clone();
+                if let Some(V::Seq(origin)) = fields.get_mut(1) {
+                    for (c, t) in origin.iter_mut().zip(to) {
+                        if let V::F64(c) = c {
+                            *c += t;
+                        }
+                    }
+                }
+                V::Inline("Plane", fields)
+            }
+            V::Inline(class, fields) => V::Inline(class, all(fields)),
+            other => other.clone(),
+        }
+    }
+    let mut whole = [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+    let mut objects = Objects::new();
+    let mut nodes = Vec::new();
+    for (n, b) in boxes.iter().enumerate() {
+        let by = n as u32 * EACH;
+        for k in 0..3 {
+            whole[k] = whole[k].min(b[k]);
+            whole[k + 3] = whole[k + 3].max(b[k + 3]);
+        }
+        for (i, (class, fields)) in box_tree(id, [b[3] - b[0], b[4] - b[1], b[5] - b[2]], None) {
+            if i > 2 {
+                objects.insert(i + by, (class, fields.iter().map(|v| moved(v, by, [b[0], b[1], b[2]])).collect()));
+            }
+        }
+        nodes.push(V::Own(3 + by, "Geometry"));
+    }
+    objects.insert(2, root(id, nodes, whole, whole));
+    objects
+}
+
 /// The tree of an instance `id` that draws `symbol` by the transform with these axes (the columns of its matrix) and origin, feet.
 pub fn instance_tree(id: u32, symbol: u32, axes: [[f64; 3]; 3], origin: [f64; 3], whole: [f64; 6]) -> Objects {
     let rows = V::Seq((0..3).map(|r| p3([axes[0][r], axes[1][r], axes[2][r]])).collect());
