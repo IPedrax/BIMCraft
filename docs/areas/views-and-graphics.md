@@ -1099,7 +1099,7 @@ underlay start as the source's. Rename and view edits affect the copy alone; tem
 assigned template. The Browser opens the copy as `Sheet::Section`, even from a plan or ceiling plan. **Duplicate with Detailing**
 (`mode: "detailing"`) also copies the source view's annotations in the same undo step. Copied annotations get their own IDs and
 GUIDs. A copied dimension refers to the copied detail lines or to the shared model geometry it measures. Plain duplication
-leaves the annotations in the source. Duplication of schedules and sheets remains unsupported.
+leaves the annotations in the source. Duplication of sheets remains unsupported.
 
 A 3D view is duplicated too (`duplicate_view` with a 3D view, `{3D}` or `3D` for the default one, which needn't have been
 made and isn't made by it): a new `Element::View3D` with the source's camera, projection, section box, graphics, display
@@ -1122,6 +1122,28 @@ leaves view-specific annotations, including text and detail lines, in the source
 the elevation's annotations as it does for sections. **Duplicate as Dependent** applies to plans. View > Duplicate
 View and DP stay with plans and the 3D view.
 `Element::Elevation` holds its own `Section` settings and opens through `Sheet::Section`; the existing file format stores it.
+
+### Duplicating a view
+
+**Advanced Duplicate…**, on a view's right-click menu in the Project Browser and in View > Duplicate View, asks what the copy takes
+along, each a tick: dimensions, tags, other annotations, the graphic overrides of single elements (and the view's Linework), the
+elements hidden one by one, and the view settings. It runs `duplicate_view {view, include: {dimensions, tags, annotations, overrides,
+hidden, settings}}` (`duplicate.rs`, `Include`); a key not given is as `mode` has it, so `detailing` with `include: {tags: false}` is all
+but the tags. Without `settings` the copy is set as a new view is (no template, categories, filters, phase, scale, crop, view range or
+underlay of the source's; a 3D view no section box), but is still the same view of the model: a section keeps its line and depth, a 3D
+view its camera, a drafting view its scale. A detail group comes whole, and what measures or names annotation that stays behind (a
+dimension between detail lines not copied) stays too, counted in the reply's `left_out`. What the source's graphics say of its own
+annotation is said of the copies (`follow_copies`). The window's box (`crates/ui-egui/src/duplicate.rs`) keeps its last ticks while the
+app runs. A dependent view and a schedule take no `include`.
+
+### Copying graphic overrides
+
+**Copy Graphic Overrides** and **Paste Graphic Overrides**, under Override on the right-click menu, draw the elements selected as
+another is drawn: the override one element has in the view on screen is kept by the window (`BimApp::overrides_held`) and given to
+the selection in the view it is pasted in, in place of what each had there. It runs `match_overrides {view, from | override, from_view?,
+to}` (`commands/overrides.rs`). Whether a view hides an element is never copied: one hidden stays hidden and one shown stays shown.
+A grid's `heads` go to grids alone and a scan's colours to scans; a group takes it as its members do. An element with no override
+copied takes those of others away.
 
 Fill patterns, filled region types and filled regions (`fills.rs`) follow line patterns and styles. A `FillPattern` is
 families of parallel lines as a PAT file has them (`HatchLine`: an angle, an origin, a spacing across, a shift along, and
