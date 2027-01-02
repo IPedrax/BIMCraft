@@ -1,6 +1,7 @@
 //! A family's plan and elevations pick what they drew. Where a view draws a curve finer than its default chords,
 //! a click on it, on its edge and a box take the form or the nested instance drawn there, not the default build's;
-//! where the view keeps the default build (too fine to cut), they take that; through a hole, the form seen below; in an
+//! where the view keeps the default build (too fine to cut), they take that; a form the plan cuts exactly, they take over
+//! the whole of its cut, whatever its mesh; through a hole, the form seen below; in an
 //! elevation, the one nearest the eye; and what the plan leaves out (a window's hood above the cut) is no one's.
 
 use super::*;
@@ -38,37 +39,43 @@ fn cut_rings(drawn: &Lines) -> Vec<Vec<P2>> {
         .collect()
 }
 
-/// A circle 1 m across, through the plan's cut: far off, its cut is the default's 32 chords; close in, a finer ring, which
-/// takes in a point between a default chord and the circle. A click there and on the circle's edge take the form (or the
-/// nested instance it is the form of) just where the plan draws it, at each zoom and back.
+/// A circle of radius 1 m. Below the plan's cut, it is drawn far off with the default's 32 chords and close in with a finer
+/// ring, which takes in a point between a default chord and the circle. Through the plan's cut, its cut is the circle at each
+/// zoom, but a nested family's, cut from its mesh, is as below it. A click there and on the circle's edge take the form (or the nested instance it is the form of) just where the plan
+/// draws it, at each zoom and back.
 #[test]
 fn a_plan_picks_the_drawn_curve_of_a_form_or_a_nested_instance_at_each_zoom() {
-    let circle = json!({"category": "generic", "types": {"T": {}}, "forms": [
-        {"sketch": [{"centre": [0, 0], "radius": 1000}], "from": 0, "to": 2000}
-    ]});
     // A default chord's middle is 4.8 mm inside the circle: 999 mm out is outside the chords and inside the circle.
     let (sin, cos) = (std::f64::consts::PI / 32.0).sin_cos();
     let (q, edge) = (P2(cos * 999.0, sin * 999.0), P2(cos * 1000.0, sin * 1000.0));
-    for nested in [false, true] {
+    for (nested, cut) in [(false, false), (true, false), (false, true), (true, true)] {
+        let circle = json!({"category": "generic", "types": {"T": {}}, "forms": [
+            {"sketch": [{"centre": [0, 0], "radius": 1000}], "from": 0, "to": if cut { 2000 } else { 1000 }}
+        ]});
         let f: Family = serde_json::from_value(if nested {
             json!({"category": "generic", "types": {"T": {}}, "nested": [{"name": "Round", "family": circle}],
                 "nested_instances": [{"family": "Round", "type": "T", "at": [0, 0]}]})
         } else {
-            circle.clone()
+            circle
         })
         .unwrap();
         let (mut st, values, _) = staged(&f, "T");
-        for (scale, inside) in [(0.01, false), (4.0, true), (0.01, false)] {
+        for (scale, fine) in [(0.01, false), (4.0, true), (0.01, false)] {
+            let inside = fine || (cut && !nested);
             let drawn = zoom_at(&mut st, Which::Plan, q, scale, (400, 320));
-            assert_eq!(cut_rings(&drawn).iter().any(|r| geom::contains(r, q)), inside, "the cut drawn at {scale} px a mm");
+            assert_eq!(
+                cut_rings(&drawn).iter().any(|r| geom::contains(r, q)),
+                cut && inside,
+                "nested {nested}, cut {cut}: the cut drawn at {scale} px a mm"
+            );
             let hit = if nested { nested_at(&f, &values, &st, Which::Plan, q) } else { form_at(&f, &values, &st, Which::Plan, q) };
-            assert_eq!(hit, inside.then_some(0), "nested {nested}: a click inside what is drawn at {scale}");
+            assert_eq!(hit, inside.then_some(0), "nested {nested}, cut {cut}: a click inside what is drawn at {scale}");
             let hit = if nested {
                 nested_edge_at(&f, &values, &st, Which::Plan, edge, 0.5)
             } else {
                 form_edge_at(&f, &values, &st, Which::Plan, edge, 0.5)
             };
-            assert_eq!(hit, inside.then_some(0), "nested {nested}: a click on the edge drawn at {scale}");
+            assert_eq!(hit, inside.then_some(0), "nested {nested}, cut {cut}: a click on the edge drawn at {scale}");
         }
     }
 }
@@ -97,28 +104,35 @@ fn a_plan_picks_the_form_seen_through_a_hole_by_a_click_an_edge_and_a_box() {
     assert!(!form_corners(&f, &values, 1).is_empty(), "the void keeps the corners it was drawn with");
 }
 
-/// A disc 40 m across with two voids is too fine to cut at 8 px a mm: the plan draws its default build there, and
-/// a click takes the form just inside its default chords, never between a chord and the circle.
+/// A disc 40 m across with two voids is too fine to cut at 8 px a mm. Below the plan's cut, the plan draws its default
+/// build there, and a click takes the form just inside its default chords, never between a chord and the circle. Through
+/// the plan's cut, the plan draws the circle itself, and a click takes the form up to it.
 #[test]
 fn a_plan_too_fine_to_cut_picks_the_default_chords_it_draws() {
-    let mut forms = vec![json!({"sketch": [{"centre": [0, 0], "radius": 20000}], "from": 0, "to": 3000})];
-    for x in [-10000, 10000] {
-        forms.push(json!({"sketch": [{"centre": [x, 0], "radius": 6000}], "from": 1000, "to": 4000, "void": true}));
-    }
-    let f: Family = serde_json::from_value(json!({"category": "generic", "types": {"T": {}}, "forms": forms})).unwrap();
-    let (mut st, values, _) = staged(&f, "T");
-    assert!(crate::family::Fineness::for_view(8.0).scoped(|| f.pieces(&values)).is_err(), "too fine to cut at 8 px a mm");
+    let disc = |top: i32| -> Family {
+        let mut forms = vec![json!({"sketch": [{"centre": [0, 0], "radius": 20000}], "from": 0, "to": top})];
+        for x in [-10000, 10000] {
+            forms.push(json!({"sketch": [{"centre": [x, 0], "radius": 6000}], "from": 500, "to": 4000, "void": true}));
+        }
+        serde_json::from_value(json!({"category": "generic", "types": {"T": {}}, "forms": forms})).unwrap()
+    };
     // A default chord's middle, 96 mm inside the circle.
     let (sin, cos) = (std::f64::consts::PI / 32.0).sin_cos();
     let chord = 20000.0 * cos;
     let at = |r: f64| P2(r * cos, r * sin);
-    let drawn = zoom_at(&mut st, Which::Plan, at(chord), 8.0, (320, 200));
-    let rings = cut_rings(&drawn);
-    assert!(rings.iter().any(|r| geom::contains(r, at(chord - 2.0))) && !rings.iter().any(|r| geom::contains(r, at(chord + 2.0))));
-    assert_eq!(form_at(&f, &values, &st, Which::Plan, at(chord - 2.0)), Some(0));
-    assert_eq!(form_at(&f, &values, &st, Which::Plan, at(chord + 2.0)), None);
-    assert_eq!(form_edge_at(&f, &values, &st, Which::Plan, at(chord), 0.5), Some(0));
-    assert_eq!(form_edge_at(&f, &values, &st, Which::Plan, at(19999.0), 0.5), None);
+    for (top, cut) in [(1000, false), (3000, true)] {
+        let f = disc(top);
+        let (mut st, values, _) = staged(&f, "T");
+        assert!(crate::family::Fineness::for_view(8.0).scoped(|| f.pieces(&values)).is_err(), "too fine to cut at 8 px a mm");
+        zoom_at(&mut st, Which::Plan, at(chord), 8.0, (320, 200));
+        assert_eq!(form_at(&f, &values, &st, Which::Plan, at(chord - 2.0)), Some(0));
+        assert_eq!(form_edge_at(&f, &values, &st, Which::Plan, at(chord), 0.5), Some(0));
+        for r in [chord + 2.0, 19999.0] {
+            assert_eq!(form_at(&f, &values, &st, Which::Plan, at(r)), cut.then_some(0), "cut {cut}: a click {r} mm out");
+        }
+        assert_eq!(form_edge_at(&f, &values, &st, Which::Plan, at(20000.0), 0.5), cut.then_some(0), "cut {cut}: the circle");
+        assert_eq!(form_at(&f, &values, &st, Which::Plan, at(20001.0)), None, "cut {cut}: outside the circle");
+    }
 }
 
 /// A window's plan (F10, F10b): a click on a jamb the cut passes through takes the frame; on the sill board below the cut,

@@ -799,6 +799,9 @@ struct Reader<'a> {
     /// Why the representation item being read builds nothing, or less than it holds (`give_up`); and, by item, why each
     /// that did so, once read.
     why: Cell<Option<&'static str>>,
+    /// How many booleans the item being read has had so far, and what its cuts have left to spend ([`Reader::start_item`]).
+    booleans: Cell<usize>,
+    cutting: RefCell<crate::csg::Meter>,
     unread: RefCell<HashMap<u64, &'static str>>,
     /// The products a loop is about to read the bodies of, in its order, and each one's place in it ([`Reader::ahead`]); and
     /// the bodies read of the next [`AHEAD`] of them at once, on every core, by product (its entity's address in the file).
@@ -841,6 +844,8 @@ impl<'a> Reader<'a> {
             site: WORLD,
             base: WORLD,
             why: Cell::new(None),
+            booleans: Cell::new(0),
+            cutting: RefCell::default(),
             unread: RefCell::new(HashMap::new()),
             ahead: RefCell::default(),
             bodies: RefCell::default(),
@@ -1340,11 +1345,70 @@ impl<'a> Reader<'a> {
             .collect()
     }
 
+    /// Representation item `id` as a body to cut or to cut with: what a boolean leaves is known to be closed or not
+    /// ([`shapes::Body`]), straight or as a CSG solid's.
+    fn cut_body(&self, id: u64, depth: usize) -> shapes::Body {
+        let mut faces = Vec::new();
+        match self.get(id) {
+            Some(e) if depth <= 16 && e.name.starts_with("IFCBOOLEAN") => return self.boolean(e, depth),
+            Some(e) if depth <= 16 && e.name == "IFCCSGSOLID" => {
+                if let Some(inner) = reference(e.args.first()) {
+                    return self.cut_body(inner, depth + 1);
+                }
+            }
+            _ => self.faces(id, depth, &mut faces),
+        }
+        faces.into()
+    }
+
+    /// What boolean `e` makes. A union is both; a difference its first less its second, where both are closed solids the cut
+    /// can take (`shapes::cut`); else, and for an intersection, its first: what a clipping cuts away doesn't change what the
+    /// element is. A body cut many times is one in another's first, down to the body itself: they are read in a loop, from
+    /// the body out.
+    fn boolean(&self, e: &Entity, depth: usize) -> shapes::Body {
+        let mut chain = vec![e];
+        let mut base = reference(e.args.get(1));
+        while let Some(next) = base.and_then(|id| self.get(id)).filter(|n| n.name.starts_with("IFCBOOLEAN")) {
+            if chain.len() == shapes::MAX_CHAIN {
+                self.give_up(shapes::TOO_MANY_CUTS);
+                return shapes::Body::default();
+            }
+            chain.push(next);
+            base = reference(next.args.get(1));
+        }
+        let booleans = self.booleans.get() + chain.len();
+        if booleans > shapes::MAX_BOOLEANS {
+            self.give_up(shapes::TOO_MANY_CUTS);
+            return shapes::Body::default();
+        }
+        self.booleans.set(booleans);
+        let mut body = base.map_or_else(shapes::Body::default, |id| self.cut_body(id, depth + 1));
+        for e in chain.into_iter().rev() {
+            let op = enumeration(e.args.first());
+            let mut second = shapes::Body::default();
+            if matches!(op, Some("UNION" | "DIFFERENCE"))
+                && let Some(id) = reference(e.args.get(2))
+            {
+                second = self.cut_body(id, depth + 1);
+            }
+            match op {
+                Some("UNION") => body.join(second),
+                Some("DIFFERENCE") if !second.faces.is_empty() => {
+                    if shapes::cut(&mut body, &mut second, &mut self.cutting.borrow_mut()).is_err() {
+                        self.give_up(shapes::UNCUT);
+                    }
+                }
+                _ => {}
+            }
+        }
+        body
+    }
+
     /// The faces of representation item `id`, as polygons in its own coordinates.
     fn faces(&self, id: u64, depth: usize, out: &mut Vec<Vec<P3>>) {
         let Some(e) = self.get(id) else { return };
         if depth > 16 {
-            return;
+            return self.give_up(shapes::TOO_DEEP);
         }
         let a = |i: usize| e.args.get(i);
         let polygon = |out: &mut Vec<Vec<P3>>, pts: Vec<P3>| {
@@ -1396,17 +1460,7 @@ impl<'a> Reader<'a> {
                     prism(out, ring.collect(), along);
                 }
             }
-            // What a clipping cuts away doesn't change what the element is.
-            "IFCBOOLEANCLIPPINGRESULT" | "IFCBOOLEANRESULT" => {
-                if let Some(first) = reference(a(1)) {
-                    self.faces(first, depth + 1, out);
-                }
-                if enumeration(a(0)) == Some("UNION")
-                    && let Some(second) = reference(a(2))
-                {
-                    self.faces(second, depth + 1, out);
-                }
-            }
+            "IFCBOOLEANCLIPPINGRESULT" | "IFCBOOLEANRESULT" => out.extend(self.boolean(e, depth).faces),
             "IFCFACETEDBREP" | "IFCFACETEDBREPWITHVOIDS" | "IFCCSGSOLID" => {
                 if let Some(inner) = reference(a(0)) {
                     self.faces(inner, depth + 1, out);
@@ -1490,7 +1544,7 @@ impl<'a> Reader<'a> {
     fn looked_items(&self, product: &Entity, looks: &Looks) -> Vec<(Option<Look>, Vec<Vec<P3>>)> {
         let mut out = Vec::new();
         for item in self.chosen(product) {
-            self.why.set(None);
+            self.start_item();
             self.looked(item, 0, None, looks, &mut out);
             if let Some(why) = self.why.take() {
                 self.unread.borrow_mut().insert(item, why);
@@ -1502,7 +1556,7 @@ impl<'a> Reader<'a> {
     fn looked(&self, id: u64, depth: usize, inherited: Option<&Look>, looks: &Looks, out: &mut Vec<(Option<Look>, Vec<Vec<P3>>)>) {
         let Some(e) = self.get(id) else { return };
         if depth > 16 {
-            return;
+            return self.give_up(shapes::TOO_DEEP);
         }
         let look = looks.items.get(&id).or(inherited);
         match e.name.as_str() {
@@ -1588,7 +1642,7 @@ impl<'a> Reader<'a> {
             .into_iter()
             .map(|item| {
                 let mut out = Vec::new();
-                self.why.set(None);
+                self.start_item();
                 self.faces(item, 0, &mut out);
                 if let Some(why) = self.why.take() {
                     self.unread.borrow_mut().insert(item, why);
@@ -6294,7 +6348,10 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
     came.sort_unstable();
     for id in came {
         if let Some(because) = e(id).and_then(|x| r.unread(x)) {
-            skipped.push(format!("{}: part of its body was left out, {because}", who(id)));
+            skipped.push(match because {
+                shapes::UNCUT => format!("{}: {because}", who(id)),
+                _ => format!("{}: part of its body was left out, {because}", who(id)),
+            });
         }
     }
     let moved = (r.shift != P2(0.0, 0.0)).then_some(r.shift * -1.0);

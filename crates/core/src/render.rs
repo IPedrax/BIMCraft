@@ -5094,12 +5094,10 @@ fn section_base_cancellable(
             return None;
         }
         // A form drawn in a subcategory the view hides isn't cut; one it draws is outlined in that subcategory.
-        for s in view3d::lazy_solids(m, *id, e, &mut lazy).into_iter().filter(|s| look.forms_show(s.vis(), true) && s.seen_in(&look)) {
-            let rings = s.cuts(v.start + u * first, u, last - first);
+        for (sub, rings) in component_section_cuts(m, *id, e, &mut lazy, &look, (v.start + u * first, u, last - first), d.view.scale) {
             // Its twin, which tests hold it to: what is left out cuts nothing.
             #[cfg(test)]
             assert!(!twins() || fine.is_some() || !one_side(*id) || rings.is_empty(), "{id} is cut by a line it lies all on one side of");
-            let sub = crate::subcategory::of_tag(s.part());
             for ring in rings {
                 let all = cuts.entry(*id).or_default();
                 if let Some(sub) = sub {
@@ -6171,6 +6169,75 @@ fn cut_traces(d: &mut Drawing, names: &[[f32; 4]]) {
             next += 1;
         }
     }
+}
+
+/// How far a drawing's arc may stray from its circle, mm, in a view of `scale` px a mm: a quarter of a pixel, as a wall's
+/// sweep along an arc is drawn, but never nearer than a micron nor farther than half a mm (half a mm for a scale that is no
+/// positive number).
+fn arc_sag(scale: f64) -> f64 {
+    // A scale that is no positive number draws as the coarsest, as [`crate::family::Fineness::for_view`] falls back.
+    if !(scale.is_finite() && scale > 0.0) {
+        return 0.5;
+    }
+    (0.25 / scale).clamp(0.001, 0.5)
+}
+
+/// The rings a section along unit `u` from `p`, `len` long, cuts element `id`'s solids in, (along, up), one list a solid the
+/// view cuts (by its Visibility Settings, and by its subcategory where its form is drawn in one), with that subcategory. A
+/// component's pieces are cut exactly, from its family's recipe, where they can be
+/// ([`crate::component_geometry::Components::exact_cuts`]), their arcs drawn within [`arc_sag`] of the view's `scale`; the
+/// rest of them, and any other element's solids, from their meshes ([`view3d::Solid::cuts`]), as before.
+fn component_section_cuts(
+    m: &Model,
+    id: Id,
+    e: &Element,
+    lazy: &mut crate::component_geometry::Components,
+    look: &Look,
+    (p, u, len): (P2, P2, f64),
+    scale: f64,
+) -> Vec<(Option<&'static str>, Vec<Vec<P2>>)> {
+    let plane = crate::family::exact_cut::Plane { origin: [p.0, p.1, 0.0], x: [u.0, u.1, 0.0], y: [0.0, 0.0, 1.0] };
+    // An insulated fitting's solids have its insulation's shells after its family's pieces: cut from their meshes.
+    let exact = match e {
+        Element::Component(c) if m.fitting_insulation(c).is_none() => lazy.exact_cuts(c, &plane),
+        _ => None,
+    };
+    let sag = arc_sag(scale);
+    // Within the line's length, as a mesh's cut is ([`view3d::slice`]).
+    let rings = |cut: &crate::family::exact_cut::Cut| -> Vec<Vec<P2>> {
+        cut.regions(sag)
+            .into_iter()
+            .map(|r| geom::clip(&geom::clip(&r, |q| q.0), |q| len - q.0))
+            .filter(|r| r.len() >= 3 && geom::area(r).abs() > 1e-6)
+            .collect()
+    };
+    // Every piece exact: its meshes aren't made at all.
+    if let Some(all) = exact.as_ref().filter(|x| x.iter().all(|p| p.cut.is_some())) {
+        return all
+            .iter()
+            .filter_map(|x| {
+                // By its tag, as its solid's: past the tags there are, it is drawn with its element.
+                let tag = x.sub.map_or(0, crate::subcategory::tag);
+                let shown = look.forms_show(x.vis, true) && look.shows_part(id, tag);
+                shown.then_some(())?;
+                Some((crate::subcategory::of_tag(tag), rings(x.cut.as_ref()?)))
+            })
+            .collect();
+    }
+    let solids = view3d::lazy_solids(m, id, e, lazy);
+    let exact = exact.filter(|x| x.len() == solids.len());
+    solids
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| look.forms_show(s.vis(), true) && s.seen_in(look))
+        .map(|(i, s)| {
+            let cut = match exact.as_ref().and_then(|x| x[i].cut.as_ref()) {
+                Some(cut) => rings(cut),
+                None => s.cuts(p, u, len),
+            };
+            (crate::subcategory::of_tag(s.part()), cut)
+        })
+        .collect()
 }
 
 /// Tag `t`, not in the model yet, as section or elevation `id` seen through `view` would draw it, owned by the next id: what a
@@ -11263,7 +11330,7 @@ fn opening(
                 for r in caps {
                     piece.tris.extend(geom::triangulate(&r).into_iter().map(|t| t.map(|k| [r[k].0, r[k].1, cut])));
                 }
-                picks.push_plan(piece, strokes);
+                picks.push_plan(piece, strokes, None);
             }
         }
         // Each in its subcategory, which the view may hide (Doors > Opening: the swing) or draw its own way.
@@ -15580,7 +15647,8 @@ pub fn rgba(d: &Drawing, under: Option<&view3d::Image>) -> Result<Vec<u8>, Strin
     Ok(pm.take())
 }
 
-/// A family's floor plan (F4) overlays each component's projection and cut outlines on the plan of `level`.
+/// A family's floor plan (F4) overlays each component's projection and cut outlines on the plan of `level`, cut
+/// from its family's recipe where it can be ([`crate::family::exact_cut`]), else from its mesh.
 /// With a View Range, `seen` gives its lowest and highest visible heights. Each drawn piece and its strokes retain
 /// their form and nested instance identity for point, edge and box selection.
 pub(crate) fn family_plan(m: &Model, level: Id, view: View, seen: Option<(f64, f64)>) -> (Drawing, DisplayedForms) {
@@ -15596,6 +15664,8 @@ pub(crate) fn family_plan(m: &Model, level: Id, view: View, seen: Option<(f64, f
     let look = Look::of(m, level);
     let mut extra = Drawing::new(view);
     (extra.k, extra.paper, extra.detail, extra.weights) = (d.k, d.paper, d.detail, d.weights);
+    let plane = crate::family::exact_cut::Plane { origin: [0.0, 0.0, cut], x: [1.0, 0.0, 0.0], y: [0.0, 1.0, 0.0] };
+    let sag = arc_sag(view.scale);
     let query = component_index::Query {
         window,
         heights: Some(seen.map_or([f64::NEG_INFINITY, f64::INFINITY], |(lo, hi)| [lo, hi])),
@@ -15611,29 +15681,51 @@ pub(crate) fn family_plan(m: &Model, level: Id, view: View, seen: Option<(f64, f
     };
     shapes.prepare(placed().map(|(_, p, c)| (p, c)));
     for (id, candidate, c) in placed() {
-        let (_, mut pieces) = shapes.pieces(candidate, c, window, true);
-        pieces.retain(|p| {
-            plan_draws(p, d.detail, cut)
-                && seen.is_none_or(|(lo, hi)| p.top > lo && p.bottom < hi)
-                && p.sub.is_none_or(|k| look.shows_sub(k))
-        });
+        let (_, pieces) = shapes.pieces(candidate, c, window, true);
+        // Where the cut plane cuts each piece, from its family's recipe where it can be: its arcs drawn within a quarter
+        // pixel of the circle, not the mesh's chords. Asked only where some piece crosses the plane.
+        let crosses = pieces.iter().any(|p| p.bottom < cut && p.top > cut);
+        let exact = crosses.then(|| shapes.exact_cuts(c, &plane)).flatten().filter(|x| x.len() == pieces.len());
+        let exact = exact.map_or_else(|| pieces.iter().map(|_| None).collect(), |x| x.into_iter().map(|p| p.cut).collect::<Vec<_>>());
+        let (pieces, exact): (Vec<_>, Vec<_>) = pieces
+            .into_iter()
+            .zip(exact)
+            .filter(|(p, _)| {
+                plan_draws(p, d.detail, cut)
+                    && seen.is_none_or(|(lo, hi)| p.top > lo && p.bottom < hi)
+                    && p.sub.is_none_or(|k| look.shows_sub(k))
+            })
+            .unzip();
         extra.owner = Some(id);
         extra.part(Part::Projection);
         let mut strokes = vec![Vec::new(); pieces.len()];
         component(&mut extra, m, &pieces, false, |i, a, b| strokes[i].push((a, b)));
         extra.part(Part::Cut);
-        for (p, mut strokes) in pieces.into_iter().zip(strokes) {
+        for ((p, exact), mut strokes) in pieces.into_iter().zip(exact).zip(strokes) {
             if p.bottom < cut && p.top > cut {
                 // A form drawn in a subcategory is cut in that subcategory's cut pen; the rest in the cut pen.
                 extra.sub(p.sub);
                 let pen = if p.sub.is_some() { BY_CATEGORY } else { Pen::CUT };
-                // Its outlines, never the pieces of a region with a hole (a ring's cut is two circles).
-                for ring in crate::family::views::plan_cut_outlines(&p.tris, cut) {
-                    extra.line(&ring, pen, INK, true);
-                    strokes.extend(geom::ring_edges(&ring));
+                // Its outlines, never the pieces of a region with a hole (a ring's cut is two circles). Cut exactly, where a
+                // bite is taken or its regions may meet, the edges of their union.
+                let rings = match &exact {
+                    Some(exact) => exact.outlines(sag),
+                    None => Some(crate::family::views::plan_cut_outlines(&p.tris, cut)),
+                };
+                if let Some(rings) = rings {
+                    for ring in rings {
+                        extra.line(&ring, pen, INK, true);
+                        strokes.extend(geom::ring_edges(&ring));
+                    }
+                } else if let Some(exact) = &exact {
+                    let regions: Vec<(Id, Vec<P2>)> = exact.regions(sag).into_iter().map(|r| (id, r)).collect();
+                    for run in union_edges(&regions, 1e-3, None, &|_| true).into_iter().flat_map(|(_, runs)| runs) {
+                        extra.line(&run, pen, INK, false);
+                        strokes.extend(run.windows(2).map(|w| (w[0], w[1])));
+                    }
                 }
             }
-            picks.push_plan(p, strokes);
+            picks.push_plan(p, strokes, exact.map(|x| (x, sag, cut)));
         }
         extra.sub(None);
     }

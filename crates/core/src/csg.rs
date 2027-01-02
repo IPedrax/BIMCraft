@@ -25,6 +25,10 @@ impl Default for Meter {
     }
 }
 
+/// Cuts the IFC export gives one solid, each made in what the one before left; past it, it writes triangles. Well under what
+/// the import reads (`import::shapes::MAX_CHAIN`) and has the budget to make.
+pub(crate) const MAX_CUTS: usize = 64;
+
 pub(crate) const TOO_MUCH: &str = "it has too many faces to cut: give it fewer sides, or fewer triangles";
 
 impl Meter {
@@ -36,6 +40,12 @@ impl Meter {
     #[cfg(test)]
     pub(crate) fn left(&self) -> u64 {
         self.work
+    }
+
+    /// A budget of `n` cuts' own, for many cuts to share.
+    pub(crate) fn of(n: u64) -> Meter {
+        let one = Meter::default();
+        Meter { work: one.work * n, splits: one.splits * n }
     }
 
     /// Spend from both the current family's budget and a budget shared by cuts throughout its nested tree.

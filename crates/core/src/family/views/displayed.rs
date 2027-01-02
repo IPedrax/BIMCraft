@@ -23,6 +23,10 @@ struct DisplayedPiece {
     /// Its triangles, placed: in plan, what the plan sees of it (below a hosted opening's cut, less what the wall covers,
     /// with the cut's caps); in an elevation, what the picture was drawn from.
     tris: Vec<[P3; 3]>,
+    /// In plan, its exact cut, how finely it was drawn (mm) and its height: a click and a box take the piece over the whole of
+    /// it, which its triangles' chords fall short of. As triangles once first asked.
+    exact: Option<(crate::family::exact_cut::Cut, f64, f64)>,
+    caps: OnceLock<Vec<[P3; 3]>>,
     /// Several meshes of one selectable instance share their crease topology and clip each other's rims at the true depth.
     grouped: bool,
     /// Its edges as the view shows them, in the view's millimetres: in plan, the strokes it was drawn with; in an elevation,
@@ -59,10 +63,17 @@ impl DisplayedForms {
         self.pieces.push(DisplayedPiece::new(None, form, path, tris));
     }
 
-    /// A piece a plan drew, with the strokes it drew it with.
-    pub(crate) fn push_plan(&mut self, piece: crate::family::Piece, edges: Vec<(P2, P2)>) {
+    /// A piece a plan drew, with the strokes it drew it with and, where it was cut exactly, that cut, how finely it was drawn
+    /// and its height.
+    pub(crate) fn push_plan(
+        &mut self,
+        piece: crate::family::Piece,
+        edges: Vec<(P2, P2)>,
+        exact: Option<(crate::family::exact_cut::Cut, f64, f64)>,
+    ) {
         let mut drawn = DisplayedPiece::new(None, piece.form, piece.path, piece.tris);
         drawn.edges = OnceLock::from(edges);
+        drawn.exact = exact;
         self.pieces.push(drawn);
     }
 
@@ -204,7 +215,7 @@ impl DisplayedForms {
 
     /// Whether `boxed` takes `part` by what the view drew of it, as [`face_in_box`] says.
     pub(super) fn in_box(&self, st: &Staged, which: Which, part: Part, boxed: &geom::SelectBox) -> bool {
-        let mut tris = self.pieces.iter().filter(|p| p.part(st) == Some(part)).flat_map(|p| &p.tris).peekable();
+        let mut tris = self.pieces.iter().filter(|p| p.part(st) == Some(part)).flat_map(DisplayedPiece::covering).peekable();
         if tris.peek().is_none() {
             return false;
         }
@@ -232,6 +243,8 @@ impl DisplayedPiece {
             form,
             path,
             tris,
+            exact: None,
+            caps: OnceLock::new(),
             grouped: false,
             edges: OnceLock::new(),
             concealed: OnceLock::new(),
@@ -256,10 +269,23 @@ impl DisplayedPiece {
         self.bounds.get_or_init(|| mesh_bounds(&self.tris, st, which))
     }
 
+    /// The triangles it covers the view with: its own and its exact cut's.
+    fn covering(&self) -> impl Iterator<Item = &[P3; 3]> {
+        let caps = self.caps.get_or_init(|| {
+            let Some((cut, sag, z)) = &self.exact else { return Vec::new() };
+            let mut out = Vec::new();
+            for ring in cut.regions(*sag) {
+                let at = |i: usize| ring.get(i).map(|q| [q.0, q.1, *z]);
+                out.extend(geom::triangulate(&ring).into_iter().filter_map(|[a, b, c]| Some([at(a)?, at(b)?, at(c)?])));
+            }
+            out
+        });
+        self.tris.iter().chain(caps)
+    }
+
     /// How near the eye it is at `at` (in plan, how high), where it covers it.
     fn depth(&self, st: &Staged, which: Which, at: P2) -> Option<f64> {
-        self.tris
-            .iter()
+        self.covering()
             .filter_map(|tri| {
                 let projected = tri.map(|p| {
                     let [x, y, z] = projected(st, which, p);

@@ -86,7 +86,7 @@ msgstr "Sada ploch"
 msgid "Area Summary"
 msgstr "Přehled ploch"
 
-#: crates/core/src/family.rs:5596
+#: crates/core/src/family.rs:5617
 msgid "Arm Width"
 msgstr "Šířka područky"
 
@@ -114,7 +114,7 @@ msgstr ""
 msgid "Bark"
 msgstr ""
 
-#: crates/core/src/family.rs:5640
+#: crates/core/src/family.rs:5661
 msgid "Base Cabinet"
 msgstr "Spodní skříňka"
 
@@ -134,7 +134,7 @@ msgstr ""
 msgid "Base Offset"
 msgstr "Odsazení základny"
 
-#: crates/core/src/family.rs:5694
+#: crates/core/src/family.rs:5715
 msgid "Bathtub"
 msgstr "Vana"
 
@@ -151,7 +151,7 @@ msgstr "Průvlak"
 msgid "Beam Tag"
 msgstr ""
 
-#: crates/core/src/family.rs:5581
+#: crates/core/src/family.rs:5602
 msgid "Bed"
 msgstr "Postel"
 
@@ -267,7 +267,7 @@ msgstr "Kamera"
 msgid "Carrier"
 msgstr ""
 
-#: crates/core/src/family.rs:5898
+#: crates/core/src/family.rs:5919
 msgid "Casement Window"
 msgstr "Křídlové okno"
 
@@ -297,7 +297,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Stropní svítidlo"
 
-#: crates/core/src/render.rs:9225
+#: crates/core/src/render.rs:9292
 #: crates/core/src/schedule/lists.rs:20
 msgid "Ceiling Plan"
 msgstr "Půdorys podhledu"
@@ -326,7 +326,7 @@ msgstr "Osové čáry"
 msgid "Ceramic tile"
 msgstr "Keramická dlažba"
 
-#: crates/core/src/family.rs:5566
+#: crates/core/src/family.rs:5587
 msgid "Chair"
 msgstr "Židle"
 
@@ -371,7 +371,7 @@ msgstr "Komponenta"
 msgid "Component Tag"
 msgstr ""
 
-#: crates/core/src/family.rs:5505
+#: crates/core/src/family.rs:5526
 msgid "Concrete"
 msgstr "Beton"
 
@@ -497,8 +497,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:11554
-#: crates/core/src/render.rs:12151
+#: crates/core/src/render.rs:11621
+#: crates/core/src/render.rs:12218
 msgid "DN"
 msgstr "DOLŮ"
 
@@ -552,7 +552,7 @@ msgstr ""
 msgid "Dependent"
 msgstr "Závislý"
 
-#: crates/core/src/family.rs:5503
+#: crates/core/src/family.rs:5524
 #: crates/core/src/schedule.rs:1692
 msgid "Depth"
 msgstr "Hloubka"
@@ -570,7 +570,7 @@ msgstr ""
 msgid "Description"
 msgstr ""
 
-#: crates/core/src/family.rs:5612
+#: crates/core/src/family.rs:5633
 msgid "Desk"
 msgstr "Pracovní stůl"
 
@@ -646,7 +646,7 @@ msgstr ""
 msgid "Dot"
 msgstr "Tečkovaná"
 
-#: crates/core/src/family.rs:5800
+#: crates/core/src/family.rs:5821
 msgid "Double Door"
 msgstr "Dvoukřídlé dveře"
 
@@ -744,7 +744,7 @@ msgstr ""
 msgid "Existing"
 msgstr "Stávající"
 
-#: crates/core/src/family.rs:5505
+#: crates/core/src/family.rs:5526
 msgid "Fabric"
 msgstr "Textilie"
 
@@ -774,7 +774,7 @@ msgstr ""
 msgid "Fixed"
 msgstr "Pevné"
 
-#: crates/core/src/family.rs:5872
+#: crates/core/src/family.rs:5893
 msgid "Fixed Window"
 msgstr "Fixní okno"
 
@@ -842,11 +842,11 @@ msgstr "Základová patka"
 msgid "Formwork Area"
 msgstr ""
 
-#: crates/core/src/family.rs:5735
+#: crates/core/src/family.rs:5756
 msgid "Frame Depth"
 msgstr "Hloubka rámu"
 
-#: crates/core/src/family.rs:5737
+#: crates/core/src/family.rs:5758
 msgid "Frame Material"
 msgstr "Materiál rámu"
 
@@ -854,7 +854,7 @@ msgstr "Materiál rámu"
 msgid "Frame Type"
 msgstr ""
 
-#: crates/core/src/family.rs:5735
+#: crates/core/src/family.rs:5756
 msgid "Frame Width"
 msgstr "Šířka rámu"
 
@@ -887,7 +887,7 @@ msgstr "Garáž"
 msgid "Gate Valve"
 msgstr "Šoupátko"
 
-#: crates/core/src/family.rs:5737
+#: crates/core/src/family.rs:5758
 #: crates/core/src/model.rs:8372
 #: crates/core/src/railings/starters.rs:141
 #: crates/core/src/view3d.rs:4420
@@ -1023,7 +1023,7 @@ msgstr ""
 msgid "Head Height"
 msgstr ""
 
-#: crates/core/src/family.rs:5574
+#: crates/core/src/family.rs:5595
 msgid "Headboard Height"
 msgstr "Výška čela"
 
@@ -1031,7 +1031,7 @@ msgstr "Výška čela"
 msgid "Header Length"
 msgstr ""
 
-#: crates/core/src/family.rs:531
+#: crates/core/src/family.rs:537
 #: crates/core/src/table.rs:1291
 msgid "Height"
 msgstr "Výška"
@@ -1092,7 +1092,7 @@ msgstr ""
 msgid "Inspection Box"
 msgstr "Revizní šachta"
 
-#: crates/core/src/import.rs:2308
+#: crates/core/src/import.rs:2362
 msgid "Insulation"
 msgstr "Tepelná izolace"
 
@@ -1163,7 +1163,7 @@ msgstr "Kuchyňský dřez"
 msgid "Landings"
 msgstr ""
 
-#: crates/core/src/family.rs:5737
+#: crates/core/src/family.rs:5758
 msgid "Leaf Material"
 msgstr "Materiál křídla"
 
@@ -1171,7 +1171,7 @@ msgstr "Materiál křídla"
 msgid "Leaf Retention"
 msgstr ""
 
-#: crates/core/src/family.rs:5735
+#: crates/core/src/family.rs:5756
 msgid "Leaf Thickness"
 msgstr "Tloušťka křídla"
 
@@ -1179,11 +1179,11 @@ msgstr "Tloušťka křídla"
 msgid "Left"
 msgstr ""
 
-#: crates/core/src/family.rs:5504
+#: crates/core/src/family.rs:5525
 msgid "Leg Width"
 msgstr "Šířka nohy"
 
-#: crates/core/src/family.rs:5503
+#: crates/core/src/family.rs:5524
 msgid "Length"
 msgstr "Délka"
 
@@ -1339,7 +1339,7 @@ msgstr ""
 msgid "Medium Lines"
 msgstr "Střední čáry"
 
-#: crates/core/src/import.rs:2311
+#: crates/core/src/import.rs:2365
 #: crates/core/src/schedule/lists.rs:138
 msgid "Membrane"
 msgstr "Hydroizolační fólie"
@@ -1347,8 +1347,8 @@ msgstr "Hydroizolační fólie"
 #: crates/core/src/commands.rs:9032
 #: crates/core/src/commands.rs:36606
 #: crates/core/src/curtain.rs:336
-#: crates/core/src/family.rs:5737
-#: crates/core/src/model.rs:13670
+#: crates/core/src/family.rs:5758
+#: crates/core/src/model.rs:13683
 #: crates/core/src/quantities.rs:128
 #: crates/core/src/railings/starters.rs:173
 msgid "Metal"
@@ -1383,7 +1383,7 @@ msgid "Multi-Category Tag"
 msgstr ""
 
 #: crates/core/src/areas.rs:483
-#: crates/core/src/render.rs:8729
+#: crates/core/src/render.rs:8796
 msgid "NOT ENCLOSED"
 msgstr "NEUZAVŘENÝ OBVOD"
 
@@ -1503,7 +1503,7 @@ msgstr "Odsazení"
 msgid "Opening"
 msgstr ""
 
-#: crates/core/src/family.rs:535
+#: crates/core/src/family.rs:541
 #: crates/core/src/schedule.rs:1138
 msgid "Opening Area"
 msgstr ""
@@ -1702,7 +1702,7 @@ msgstr ""
 msgid "Poles"
 msgstr ""
 
-#: crates/core/src/family.rs:5505
+#: crates/core/src/family.rs:5526
 msgid "Porcelain"
 msgstr "Porcelán"
 
@@ -1746,12 +1746,12 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:8729
-#: crates/core/src/render.rs:9081
+#: crates/core/src/render.rs:8796
+#: crates/core/src/render.rs:9148
 msgid "REDUNDANT"
 msgstr "NADBYTEČNÁ"
 
-#: crates/core/src/family.rs:359
+#: crates/core/src/family.rs:365
 msgid "Rack"
 msgstr "Datový rozvaděč (Rack)"
 
@@ -2078,7 +2078,7 @@ msgstr ""
 msgid "Screed"
 msgstr "Potěr"
 
-#: crates/core/src/family.rs:5504
+#: crates/core/src/family.rs:5525
 msgid "Seat Height"
 msgstr "Výška sedáku"
 
@@ -2219,7 +2219,7 @@ msgstr ""
 msgid "Sill"
 msgstr "Parapet"
 
-#: crates/core/src/family.rs:5776
+#: crates/core/src/family.rs:5797
 msgid "Single Door"
 msgstr "Jednokřídlé dveře"
 
@@ -2233,11 +2233,11 @@ msgstr ""
 msgid "Sliding"
 msgstr "Posuvné"
 
-#: crates/core/src/family.rs:5829
+#: crates/core/src/family.rs:5850
 msgid "Sliding Door"
 msgstr "Posuvné dveře"
 
-#: crates/core/src/family.rs:5930
+#: crates/core/src/family.rs:5951
 msgid "Sliding Window"
 msgstr "Posuvné okno"
 
@@ -2252,7 +2252,7 @@ msgstr "Sklon"
 msgid "Slot"
 msgstr ""
 
-#: crates/core/src/family.rs:5598
+#: crates/core/src/family.rs:5619
 msgid "Sofa"
 msgstr "Pohovka"
 
@@ -2371,7 +2371,7 @@ msgstr ""
 msgid "Switch"
 msgstr "Vypínač"
 
-#: crates/core/src/family.rs:5545
+#: crates/core/src/family.rs:5566
 msgid "Table"
 msgstr "Stůl"
 
@@ -2407,7 +2407,7 @@ msgstr ""
 msgid "Thermal"
 msgstr ""
 
-#: crates/core/src/family.rs:5504
+#: crates/core/src/family.rs:5525
 #: crates/core/src/takeoff.rs:330
 msgid "Thickness"
 msgstr "Tloušťka"
@@ -2424,7 +2424,7 @@ msgstr "Třífázová zásuvka"
 msgid "Tile 300"
 msgstr "Dlažba 300"
 
-#: crates/core/src/family.rs:5505
+#: crates/core/src/family.rs:5526
 #: crates/core/src/fascia/starters.rs:46
 msgid "Timber"
 msgstr "Dřevo"
@@ -2503,8 +2503,8 @@ msgstr ""
 msgid "Type Mark"
 msgstr ""
 
-#: crates/core/src/render.rs:11554
-#: crates/core/src/render.rs:12151
+#: crates/core/src/render.rs:11621
+#: crates/core/src/render.rs:12218
 msgid "UP"
 msgstr "NAHORU"
 
@@ -2621,7 +2621,7 @@ msgstr "Objem"
 msgid "Volume (m³)"
 msgstr ""
 
-#: crates/core/src/family.rs:5654
+#: crates/core/src/family.rs:5675
 msgid "WC"
 msgstr "WC"
 
@@ -2670,11 +2670,11 @@ msgstr ""
 msgid "Wall Tag"
 msgstr ""
 
-#: crates/core/src/family.rs:5626
+#: crates/core/src/family.rs:5647
 msgid "Wardrobe"
 msgstr "Šatní skříň"
 
-#: crates/core/src/family.rs:5673
+#: crates/core/src/family.rs:5694
 msgid "Washbasin"
 msgstr "Umyvadlo"
 
@@ -2769,7 +2769,7 @@ msgstr ""
 msgid "Wide Lines"
 msgstr "Tlusté čáry"
 
-#: crates/core/src/family.rs:530
+#: crates/core/src/family.rs:536
 #: crates/core/src/table.rs:1290
 msgid "Width"
 msgstr "Šířka"
@@ -2817,7 +2817,7 @@ msgstr "Vodič"
 msgid "Wood"
 msgstr ""
 
-#: crates/core/src/family.rs:5638
+#: crates/core/src/family.rs:5659
 msgid "Worktop"
 msgstr "Pracovní deska"
 
@@ -2849,11 +2849,11 @@ msgstr "žádné"
 msgid "spatial"
 msgstr ""
 
-#: crates/core/src/model.rs:17370
+#: crates/core/src/model.rs:17383
 msgid "{count} risers at {each} = {total}"
 msgstr ""
 
-#: crates/core/src/model.rs:17372
+#: crates/core/src/model.rs:17385
 msgid "{count} treads at {each} = {total}"
 msgstr ""
 

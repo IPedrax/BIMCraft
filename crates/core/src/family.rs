@@ -31,6 +31,12 @@ mod drill;
 #[cfg(test)]
 mod drill_tests;
 pub mod elevation;
+pub(crate) mod exact;
+pub(crate) mod exact_cut;
+#[cfg(test)]
+mod exact_cut_tests;
+#[cfg(test)]
+mod exact_tests;
 pub mod faces;
 pub mod forms;
 pub mod groups;
@@ -4547,7 +4553,7 @@ impl Family {
         self.build_indexed_with_cutters(kernel, values, read, cuts, &self.repeats(values)?, &[])
     }
 
-    fn build_indexed_with_cutters<'a, K: FormKernel<Solid = Piece, Cutter = kernel::MeshCutter>>(
+    fn build_indexed_with_cutters<'a, K: FormKernel>(
         &'a self,
         kernel: &K,
         values: &BTreeMap<String, Val>,
@@ -4556,6 +4562,29 @@ impl Family {
         repeats: &groups::Repeats,
         nested: &[nested::HostCutter],
     ) -> Result<Vec<(usize, Piece)>, String> {
+        let solids = self.build_solids(kernel, values, read, cuts, repeats, nested)?;
+        Ok(solids.into_iter().filter_map(|(i, solid)| self.finished(i, solid.into(), values).map(|p| (i, p))).collect())
+    }
+
+    /// Form `i`'s piece as the build hands it on, its paint resolved against the face keys that survived all cuts: none
+    /// where the cuts left nothing of it.
+    fn finished(&self, i: usize, mut piece: Piece, values: &BTreeMap<String, Val>) -> Option<Piece> {
+        (!piece.tris.is_empty()).then(|| {
+            piece.paint = self.paint_of(i, &piece.keys, values);
+            piece
+        })
+    }
+
+    /// [`Family::build_indexed_with_cutters`]'s solids as `kernel` makes them, cut and placed, before they become pieces.
+    fn build_solids<'a, K: FormKernel>(
+        &'a self,
+        kernel: &K,
+        values: &BTreeMap<String, Val>,
+        read: &mut HashMap<&'a str, Result<Node, String>>,
+        cuts: &mut csg::Meter,
+        repeats: &groups::Repeats,
+        nested: &[nested::HostCutter],
+    ) -> Result<Vec<(usize, K::Solid)>, String> {
         let (mut solids, mut voids) = (Vec::new(), Vec::new());
         let explicit: BTreeSet<Guid> = self.forms.iter().flat_map(|f| f.cut_by.iter().chain(&f.joined_by)).copied().collect();
         let mut cutters = HashMap::new();
@@ -4621,8 +4650,8 @@ impl Family {
             let by = own.iter().filter(|i| implicit(**i));
             let by = by.flat_map(|i| cutters.get(i).into_iter().flatten().map(move |cutter| (*i, cutter)));
             let form_repeats = repeats.get(&self.forms[target].guid);
-            let drillable =
-                own.iter().any(|i| implicit(*i)) && !nested_reaches_body(&solid, (target, nth), form_repeats, nested, &mut profiles, cuts)?;
+            let drillable = own.iter().any(|i| implicit(*i))
+                && !nested_reaches_body(solid.as_ref(), (target, nth), form_repeats, nested, &mut profiles, cuts)?;
             if drillable && kernel.drill(&mut solid, (target, nth), by, &mut profiles) {
                 own.retain(|i| !implicit(*i));
             }
@@ -4657,39 +4686,31 @@ impl Family {
                 let mut profile = nested::HostProfile::new(profiles.region((target, nth)));
                 for (i, item) in items.iter_mut().enumerate() {
                     let place = form_repeats.map(|repeat| &repeat.items[i].place);
-                    if item.tris.is_empty() {
+                    if item.as_ref().tris.is_empty() {
                         continue;
                     }
-                    cuts.spend(item.tris.len() * 3 + nested.len())?;
-                    let mut bounds = csg::bounds(&item.tris);
+                    cuts.spend(item.as_ref().tris.len() * 3 + nested.len())?;
+                    let mut bounds = csg::bounds(&item.as_ref().tris);
                     for (at, tool) in nested.iter().enumerate() {
                         if csg::bounds_miss(bounds, tool.mesh.bounds) || !profile.reaches(tool, place, cuts)? {
                             continue;
                         }
                         kernel
-                            .cut(item, &tool.mesh, cuts)
+                            .cut_mesh(item, &tool.mesh, cuts)
                             .map_err(|e| self.instance_error(tool.instance, values, format!("form {}: {e}", tool.form + 1)))?;
-                        if item.tris.is_empty() {
+                        if item.as_ref().tris.is_empty() {
                             break;
                         }
                         if at + 1 < nested.len() {
-                            cuts.spend(item.tris.len() * 3)?;
-                            bounds = csg::bounds(&item.tris);
+                            cuts.spend(item.as_ref().tris.len() * 3)?;
+                            bounds = csg::bounds(&item.as_ref().tris);
                         }
                     }
                 }
             }
             placed.extend(items.into_iter().map(|solid| (target, solid)));
         }
-        let solids = placed;
-        // Resolve paint against the face keys that survived all cuts.
-        let pieces = solids.into_iter().filter_map(|(i, mut piece)| {
-            (!piece.tris.is_empty()).then(|| {
-                piece.paint = self.paint_of(i, &piece.keys, values);
-                (i, piece)
-            })
-        });
-        Ok(pieces.collect())
+        Ok(placed)
     }
 
     /// Form `i`'s own solid, sized by `values`, before any void cuts it: `None` where its `visible`

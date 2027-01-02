@@ -431,6 +431,97 @@ pub(crate) struct Components<'a> {
     /// How the 3D view asked for draws its plants, and their low-poly shapes where it draws them so.
     pub(crate) plants: crate::graphics::Plants,
     low: BTreeMap<Key, Option<Arc<crate::plants::lowpoly::Low>>>,
+    /// Each geometry's exact solids ([`Components::exact_cuts`]).
+    exact: BTreeMap<Key, Arc<ExactShape>>,
+}
+
+/// A shape's pieces as [`crate::family::Family::solids_at`] builds them, in its family's own axes (not mirrored), the same
+/// pieces in the same order as its mesh's: each one's Visibility Settings, its subcategory and, where it has them, its exact
+/// solids.
+pub(crate) struct ExactShape {
+    pieces: Vec<ExactPiece>,
+}
+
+struct ExactPiece {
+    vis: Option<crate::family::visibility::Visibility>,
+    /// The subcategory its form is drawn in ([`Piece::sub`]).
+    sub: Option<&'static str>,
+    solids: Option<Vec<crate::family::exact::Exact>>,
+}
+
+impl ExactShape {
+    /// Component `c`'s, at the default fineness: none where its family can't be built, or has no solid extrusion or revolve
+    /// to cut exactly (then it isn't built again for nothing).
+    fn of(model: &Model, c: &Component) -> Self {
+        let exact = |f: &&crate::family::Family| {
+            f.forms.iter().any(|form| {
+                use crate::family::forms::FormKind;
+                !form.void && form.code.is_empty() && form.mesh.is_empty() && matches!(form.kind(), FormKind::Extrusion | FormKind::Revolve)
+            })
+        };
+        let solids = model.families.get(&c.family).filter(exact).and_then(|f| {
+            #[cfg(test)]
+            EXACT_BUILDS.with(|n| n.set(n.get() + 1));
+            let values = model.component_values(f, c).ok()?;
+            Fineness::DEFAULT.scoped(|| f.solids_at(&values, c.adaptive.as_ref())).ok()
+        });
+        Self { pieces: solids.unwrap_or_default().into_iter().map(|(p, solids)| ExactPiece { vis: p.vis, sub: p.sub, solids }).collect() }
+    }
+
+    /// About how many bytes it holds.
+    pub(crate) fn bytes(&self) -> usize {
+        let sides = |p: &crate::family::exact::Profile| p.outer.len() + p.holes.iter().map(Vec::len).sum::<usize>();
+        let swept = |s: &crate::family::exact::Swept| 120 + 40 * sides(&s.profile);
+        160 + self
+            .pieces
+            .iter()
+            .flat_map(|p| p.solids.iter().flatten())
+            .map(|e| swept(&e.body) + e.minus.iter().map(swept).sum::<usize>())
+            .sum::<usize>()
+    }
+}
+
+/// What [`Components::exact_cuts`] gives each piece.
+pub(crate) struct ExactCut {
+    /// Its Visibility Settings, packed as its mesh's are where it is placed ([`crate::family::visibility::packed`]).
+    pub(crate) vis: u32,
+    /// The subcategory its form is drawn in ([`Piece::sub`]).
+    pub(crate) sub: Option<&'static str>,
+    /// Its exact cut, where it has one.
+    pub(crate) cut: Option<crate::family::exact_cut::Cut>,
+}
+
+#[cfg(test)]
+thread_local! {
+    static MESHED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The shapes this thread has built exact solids for ([`ExactShape::of`]), not finding them kept.
+    static EXACT_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many shapes this thread has built exact solids for, not finding them kept.
+#[cfg(test)]
+pub(crate) fn exact_builds() -> usize {
+    EXACT_BUILDS.with(std::cell::Cell::get)
+}
+
+/// The key a component's exact solids are kept by: its shape's, but for mirroring, since they are in its family's own axes
+/// and a mirrored copy takes the plane into them flipped ([`in_family`]).
+fn exact_key(model: &Model, c: &Component) -> Key {
+    let (family, kind, _, values) = SharedComponents::key(model, c);
+    (family, kind, false, values)
+}
+
+/// `f`, with every cut drawn from the mesh, as before exact cuts: what the tests and the benchmark compare against.
+#[cfg(test)]
+pub(crate) fn meshed<T>(f: impl FnOnce() -> T) -> T {
+    struct Back(bool);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            MESHED.with(|c| c.set(self.0));
+        }
+    }
+    let _back = Back(MESHED.with(|c| c.replace(true)));
+    f()
 }
 
 /// The visible region used to decide which components to refine.
@@ -545,6 +636,7 @@ impl<'a> Components<'a> {
             extremes: BTreeMap::new(),
             envelopes: BTreeMap::new(),
             corners: BTreeMap::new(),
+            exact: BTreeMap::new(),
             shown: BTreeMap::new(),
             plants: Default::default(),
             low: BTreeMap::new(),
@@ -851,6 +943,49 @@ impl<'a> Components<'a> {
         rings
     }
 
+    /// Where `plane` (in the model's axes) cuts each of `c`'s pieces, one for each piece [`Components::local`] gives it, in its
+    /// order: exactly, from its family's recipe ([`crate::family::exact_cut`]), where the piece has exact solids and the
+    /// plane cuts them in lines and arcs; none for a piece the caller cuts from its mesh. None at all where no piece of it
+    /// can be cut exactly: a project's void cuts it (its pieces are no longer its family's), its placement isn't square,
+    /// none of its pieces has an exact solid, or it is a plant drawn lighter at some detail levels
+    /// ([`Model::component_shown_pieces`]).
+    pub(crate) fn exact_cuts(&mut self, c: &Component, plane: &crate::family::exact_cut::Plane) -> Option<Vec<ExactCut>> {
+        #[cfg(test)]
+        if MESHED.with(std::cell::Cell::get) {
+            return None;
+        }
+        let model = self.model;
+        if !c.void_cuts.is_empty() || model.families.get(&c.family).is_some_and(crate::plants::generic::draws) {
+            return None;
+        }
+        let key = exact_key(model, c);
+        let shape = Arc::clone(
+            self.exact.entry(key).or_insert_with_key(|key| model.derived.exact(&model.families, key, || ExactShape::of(model, c))),
+        );
+        if shape.pieces.iter().all(|p| p.solids.is_none()) {
+            return None;
+        }
+        let placed = model.component_placement(c);
+        let local = in_family(&placed, c.mirrored, plane)?;
+        let x = placed.axes[0];
+        Some(
+            shape
+                .pieces
+                .iter()
+                .map(|p| {
+                    let cut = p.solids.as_ref().and_then(|solids| {
+                        let mut cut = crate::family::exact_cut::Cut::default();
+                        for e in solids {
+                            cut.extend(e.cut(&local)?);
+                        }
+                        Some(cut)
+                    });
+                    ExactCut { vis: crate::family::visibility::packed(p.vis, P2(x[0], x[1])), sub: p.sub, cut }
+                })
+                .collect(),
+        )
+    }
+
     /// Component `c` as a low-poly plant in its own axes ([`crate::plants::lowpoly::local`]), made once for each shape; none
     /// where it has no such look.
     pub(crate) fn low_poly(&mut self, c: &Component) -> Option<Arc<crate::plants::lowpoly::Low>> {
@@ -905,6 +1040,11 @@ impl<'a> PlanShapes<'a> {
     /// What the plan cuts of column `c` at height `z` ([`Components::column_cut`]), of the shapes it is drawn with.
     pub(crate) fn column_cut(&mut self, c: &Component, z: f64) -> crate::render::ColumnCut {
         self.0.column_cut(c, z)
+    }
+
+    /// Where `plane` cuts each of `c`'s pieces exactly ([`Components::exact_cuts`]).
+    pub(crate) fn exact_cuts(&mut self, c: &Component, plane: &crate::family::exact_cut::Plane) -> Option<Vec<ExactCut>> {
+        self.0.exact_cuts(c, plane)
     }
 
     fn built(&mut self, candidate: &index::Candidate, c: &Component) -> &shape::Built {
@@ -1220,6 +1360,44 @@ struct Store {
 }
 
 static KEPT: Mutex<Store> = Mutex::new(Store { generations: Vec::new(), clock: 0, bytes: 0 });
+
+/// What the cross-check measures the recipe's cuts by ([`crate::oracle_tests`]).
+#[cfg(test)]
+impl Components<'_> {
+    /// Each of `c`'s pieces' exact solids, in its family's axes, as [`Components::exact_cuts`] cuts them; and `plane` there.
+    pub(crate) fn exact_solids(
+        &mut self,
+        c: &Component,
+        plane: &crate::family::exact_cut::Plane,
+    ) -> (Vec<Option<Vec<crate::family::exact::Exact>>>, Option<crate::family::exact_cut::Plane>) {
+        let (model, key) = (self.model, exact_key(self.model, c));
+        let shape = Arc::clone(
+            self.exact.entry(key).or_insert_with_key(|key| model.derived.exact(&model.families, key, || ExactShape::of(model, c))),
+        );
+        (shape.pieces.iter().map(|p| p.solids.clone()).collect(), in_family(&model.component_placement(c), c.mirrored, plane))
+    }
+}
+
+/// `plane` (in the model's axes) in the axes of the family a copy placed by `placed` is of, mirrored if it is: the same
+/// plane, its `(u, v)` the same points. None where the placement's axes aren't each a unit long and square to the others.
+fn in_family(
+    placed: &crate::hosting::Placement,
+    mirrored: bool,
+    plane: &crate::family::exact_cut::Plane,
+) -> Option<crate::family::exact_cut::Plane> {
+    let a = placed.axes;
+    let dot = |p: [f64; 3], q: [f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+    let square = (0..3).all(|i| (0..3).all(|j| (dot(a[i], a[j]) - if i == j { 1.0 } else { 0.0 }).abs() < 1e-9));
+    if !square {
+        return None;
+    }
+    // Mirrored, its pieces' y turns about its x ([`Model::try_component_family_pieces`]).
+    let flip = |p: [f64; 3]| if mirrored { [p[0], -p[1], p[2]] } else { p };
+    let way = |d: [f64; 3]| flip([dot(d, a[0]), dot(d, a[1]), dot(d, a[2])]);
+    let o = plane.origin;
+    let point = way([o[0] - placed.origin[0], o[1] - placed.origin[1], o[2] - placed.origin[2]]);
+    Some(crate::family::exact_cut::Plane { origin: point, x: way(plane.x), y: way(plane.y) })
+}
 
 #[cfg(test)]
 thread_local! {

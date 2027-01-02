@@ -11287,6 +11287,19 @@ impl Model {
             .collect())
     }
 
+    /// [`Model::component_family_pieces`], each piece with its exact solids where its forms have them
+    /// ([`crate::family::exact`]): what IFC4 writes. Empty where the family can't be built. A mirrored component's pieces
+    /// have none: a reader that knows a mirrored copy's type by its triangles, mirrored, as the import does, finds the
+    /// triangles it makes of an exact solid on a mirrored plane to differ in their last bits.
+    pub(crate) fn component_family_solids(&self, c: &Component) -> Vec<crate::family::exact::Solid> {
+        if c.mirrored {
+            return self.component_family_pieces(c).into_iter().map(|p| (p, None)).collect();
+        }
+        let Some(f) = self.families.get(&c.family) else { return Vec::new() };
+        let Ok(values) = self.component_values(f, c) else { return Vec::new() };
+        f.solids_at(&values, c.adaptive.as_ref()).unwrap_or_default()
+    }
+
     /// Component `c`'s plan marks in the model: its family's symbols in its own axes, mirrored if it is, turned and moved to
     /// where it stands. Each mark keeps its symbol's subcategory and colour when given. A label is lettered upright in the
     /// family's axes, so it turns (and mirrors) with the component.

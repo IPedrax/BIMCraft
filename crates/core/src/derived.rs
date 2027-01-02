@@ -820,6 +820,8 @@ pub struct Derived {
     pub(crate) shapes: crate::component_geometry::shape::Shapes,
     /// The shapes made for something other than a component's drawing ([`Derived::shape`]): a railing's uprights, a tag's reach.
     made_shapes: Arc<Mutex<KeptLines<crate::component_geometry::DefaultShape>>>,
+    /// Shapes' exact solids in their families' axes ([`Derived::exact`]).
+    exact_shapes: Arc<Mutex<KeptLines<crate::component_geometry::ExactShape>>>,
     /// Model lines share their own cache across snapshots.
     model_lines: Arc<Mutex<KeptLines<Vec<crate::family::ModelLinePart>>>>,
     /// Each shape's symbols on upright planes, shared as the model lines are.
@@ -2264,6 +2266,17 @@ impl Derived {
         })
     }
 
+    /// The exact solids of shape `key` in its family's axes ([`crate::component_geometry::ExactShape`]), as
+    /// [`Derived::model_lines`] keeps its model lines. What a section cuts exactly.
+    pub(crate) fn exact(
+        &self,
+        families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
+        key: &crate::component_geometry::Key,
+        make: impl FnOnce() -> crate::component_geometry::ExactShape,
+    ) -> Arc<crate::component_geometry::ExactShape> {
+        kept_lines(&self.exact_shapes, families, key, make, |shape| shape.bytes() + key_text(key))
+    }
+
     /// The look of model `m` (whose derived results these are) through graphics `own`: kept, brought up to date from the
     /// parent's by what changed, or made ([`crate::graphics::Look::made`]).
     pub(crate) fn look(&self, m: &crate::model::Model, own: &crate::graphics::Graphics) -> crate::graphics::Look {
@@ -2364,6 +2377,7 @@ impl Clone for Derived {
             parent_looks: self.looks.lock().map(|l| l.clone()).unwrap_or_default(),
             shapes: self.shapes.clone(),
             made_shapes: Arc::clone(&self.made_shapes),
+            exact_shapes: Arc::clone(&self.exact_shapes),
             model_lines: Arc::clone(&self.model_lines),
             facing_lines: Arc::clone(&self.facing_lines),
             family_parts: Arc::clone(&self.family_parts),
