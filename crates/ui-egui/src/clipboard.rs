@@ -552,9 +552,30 @@ impl BimApp {
             self.set_tool(Tool::Modify);
             return;
         };
-        self.paste_with(&pasting, json!({"mode": "manual", "view": view, "at": [at.0, at.1]}));
-        self.pasting = None;
-        self.set_tool(Tool::Modify);
+        self.paste_with(&pasting, json!({"mode": "manual", "view": view, "at": [at.0, at.1], "overrides": self.paste_overrides}));
+        self.pasted_by_hand();
+    }
+
+    /// After a paste by hand: the next one with Place Multiple, else done.
+    fn pasted_by_hand(&mut self) {
+        if !self.paste_multiple {
+            self.pasting = None;
+            self.set_tool(Tool::Modify);
+        }
+    }
+
+    /// The Options Bar while a paste follows the cursor: whether it goes on after a click, and whether what's pasted takes the
+    /// graphic overrides it was copied with.
+    pub(crate) fn paste_options(&mut self, ui: &mut Ui) {
+        ui.checkbox(&mut self.paste_multiple, t(msg!("Place Multiple")))
+            .on_hover_text(t(msg!("Each click pastes them again, until Enter or Esc")));
+        // A sheet overrides no elements.
+        let any = !matches!(self.sheet, Sheet::Paper(_)) && self.pasting.as_ref().is_some_and(|p| !p.clip.overrides.is_empty());
+        let mut none = false;
+        let on = if any { &mut self.paste_overrides } else { &mut none };
+        ui.add_enabled(any, egui::Checkbox::new(on, t(msg!("Copy Overrides"))))
+            .on_hover_text(t(msg!("The pasted elements take the graphic overrides they had in the view they were copied in")))
+            .on_disabled_hover_text(t(msg!("None of the copied elements had graphic overrides in the view they were copied in")));
     }
 
     /// Paste from Clipboard's click in the 3D view, at `q` on its work plane: the middle of what's pasted there in plan, the
@@ -564,13 +585,12 @@ impl BimApp {
             self.set_tool(Tool::Modify);
             return;
         };
-        let mut p = json!({"mode": "manual", "view": view, "at": [q[0], q[1]]});
+        let mut p = json!({"mode": "manual", "view": view, "at": [q[0], q[1]], "overrides": self.paste_overrides});
         if let Some(level) = self.session.model.camera_level(q[2]) {
             p["level"] = json!(level);
         }
         self.paste_with(&pasting, p);
-        self.pasting = None;
-        self.set_tool(Tool::Modify);
+        self.pasted_by_hand();
     }
 
     /// Ctrl+V's question in a 3D view, while it's asked: the same place, or by hand on the work plane.

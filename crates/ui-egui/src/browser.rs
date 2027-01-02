@@ -266,6 +266,11 @@ enum Act {
     Duplicate(Id, &'static str),
     /// A 3D view's: a duplicate of it, none for the default `{3D}` before anything has made it.
     Duplicate3D(Option<Id>, &'static str),
+    /// Advanced Duplicate…: what the duplicate takes along is asked first. None for the default `{3D}`.
+    AskDuplicate(Option<Id>),
+    /// A view's overrides of its elements kept to paste, and pasted on the views picked.
+    CopyOverrides(Id),
+    PasteOverrides,
     /// A duplicate of the schedule on this page.
     DuplicateSchedule(Sheet),
     /// A right-click menu's Delete: what the browser's selection holds goes, as Delete takes it.
@@ -1257,6 +1262,17 @@ impl BimApp {
             }
             Act::Duplicate(view, mode) => self.duplicate_view_of(view, mode),
             Act::Duplicate3D(view, mode) => self.duplicate_3d(view, mode),
+            Act::AskDuplicate(view) => self.ask_duplicate(view),
+            Act::CopyOverrides(view) => self.copy_view_overrides(Some(view)),
+            Act::PasteOverrides => {
+                let m = &self.session.model;
+                let views = self.browser_picked.iter().filter_map(|p| match p.element() {
+                    Some(id) => bimcraft_core::graphics::graphics_of(m, id).map(|_| serde_json::json!(id)),
+                    None => matches!(p, Pick::View3D(None)).then(|| serde_json::json!("{3D}")),
+                });
+                let to = views.collect();
+                self.paste_view_overrides(to);
+            }
             Act::DuplicateSchedule(schedule) => self.duplicate_schedule(schedule),
             Act::Underlay(source) => self.show_as_underlay(source),
             Act::DeleteSel => self.browser_delete(),
@@ -1969,6 +1985,7 @@ impl BimApp {
                 (msg!("Duplicate"), Act::Duplicate(id, "duplicate")),
                 (msg!("Duplicate with Detailing"), Act::Duplicate(id, "detailing")),
                 (msg!("Duplicate as Dependent"), Act::Duplicate(id, "dependent")),
+                (msg!("Advanced Duplicate…"), Act::AskDuplicate(Some(id))),
             ];
             if self.underlay_target().is_some_and(|on| on != id) {
                 menu.push((msg!("Show as Underlay"), Act::Underlay(id)));
@@ -1996,6 +2013,7 @@ impl BimApp {
                 .with_menu(vec![
                     (msg!("Duplicate"), Act::Duplicate3D(view, "duplicate")),
                     (msg!("Duplicate with Detailing"), Act::Duplicate3D(view, "detailing")),
+                    (msg!("Advanced Duplicate…"), Act::AskDuplicate(view)),
                 ])
                 .with_drag(drag)
             }
@@ -2003,6 +2021,7 @@ impl BimApp {
                 let mut menu = vec![
                     (msg!("Duplicate"), Act::Duplicate(id, "duplicate")),
                     (msg!("Duplicate with Detailing"), Act::Duplicate(id, "detailing")),
+                    (msg!("Advanced Duplicate…"), Act::AskDuplicate(Some(id))),
                 ];
                 if self.underlay_target().is_some_and(|on| on != id) {
                     menu.push((msg!("Show as Underlay"), Act::Underlay(id)));
@@ -2014,7 +2033,10 @@ impl BimApp {
                 let own = r.element.unwrap_or(id);
                 let leaf = self.view_leaf(&r.name, Sheet::Drafting(id)).renamed(Ren::View(own));
                 match kind {
-                    RowKind::Drafting => leaf.with_menu(vec![(msg!("Duplicate"), Act::Duplicate(id, "duplicate"))]),
+                    RowKind::Drafting => leaf.with_menu(vec![
+                        (msg!("Duplicate"), Act::Duplicate(id, "duplicate")),
+                        (msg!("Advanced Duplicate…"), Act::AskDuplicate(Some(id))),
+                    ]),
                     _ => leaf,
                 }
             }
@@ -2044,6 +2066,16 @@ impl BimApp {
                 node
             }
         };
+        // A view with graphics of its own: the overrides it has of elements, for other views, and theirs for it.
+        let (view, default_3d) = (node.pick().and_then(Pick::element), matches!(r.opens, Opens::View3D(None)));
+        if default_3d || view.is_some_and(|v| bimcraft_core::graphics::graphics_of(m, v).is_some()) {
+            if let Some(v) = view.filter(|v| self.view_has_overrides(*v)) {
+                node.menu.push((crate::overrides::COPY_VIEW, Act::CopyOverrides(v)));
+            }
+            if self.view_overrides_from().is_some_and(|from| Some(from) != view || self.browser_picked.len() > 1) {
+                node.menu.push((crate::overrides::PASTE_VIEW, Act::PasteOverrides));
+            }
+        }
         let icon = match r.kind {
             RowKind::FloorPlan => Some(Icon::Plan),
             RowKind::AreaPlan => Some(Icon::AreaPlan),

@@ -369,7 +369,7 @@ A pick is the window's (`Canvas::witnesses`), never the project's, and lasts whi
 on (`placing::Habit`) is where the next wall's dimensions open, in any project, and the settings file keeps it (`witness_lines`): the wall's
 own end and the wall measured to, each side of the plan by itself (`Model::keep_placing`), the walls that close its length, each end on each
 side by itself (`Model::keep_closing`), and those that meet it between. A boundary of layers isn't kept, as the next wall may have none.
-"Measure a selected wall from its location line" (Settings, Interface; `Habit::location_lines`) opens the two across the wall from its
+"Measure a selected wall from its location line" (Settings, Function; `Habit::location_lines`) opens the two across the wall from its
 location line to the other wall's instead, whichever line of it that is, or to a grid as before; the grips go on from there, and what is
 picked then is that wall's alone. Its length, and walls that overlap, are measured as they were.
 
@@ -1639,6 +1639,10 @@ resizes it wherever its references stand — side
 faces, corner handles, end faces or a mix — the wall being nudged until the measured value is reached (`dimension_value`), so face
 corners at joined ends no longer leave it short. Tab over a dimension chain steps through its segments, a click picks one, and Delete takes only that segment out
 (`dimension_segment`): the chains either side stay on their own references, the left keeping the dimension and the right becoming a new one.
+Two or more dimensions selected offer **Merge Dimension Strings**, on the Modify tab and the right-click menu (`merge_dimensions`,
+`dims/merge.rs`), greyed where their lines aren't parallel or they aren't aligned or linear ones of one view: one string measures to all they did, each
+reference once, with the gaps between them as segments, on the line of the one nearest what they measure. Locks and texts follow the
+references they were between; a lock another reference divides, and EQ, are let go, and the status says how many.
 A dimension selected also offers Edit Dimension References on the Modify tab, as its right-click menu does: the lines and points it
 measures to light up, and a click on a lit one takes it out; a click on another face, axis or corner adds it (faces are independent), a
 click in the open confirms and leaves the edit (Enter, or Finish in the Options Bar, too), and Esc or the bar's Cancel cancels. The
@@ -2093,6 +2097,23 @@ File > Settings > Files has **Compressed save** (a tick in the File menu too), o
 and Save As write the project as `save {compress: true}` does, its JSON in a zip (`bimcraft_core::bimc`), several times smaller
 and slower to save and open, as the box says; off, plain JSON. Exports take no such choice, and Open reads either.
 
+
+## Settings > Function
+
+How the tools behave, whatever the project, has a page of its own (`Page::Function`, `BimApp::function_page`): a new setting of that
+kind goes there, and User Interface keeps what the window looks like.
+
+## Favorite parameters
+
+The star beside the dock icon on Properties puts a box before each parameter of what is selected (`BimApp::row_label`). Those
+ticked are that category's favorites, and once the star is off Properties lists them first, under **Favorites**, in place of their own
+groups; a group left with no rows isn't headed. A category with none has no such group. They are the user's, not the project's: the
+settings keep their names by category (`favorite_parameters`), and a project, a family or an element without a parameter of that
+name leaves it out. An element's own rows, its family's instance parameters, the project's parameters and its phasing can be
+favorites; the groups drawn on their own (a stair's flights, a view's Graphics, and the like) and type parameters can't.
+
+Properties draws a category's rows in two passes, the favorites and then the others (`favorite_parameters.rs`, `Rows`): a group asks
+the pass's `Filter` which rows it lists before it draws its heading, so a parameter is there once and edits as it always does.
 
 ## Pick New Host
 

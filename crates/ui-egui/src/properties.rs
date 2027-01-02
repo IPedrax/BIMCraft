@@ -117,6 +117,7 @@ pub(crate) struct MemberCompositionDialog {
     draft: bimcraft_core::member_finish::MemberCompositionDraft,
 }
 
+use crate::favorite_parameters::Rows;
 use crate::framing_diagram::On;
 use crate::framing_system_type::{Ask, SystemRows};
 use crate::icons::{self, Icon};
@@ -4001,6 +4002,20 @@ impl BimApp {
         if cloud_group {
             return;
         }
+        // The user's favorites for this category, before anything else of it.
+        let category = match subject {
+            Subject::Plan(_) => "plan",
+            _ => ids.first().and_then(|id| model.elements.get(id)).map_or("", |e| model.filed_category(e)),
+        };
+        if !ids.is_empty() && self.begin_rows(category) {
+            ui.add_enabled_ui(held.is_none(), |ui| {
+                self.parameters(ui, &model, &ids, rows);
+                self.component_parameters(ui, &model, &ids);
+            });
+            self.project_parameters(ui, &model, &ids, held.is_some());
+            ui.add_enabled_ui(held.is_none(), |ui| self.element_phasing(ui, &model, &ids));
+            self.rows_drawn = Rows::Others;
+        }
         ui.add_enabled_ui(held.is_none(), |ui| {
             if let Subject::Element(id) = subject {
                 self.connected_finishes(ui, &model, id);
@@ -4049,6 +4064,8 @@ impl BimApp {
                 self.element_phasing(ui, &model, &ids);
             });
         }
+        // What follows are other things' rows: a view's graphics, the view a viewport shows.
+        self.rows_drawn = Rows::All;
         if subject == Subject::Schedule {
             self.schedule_parameters(ui);
         }
@@ -6361,8 +6378,11 @@ impl BimApp {
     fn parameters(&mut self, ui: &mut Ui, model: &Model, ids: &[Id], rows: &[Row]) {
         self.headed.clear();
         let Some(&id) = ids.first() else { return };
-        self.callout_reference(ui, model, id);
-        self.section_reference(ui, model, id);
+        let filter = self.rows_filter();
+        if !filter.favorites() {
+            self.callout_reference(ui, model, id);
+            self.section_reference(ui, model, id);
+        }
         let all = self.elements_json(model, ids);
         let Some(first) = all.first().map(Arc::clone) else { return };
         let v: serde_json::Map<String, Value> = rows
@@ -6417,38 +6437,52 @@ impl BimApp {
         let materials: Vec<String> = model.materials.keys().cloned().collect();
         let mut component_change = None;
         self.headed = groups.clone();
+        // Whether these elements have a row: some show only where they say something.
+        let has = |&(_, key, label, kind): &Row| {
+            if !work_plane_row(label, based) {
+                return false;
+            }
+            let val = &v[key];
+            // A length one element hasn't got (a straight wall's radius): no row.
+            if ids.len() == 1 && val.is_null() && matches!(kind, LengthShown | LengthIf | ShownIf) {
+                return false;
+            }
+            // An image has a page, a paper and a scale when it is a PDF's page, and no row of them else; nor does it snap
+            // to its lines when it has none to snap to.
+            let flag = key == "front" || (key == "snaps" && !first["paper"].is_null());
+            if ids.len() == 1 && first["category"] == "image" && val.is_null() && !flag {
+                return false;
+            }
+            if ids.len() == 1 && !relevant(&first, key) {
+                return false;
+            }
+            // Show Steps is for a dimension along a stair's steps, which the core tells: no other has steps to count.
+            let counts = |id: &Id| matches!(model.elements.get(id), Some(Element::Dimension(d)) if bimcraft_core::stairs::measure::countable(model, d));
+            key != "steps" || first["category"] != "dimension" || ids.iter().all(counts)
+        };
         for group in groups {
-            let open = !self.collapsed.contains(group);
-            if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
+            let listed: Vec<&Row> = rows.iter().filter(|r| r.0 == group && filter.lists(r.2) && has(r)).collect();
+            // The family's own are favorites in `component_parameters`.
+            let own = |p: &&bimcraft_core::family::Parameter| {
+                p.instance && matches!(p.group(), Under::Group(x) if x.label() == group) && !filter.favorites()
+            };
+            let familys = |f: &&bimcraft_core::family::Family| f.parameters.iter().filter(own).any(|p| filter.lists(&p.name));
+            // Nothing left under a heading whose rows are all favorites, and nothing at the top where none is.
+            let moved = filter.favorites() || filter.took(rows.iter().filter(|r| r.0 == group).map(|r| r.2));
+            if moved && listed.is_empty() && !component.as_ref().is_some_and(|(f, _)| familys(f)) {
+                continue;
+            }
+            let open = if filter.favorites() { self.favorites_open(ui) } else { !self.collapsed.contains(group) };
+            if !filter.favorites() && group_header(ui, t(group), open) && !self.collapsed.remove(group) {
                 self.collapsed.insert(group);
             }
             if !open {
                 continue;
             }
-            grid(ui, ("properties", id, group), |ui| {
-                for &(_, key, label, kind) in rows.iter().filter(|r| r.0 == group) {
-                    if !work_plane_row(label, based) {
-                        continue;
-                    }
+            grid(ui, (("properties", id, group), filter.favorites()), |ui| {
+                for &&(_, key, label, kind) in &listed {
                     let val = &v[key];
-                    // A length one element hasn't got (a straight wall's radius): no row.
-                    if ids.len() == 1 && val.is_null() && matches!(kind, LengthShown | LengthIf | ShownIf) {
-                        continue;
-                    }
-                    // An image has a page, a paper and a scale when it is a PDF's page, and no row of them else; nor does it snap
-                    // to its lines when it has none to snap to.
-                    let flag = key == "front" || (key == "snaps" && !first["paper"].is_null());
-                    if ids.len() == 1 && first["category"] == "image" && val.is_null() && !flag {
-                        continue;
-                    }
-                    if ids.len() == 1 && !relevant(&first, key) {
-                        continue;
-                    }
-                    // Show Steps is for a dimension along a stair's steps, which the core tells: no other has steps to count.
-                    let counts = |id: &Id| matches!(model.elements.get(id), Some(Element::Dimension(d)) if bimcraft_core::stairs::measure::countable(model, d));
-                    if key == "steps" && first["category"] == "dimension" && !ids.iter().all(counts) {
-                        continue;
-                    }
+                    let named = label;
                     // On a sheet and in a drafting view there is no model to be in front of.
                     let on_paper = first["category"] == "image"
                         && key == "front"
@@ -6475,7 +6509,7 @@ impl BimApp {
                         kind => kind,
                     };
                     let label = t(label);
-                    let name = ui.label(label);
+                    let name = self.row_label(ui, named, |ui| ui.label(label));
                     // A row whose name doesn't say all it does: what it means, on hover.
                     let name = match model.elements.get(id) {
                         Some(Element::Level(_)) if key == "building_story" => {
@@ -6916,9 +6950,7 @@ impl BimApp {
                     ui.end_row();
                 }
                 if let Some((family, values)) = component.as_ref() {
-                    let own =
-                        |p: &&bimcraft_core::family::Parameter| p.instance && matches!(p.group(), Under::Group(x) if x.label() == group);
-                    let params: Vec<_> = family.parameters.iter().filter(own).collect();
+                    let params: Vec<_> = family.parameters.iter().filter(own).filter(|p| filter.lists(&p.name)).collect();
                     if let Some(c) = self.component_rows(ui, id, family, values, &params, &f, &materials) {
                         component_change = Some(c);
                     }
@@ -6926,7 +6958,7 @@ impl BimApp {
             });
         }
         self.apply_component_change(ids, component_change);
-        if ids.len() == 1 && v["enclosed"] == json!(false) {
+        if ids.len() == 1 && v["enclosed"] == json!(false) && !filter.favorites() {
             ui.label(RichText::new(t("Not enclosed: the walls around it don't close.")).color(pal().error));
         }
         if let Some(other) = select {
@@ -7546,11 +7578,14 @@ impl BimApp {
             ids.iter().any(|i| model.elements.get(i).is_some_and(|e| bimcraft_core::family::title_block::read_from(model, e, n).is_some()))
         };
         let column = matches!(model.elements.get(id), Some(Element::Component(c)) if model.is_column(c));
-        let listed = |p: &&bimcraft_core::family::Parameter| p.instance && !(column && p.name == "Height") && !bound(&p.name);
+        let filter = self.rows_filter();
+        let listed = |p: &&bimcraft_core::family::Parameter| {
+            p.instance && !(column && p.name == "Height") && !bound(&p.name) && filter.lists(&p.name)
+        };
         // The parameter groups, then the family's own headings; a parameter group the element's own fields headed already holds its
         // parameters (`parameters`).
         for g in Under::listed(f.parameters.iter().filter(listed).map(|p| p.group())) {
-            if matches!(&g, Under::Group(x) if headed.contains(&x.label())) {
+            if !filter.favorites() && matches!(&g, Under::Group(x) if headed.contains(&x.label())) {
                 continue;
             }
             let params: Vec<_> = f.parameters.iter().filter(|p| listed(p) && p.group() == g).collect();
@@ -7562,14 +7597,14 @@ impl BimApp {
                 Under::Group(x) => x.label(),
                 Under::Own(s) => self.collapse_key(s),
             };
-            let open = !self.collapsed.contains(group);
-            if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
+            let open = if filter.favorites() { self.favorites_open(ui) } else { !self.collapsed.contains(group) };
+            if !filter.favorites() && group_header(ui, t(group), open) && !self.collapsed.remove(group) {
                 self.collapsed.insert(group);
             }
             if !open {
                 continue;
             }
-            grid(ui, ("component", id, group), |ui| {
+            grid(ui, (("component", id, group), filter.favorites()), |ui| {
                 if let Some(c) = self.component_rows(ui, id, f, &values, &params, &fmt, &materials) {
                     change = Some(c);
                 }
@@ -7619,7 +7654,7 @@ impl BimApp {
                 continue;
             }
             let val = shared(&p.name);
-            let name = ui.label(&p.name);
+            let name = self.row_label(ui, &p.name, |ui| ui.label(&p.name));
             let kind = match p.kind {
                 Holds::Length => Length,
                 Holds::Area => Mm2Shown,
@@ -7953,7 +7988,8 @@ impl BimApp {
         let given: Vec<(String, ProjectParameter)> =
             bimcraft_core::type_mark::unset_of(model, cat).map(|g| (g.name.to_string(), g.parameter(model))).collect();
         let mut groups: BTreeMap<&str, Vec<(&String, &ProjectParameter)>> = BTreeMap::new();
-        for (n, p) in model.parameters.iter().chain(given.iter().map(|(n, p)| (n, p))) {
+        let filter = self.rows_filter();
+        for (n, p) in model.parameters.iter().chain(given.iter().map(|(n, p)| (n, p))).filter(|(n, _)| filter.lists(n)) {
             if cats.len() == 1 && p.categories.iter().any(|c| c == cat) && p.scope == Scope::Instance && !familys(n) {
                 groups.entry(p.group.as_ref().map_or("Project Parameters", |u| u.label())).or_default().push((n, p));
             }
@@ -7963,8 +7999,8 @@ impl BimApp {
         for (group, mut params) in groups {
             params.sort_by_key(|(n, _)| in_place(model, n));
             let key: &'static str = if group == "Project Parameters" { "Project Parameters" } else { self.collapse_key(group) };
-            let open = !self.collapsed.contains(key);
-            if group_header(ui, t(group), open) && !self.collapsed.remove(key) {
+            let open = if filter.favorites() { self.favorites_open(ui) } else { !self.collapsed.contains(key) };
+            if !filter.favorites() && group_header(ui, t(group), open) && !self.collapsed.remove(key) {
                 self.collapsed.insert(key);
             }
             if !open {
@@ -7972,14 +8008,15 @@ impl BimApp {
             }
             let mut change: Option<(String, Result<Value, String>)> = None;
             let mut table_asked: Option<(String, Option<String>)> = None;
-            grid(ui, ("project-parameters", id, group), |ui| {
+            grid(ui, (("project-parameters", id, group), filter.favorites()), |ui| {
                 for &(name, p) in &params {
                     let val = photos::told(model, value(name));
                     // Its group type's, for a held member: greyed, name and value.
                     let theirs = held && !p.vary_by_group;
                     // Those every project has are the app's own words; a parameter the project named keeps its name.
                     let own = bimcraft_core::type_mark::is_given(model, name);
-                    let label = ui.add_enabled(!theirs, egui::Label::new(if own { t(name) } else { name.as_str() }));
+                    let words = if own { t(name) } else { name.as_str() };
+                    let label = self.row_label(ui, name, |ui| ui.add_enabled(!theirs, egui::Label::new(words)));
                     let label = if p.description.is_empty() { label } else { label.on_hover_text(&p.description) };
                     if let Some(table) = &p.table {
                         // A row picked from a key table, and what it says under it.

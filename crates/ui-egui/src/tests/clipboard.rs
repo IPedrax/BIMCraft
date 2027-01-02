@@ -353,7 +353,7 @@ fn ctrl_v_in_3d_positioned_by_hand_goes_where_the_work_plane_is_clicked() {
     press(&mut h, "Position on Work Plane");
     assert_eq!(h.state().tool, Tool::Paste, "the copy follows the cursor over the work plane");
     assert!(h.state().prompt().contains("work plane"), "{}", h.state().prompt());
-    assert!(!h.state().options_rect.is_positive(), "no Options Bar: nothing is on it");
+    assert!(h.state().options_rect.is_positive(), "the Options Bar has Place Multiple and Copy Overrides");
     let at = h.state().screen3([4000.0, -3000.0, 0.0]);
     h.hover_at(at);
     h.run();
@@ -427,4 +427,47 @@ fn a_familys_copy_on_the_system_clipboard_isnt_pasted_as_the_projects_older_one(
     assert_ne!(h.state().tool, Tool::Paste, "nothing follows the cursor");
     assert!(h.state().status.error && h.state().status.text.contains("family's copy"), "{}", h.state().status.text);
     assert_eq!(walls(&h), 4);
+}
+
+#[test]
+fn place_multiple_goes_on_pasting_until_enter_or_escape() {
+    for done in [Key::Enter, Key::Escape] {
+        let mut h = app(BOX);
+        click(&mut h, P2(4000.0, 0.0));
+        let text = ctrl_c(&mut h);
+        ctrl_v(&mut h, &text);
+        press(&mut h, "Place Multiple");
+        for (n, y) in [(5, 2000.0), (6, 3000.0), (7, 4000.0)] {
+            click(&mut h, P2(4000.0, y));
+            assert_eq!((walls(&h), h.state().tool.clone()), (n, Tool::Paste), "{}", h.state().status.text);
+        }
+        h.key_press(done);
+        h.run();
+        assert_eq!(h.state().tool, Tool::Modify, "{done:?}");
+        // The next paste finds it ticked.
+        ctrl_v(&mut h, &text);
+        assert!(h.state().paste_multiple);
+    }
+}
+
+#[test]
+fn copy_overrides_pastes_elements_as_they_were_drawn() {
+    let mut h = app(BOX);
+    let south = find(&h, |e| matches!(e, Element::Wall(w) if w.start == P2(0.0, 0.0)));
+    click(&mut h, P2(4000.0, 0.0));
+    let text = ctrl_c(&mut h);
+    ctrl_v(&mut h, &text);
+    assert!(h.get_by_label("Copy Overrides").accesskit_node().is_disabled(), "it has none");
+    h.key_press(Key::Escape);
+    h.run();
+    let red = json!({(south.to_string()): {"projection": {"color": [255, 0, 0]}}});
+    h.state_mut().run("graphics", json!({"view": 100000, "elements": red})).unwrap();
+    h.state_mut().selection = vec![south];
+    let text = ctrl_c(&mut h);
+    ctrl_v(&mut h, &text);
+    press(&mut h, "Copy Overrides");
+    click(&mut h, P2(4000.0, 3000.0));
+    let app = h.state();
+    let pasted = app.session.model.guid(app.selection[0]);
+    assert_eq!(app.graphics_now().elements.get(&pasted).and_then(|o| o.projection.color), Some([255, 0, 0]), "{}", app.status.text);
 }

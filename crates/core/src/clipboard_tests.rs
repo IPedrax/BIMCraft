@@ -300,3 +300,47 @@ fn a_group_is_pasted_as_a_group_of_new_members_even_when_its_members_were_copied
     assert!(new.iter().all(|m| !old.contains(m)), "new elements, not the original's");
     assert_eq!(s.model.elements.values().filter(|e| matches!(e, Element::Wall(_))).count(), 6);
 }
+
+fn override_of(s: &Session, view: u64, id: u64) -> Option<crate::graphics::Override> {
+    crate::graphics::graphics_of(&s.model, view).and_then(|g| g.elements.get(&s.model.guid(id)).cloned())
+}
+
+#[test]
+fn a_paste_takes_the_overrides_of_what_was_copied_when_asked() {
+    let mut s = Session::new();
+    let (walls, _) = house(&mut s);
+    let look = json!({(walls[0].to_string()): {"projection": {"color": [255, 0, 0]}, "transparency": 40}, (walls[1].to_string()): {"hidden": true}});
+    run(&mut s, "graphics", json!({"view": 100000, "elements": look}));
+    run(&mut s, "copy_to_clipboard", json!({"ids": [walls[0], walls[1]], "view": 100000}));
+    let red = override_of(&s, 100000, walls[0]);
+    let plain = run(&mut s, "paste", json!({"view": 100000, "by": [0, 20000]}));
+    assert!(plain.get("overrides").is_none() && ids(&plain).iter().all(|id| override_of(&s, 100000, *id).is_none()), "{plain}");
+    // In the plan, in another level's, and in the default 3D view: two walls and the door, the one wall overridden.
+    for view in [json!(100000), json!(100001), json!("{3D}")] {
+        let made = run(&mut s, "paste", json!({"view": view, "by": [20000, 0], "overrides": true}));
+        assert_eq!(made["overrides"], 1, "{view}: {made}");
+        let view = view.as_u64().or_else(|| s.model.default_3d()).unwrap();
+        let took: Vec<_> = ids(&made).into_iter().filter_map(|id| override_of(&s, view, id)).collect();
+        assert_eq!(took, [red.clone().unwrap()], "its look; that one was hidden stays behind");
+        run(&mut s, "undo", json!({}));
+    }
+}
+
+#[test]
+fn overrides_go_to_another_project_with_the_fill_pattern_they_name() {
+    let mut s = Session::new();
+    let (walls, _) = house(&mut s);
+    run(&mut s, "fill_pattern", json!({"name": "Ours", "target": "drafting", "lines": [{"angle": 30, "spacing": 3}]}));
+    let look = json!({(walls[0].to_string()): {"cut": {"foreground": {"pattern": "Ours", "color": [0, 0, 255]}}}});
+    run(&mut s, "graphics", json!({"view": 100000, "elements": look}));
+    let text = run(&mut s, "copy_to_clipboard", json!({"ids": [walls[0]], "view": 100000}))["clipboard"].as_str().unwrap().to_string();
+    let mut other = Session::new();
+    let made = run(&mut other, "paste", json!({"clipboard": text, "view": 100000, "by": [0, 0], "overrides": true}));
+    assert_eq!(made["overrides"], 1, "{made}");
+    assert!(other.model.fill_patterns.contains_key("Ours"));
+    // What another version wrote of overrides in a way this one can't read is left out, the elements pasted all the same.
+    let odd = text.replacen("\"overrides\":{", "\"overrides\":{\"x\":1,", 1);
+    assert_ne!(odd, text);
+    let made = run(&mut other, "paste", json!({"clipboard": odd, "view": 100000, "by": [0, 9000], "overrides": true}));
+    assert_eq!(made["overrides"], 0, "{made}");
+}
