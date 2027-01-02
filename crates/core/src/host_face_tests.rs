@@ -439,19 +439,24 @@ fn the_ifc_points_of_face_locked_linings_match_those_of_a_formula_drawn_door() {
         s.execute("family", &definition).unwrap();
         let host = wall(&mut s, width, 0, "centre");
         s.execute("door", &json!({"family":"Lined Door","wall":host,"offset":3000})).unwrap();
-        crate::ifc::export(&s.model)
-            .lines()
-            .filter_map(|line| {
-                let (_, body) = line.split_once('=')?;
-                body.starts_with("IFCCARTESIANPOINTLIST3D(").then(|| body.to_owned())
-            })
-            .collect::<Vec<_>>()
+        let of = |text: String, kind: &str| {
+            text.lines()
+                .filter_map(|line| {
+                    let (_, body) = line.split_once('=')?;
+                    body.starts_with(kind).then(|| body.to_owned())
+                })
+                .collect::<Vec<_>>()
+        };
+        // As triangles, the two linings' corners; exact, every point their solids and the rest of the file stand on.
+        let exact = crate::ifc::export(&s.model);
+        assert!(!exact.contains("IFCCARTESIANPOINTLIST3D("), "the linings are exact");
+        (of(crate::ifc::exact::faceted(|| crate::ifc::export(&s.model)), "IFCCARTESIANPOINTLIST3D("), of(exact, "IFCCARTESIANPOINT("))
     };
     for width in [100, 300] {
         let mut formula = lined_door();
         formula["dimensions"] = json!([]);
         let expected = points(formula, width);
-        assert_eq!(expected.len(), 2);
+        assert_eq!(expected.0.len(), 2);
         assert_eq!(points(lined_door(), width), expected);
     }
 }
