@@ -1092,7 +1092,7 @@ msgstr "Вставний трійник"
 msgid "Inspection Box"
 msgstr "Оглядовий лючок"
 
-#: crates/core/src/import.rs:2318
+#: crates/core/src/import.rs:2362
 msgid "Insulation"
 msgstr "Ізоляція"
 
@@ -1339,7 +1339,7 @@ msgstr "Ширина крони дорослої рослини"
 msgid "Medium Lines"
 msgstr "Середні лінії"
 
-#: crates/core/src/import.rs:2321
+#: crates/core/src/import.rs:2365
 #: crates/core/src/schedule/lists.rs:138
 msgid "Membrane"
 msgstr "Мембрана"
