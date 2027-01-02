@@ -6551,7 +6551,7 @@ msgid "Checking for updates…"
 msgstr "Sprawdzanie aktualizacji…"
 
 #: crates/core/src/commands.rs:10059
-#: crates/core/src/import.rs:6217
+#: crates/core/src/import.rs:6261
 msgid "Checking the model"
 msgstr "Sprawdzanie modelu"
 
@@ -14874,7 +14874,7 @@ msgid "Fine"
 msgstr "Dokładne"
 
 #: crates/core/src/graphics.rs:266
-#: crates/core/src/import.rs:2319
+#: crates/core/src/import.rs:2363
 #: crates/core/src/schedule/lists.rs:139
 #: crates/ui-egui/src/generate_layout.rs:231
 #: crates/ui-egui/src/notes.rs:790
@@ -18903,7 +18903,7 @@ msgstr "Wystąpienia {} są umieszczone w rodzinie: najpierw je usuń."
 
 #: crates/core/src/graphics.rs:290
 #: crates/core/src/graphics.rs:291
-#: crates/core/src/import.rs:2318
+#: crates/core/src/import.rs:2362
 #: crates/ui-egui/src/draw.rs:974
 #: crates/ui-egui/src/properties.rs:8097
 msgid "Insulation"
@@ -19593,7 +19593,7 @@ msgstr ""
 msgid "Joined: {} cuts {}."
 msgstr ""
 
-#: crates/core/src/import.rs:3099
+#: crates/core/src/import.rs:3143
 msgid "Joining walls"
 msgstr "Łączenie ścian"
 
@@ -22298,7 +22298,7 @@ msgid "Members: {}"
 msgstr "Elementy: {}"
 
 #: crates/core/src/graphics.rs:265
-#: crates/core/src/import.rs:2321
+#: crates/core/src/import.rs:2365
 #: crates/core/src/schedule/lists.rs:138
 #: crates/ui-egui/src/properties.rs:1990
 #: crates/ui-egui/src/properties.rs:4285
@@ -28416,7 +28416,7 @@ msgstr ""
 msgid "Placing"
 msgstr "Umieszczanie"
 
-#: crates/core/src/import.rs:3104
+#: crates/core/src/import.rs:3148
 msgid "Placing walls"
 msgstr "Wstawianie ścian"
 
@@ -29895,23 +29895,23 @@ msgstr ""
 msgid "Reading OpenRouter's model list…"
 msgstr "Odczytywanie listy modeli OpenRouter…"
 
-#: crates/core/src/import.rs:4005
+#: crates/core/src/import.rs:4049
 msgid "Reading beams, pipes and ducts"
 msgstr "Odczytywanie belek, rur i kanałów"
 
-#: crates/core/src/import.rs:3481
+#: crates/core/src/import.rs:3525
 msgid "Reading ceilings"
 msgstr "Odczytywanie sufitów"
 
-#: crates/core/src/import.rs:3882
+#: crates/core/src/import.rs:3926
 msgid "Reading columns"
 msgstr "Odczytywanie kolumn"
 
-#: crates/core/src/import.rs:4545
+#: crates/core/src/import.rs:4589
 msgid "Reading components"
 msgstr "Odczytywanie komponentów"
 
-#: crates/core/src/import.rs:5147
+#: crates/core/src/import.rs:5191
 msgid "Reading doors and windows"
 msgstr "Odczytywanie drzwi i okien"
 
@@ -29919,39 +29919,39 @@ msgstr "Odczytywanie drzwi i okien"
 msgid "Reading elements"
 msgstr "Odczytywanie elementów"
 
-#: crates/core/src/import.rs:3313
+#: crates/core/src/import.rs:3357
 msgid "Reading floors"
 msgstr "Odczytywanie podłóg"
 
-#: crates/core/src/import.rs:3822
+#: crates/core/src/import.rs:3866
 msgid "Reading masses"
 msgstr "Odczytywanie brył"
 
-#: crates/core/src/import.rs:3147
+#: crates/core/src/import.rs:3191
 msgid "Reading openings"
 msgstr "Odczytywanie otworów"
 
-#: crates/core/src/import.rs:5686
+#: crates/core/src/import.rs:5730
 msgid "Reading properties"
 msgstr "Odczytywanie właściwości"
 
-#: crates/core/src/import.rs:4950
+#: crates/core/src/import.rs:4994
 msgid "Reading railings"
 msgstr "Odczytywanie balustrad"
 
-#: crates/core/src/import.rs:3545
+#: crates/core/src/import.rs:3589
 msgid "Reading roofs"
 msgstr "Odczytywanie dachów"
 
-#: crates/core/src/import.rs:5248
+#: crates/core/src/import.rs:5292
 msgid "Reading rooms"
 msgstr "Odczytywanie pomieszczeń"
 
-#: crates/core/src/import.rs:4751
+#: crates/core/src/import.rs:4795
 msgid "Reading stairs"
 msgstr "Odczytywanie schodów"
 
-#: crates/core/src/import.rs:3219
+#: crates/core/src/import.rs:3263
 msgid "Reading terrain"
 msgstr ""
 
@@ -29978,7 +29978,7 @@ msgstr "Odczytywanie punktów"
 msgid "Reading the project"
 msgstr "Odczytywanie projektu"
 
-#: crates/core/src/import.rs:2978
+#: crates/core/src/import.rs:3022
 msgid "Reading walls"
 msgstr "Odczytywanie ścian"
 
@@ -36298,7 +36298,7 @@ msgid "Subject"
 msgstr "Temat"
 
 #: crates/core/src/graphics.rs:263
-#: crates/core/src/import.rs:2320
+#: crates/core/src/import.rs:2364
 #: crates/core/src/schedule/lists.rs:136
 #: crates/ui-egui/src/properties.rs:1988
 #: crates/ui-egui/src/properties.rs:4283
