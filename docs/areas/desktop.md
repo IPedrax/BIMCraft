@@ -2103,6 +2103,14 @@ and slower to save and open, as the box says; off, plain JSON. Exports take no s
 How the tools behave, whatever the project, has a page of its own (`Page::Function`, `BimApp::function_page`): a new setting of that
 kind goes there, and User Interface keeps what the window looks like.
 
+## Selection History
+
+Manage > Settings > Selection History, the third of the small buttons after IDs of Selection, lists what was selected before, newest first: how
+many elements, when, and what they are. A click selects them again. `BimApp::note_selection` looks at the selection each pass
+(`selection_history.rs`): one picked up element by element is there once, whole; one selected again comes to the top; an element
+deleted since isn't counted, and is again after an Undo. Each open project has its own, gone with its window; Settings > Function says
+how many (`selections_kept`, 20 at first, 200 at most). A family document has its own Select Previous.
+
 ## Favorite parameters
 
 The star beside the dock icon on Properties puts a box before each parameter of what is selected (`BimApp::row_label`). Those

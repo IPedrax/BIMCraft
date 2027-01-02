@@ -247,6 +247,7 @@ icon_names! {
     Options,
     SelectById,
     IdsOfSelection,
+    SelectionHistory,
     Demolish,
     Paint,
     Unpaint,
@@ -2853,6 +2854,12 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(13.0, 12.0), (18.0, 12.0)]);
             g.line(&[(13.0, 16.0), (16.0, 16.0)]);
             g.circle((8.0, 12.0), 1.5);
+        }
+        Icon::SelectionHistory => {
+            // A clock with an arrow going back round it.
+            g.circle((12.0, 12.0), 8.5);
+            g.line(&[(12.0, 7.0), (12.0, 12.0), (15.5, 14.0)]);
+            g.line(&[(3.0, 4.0), (4.0, 9.0), (9.0, 8.0)]);
         }
         Icon::Demolish => {
             // A hammer with a handle perpendicular to its head and separate rubble marks.

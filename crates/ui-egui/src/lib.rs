@@ -188,6 +188,7 @@ mod section_reference;
 mod section_worker;
 mod sectiontypes;
 mod select_title_block;
+mod selection_history;
 pub mod settings;
 mod shape;
 pub mod shortcuts;
@@ -1870,6 +1871,10 @@ pub struct BimApp {
     /// The Work Plane dialog's Show (T12): the 3D view's work plane drawn as a grid whether or not it is being set.
     pub(crate) show_work_plane: bool,
     ids_of_selection: Option<inquiry::IdsOfSelection>,
+    /// The selections there were, whether their window is open, and how many are kept, the user's (`selection_history.rs`).
+    pub(crate) selections: selection_history::History,
+    pub(crate) selection_history: bool,
+    pub(crate) selections_kept: usize,
     selection_filter: Option<filter::SelectionFilter>,
     /// What was last put on the clipboard.
     pub copied: Option<String>,
@@ -3490,6 +3495,9 @@ impl BimApp {
             work_plane: None,
             show_work_plane: false,
             ids_of_selection: None,
+            selections: Default::default(),
+            selection_history: false,
+            selections_kept: selection_history::KEPT,
             selection_filter: None,
             copied: None,
             clip_text: None,
@@ -4761,6 +4769,7 @@ impl BimApp {
             || self.table_edit.is_some()
             || self.work_plane.as_ref().is_some_and(|d| d.picking.is_none())
             || self.ids_of_selection.is_some()
+            || self.selection_history
             || self.selection_filter.is_some()
             || self.areas.asking()
             || self.settings_page.is_some()
@@ -7478,6 +7487,7 @@ impl BimApp {
         fresh.guide_style = self.guide_style;
         fresh.compressed_save = self.compressed_save;
         fresh.favorite_parameters = self.favorite_parameters.clone();
+        fresh.selections_kept = self.selections_kept;
         fresh.cut_fills_3d = self.cut_fills_3d;
         (fresh.tab_colors, fresh.tab_colors_open) = (std::mem::take(&mut self.tab_colors), self.tab_colors_open);
         (fresh.select_by_face, fresh.drag_on_selection) = (self.select_by_face, self.drag_on_selection);
@@ -9863,7 +9873,7 @@ impl BimApp {
             if big_button(ui, Icon::Keynotes, "Keynotes", self.keynotes_dialog.is_some(), tip).clicked() {
                 self.open_keynotes_window();
             }
-            // Inquiry's two dialogs stand at the end of Settings, small and stacked, so they are at hand at every
+            // Inquiry's three dialogs stand at the end of Settings, small and stacked, so they are at hand at every
             // project scale (the Inquiry panel itself is hidden for Studio and Sketch, where its team tools are left out).
             stacked(ui, |ui| {
                 let tip = msg!("Select by ID: select elements by their IDs, GUIDs or IFC GlobalIds, as many as you paste, and show them");
@@ -9880,6 +9890,10 @@ impl BimApp {
                     .clicked()
                 {
                     self.open_ids_of_selection();
+                }
+                let tip = msg!("Selection History: what you selected before, how many elements and when. Click one to select it again");
+                if stacked_button(ui, Icon::SelectionHistory, "Selection History", self.selection_history, tip).clicked() {
+                    self.selection_history = true;
                 }
             });
         });
@@ -12884,6 +12898,8 @@ impl BimApp {
         self.run_script_window(ctx);
         self.work_plane_window(ctx);
         self.ids_of_selection_window(ctx);
+        self.note_selection();
+        self.selection_history_window(ctx);
         self.paste_window(ctx);
         self.duplicate_window(ctx);
         self.scale_window(ctx);

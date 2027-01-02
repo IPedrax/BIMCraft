@@ -155,7 +155,16 @@ fn view_tools_pictures() {
         shot(&mut h, "favorites");
         press(&mut h, "Favorite Parameters");
         shot(&mut h, "favorites-picking");
+        press(&mut h, "Favorite Parameters");
+        h.set_size(vec2(1280.0, 800.0));
         h.state_mut().settings_page = Some(crate::settings::Page::Function);
+        h.run();
         shot(&mut h, "function");
+        press(&mut h, "Close");
+        press(&mut h, "Manage");
+        h.state_mut().selection_history = true;
+        h.run();
+        shot(&mut h, "history");
+        press(&mut h, "Close");
     }
 }

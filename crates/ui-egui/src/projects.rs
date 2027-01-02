@@ -39,6 +39,7 @@ pub(crate) struct OpenProject {
     pub(crate) floating: Vec<dock::FloatView>,
     pub(crate) arrange: dock::Arrange,
     pub(crate) selection: Vec<Id>,
+    pub(crate) selections: crate::selection_history::History,
     pub(crate) active_3d: Option<Id>,
     pub(crate) temporary: HashMap<Sheet, footer::Temp>,
     pub(crate) autosave: autosave::State,
@@ -379,6 +380,7 @@ impl BimApp {
             floating,
             arrange: self.arrange,
             selection: std::mem::take(&mut self.selection),
+            selections: std::mem::take(&mut self.selections),
             active_3d: self.active_3d.take(),
             temporary: std::mem::take(&mut self.temporary),
             autosave: std::mem::take(&mut self.autosave),
@@ -406,6 +408,7 @@ impl BimApp {
             floating,
             arrange,
             selection,
+            selections,
             active_3d,
             temporary,
             autosave,
@@ -431,6 +434,7 @@ impl BimApp {
         fresh.floating = floating;
         fresh.arrange = arrange;
         fresh.selection = selection;
+        fresh.selections = selections;
         fresh.active_3d = active_3d;
         fresh.temporary = temporary;
         if !fresh.views.contains(&front) {

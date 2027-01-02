@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>SelectionHistory</title>
+<g transform="translate(-0.42 -0.42) scale(1.3684)">
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="12.5" cy="12" r="8.5" fill="#8DA3C3" stroke="#1F2021" stroke-width="0.767"/>
+<path d="M12.5 7v5l3.4 2.2" fill="none" stroke="#1F2021" stroke-width="2.12"/>
+<path d="M12.5 7v5l3.4 2.2" fill="none" stroke="#3A88EE" stroke-width="1.02"/>
+<path d="M2.6 4.2l1 5.6 5.4-1.7Z" fill="#3A88EE" stroke="#1F2021" stroke-width="0.767"/>
+</g>
+</g>
+</svg>
