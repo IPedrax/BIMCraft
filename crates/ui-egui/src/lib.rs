@@ -1442,6 +1442,8 @@ pub struct BimApp {
     wall_composition_dialog: Option<properties::WallCompositionDialog>,
     /// Instance Beam or Column Composition, while it's open.
     member_composition_dialog: Option<properties::MemberCompositionDialog>,
+    /// Room Merge & Cut, while it's open.
+    room_finishes_dialog: Option<properties::RoomMergeCutDialog>,
     /// Text Type Properties, while it's open.
     text_type_dialog: Option<notes::TextTypeDialog>,
     /// Viewport Type Properties, while it's open.
@@ -3228,6 +3230,7 @@ impl BimApp {
             floor_composition_dialog: None,
             wall_composition_dialog: None,
             member_composition_dialog: None,
+            room_finishes_dialog: None,
             text_type_dialog: None,
             viewport_type_dialog: None,
             text_types_dialog: None,
@@ -4204,6 +4207,12 @@ impl BimApp {
         lang::set(self.lang);
         self.pump(&ctx);
         self.tidy();
+        // Room Merge & Cut is one screen of its own, not tied to the selection:
+        // it stays while rooms and surfaces are picked in it and in the view.
+        if self.room_finishes_dialog.is_some() {
+            let model = Arc::clone(&self.session.model);
+            self.room_merge_cut_dialog(&ctx, &model);
+        }
         // The schedule rows of the last frame; this frame's drawings fill them again.
         self.schedule_rows.clear();
         self.poll_updates(&ctx);
@@ -6508,6 +6517,22 @@ impl BimApp {
         match self.sheet {
             Sheet::Plan(key) | Sheet::Ceiling(key) => Some(key),
             _ => None,
+        }
+    }
+
+    /// Whether the view on screen is a floor plan or a ceiling plan: a
+    /// plan of a level, not an area plan, a section, a 3D view or a
+    /// schedule. Room Merge & Cut works there — the perimeter is defined
+    /// in the plan, demarcated there, the ceiling's cell marked in the
+    /// ceiling plan as the floor's is in the floor plan — so its button
+    /// is disabled elsewhere.
+    pub(crate) fn in_floor_plan(&self) -> bool {
+        match self.sheet {
+            Sheet::Plan(key) | Sheet::Ceiling(key) => {
+                let model = &self.session.model;
+                model.plan_level(key).is_some() && model.plan_view(key).is_none_or(|view| view.area_set.is_none())
+            }
+            _ => false,
         }
     }
 
@@ -8858,6 +8883,30 @@ impl BimApp {
             let tip = msg!("Room Separator: lines that bound rooms as walls do, to split an open space; click from point to point");
             if big_button(ui, Icon::RoomSeparator, msg!("Room Separator"), matches!(self.tool, Tool::RoomSeparator(_)), tip).clicked() {
                 self.set_tool(Tool::RoomSeparator(None));
+            }
+            // The room instance, in a floor plan alone and in the view's own
+            // phase: no room is created here — a demolished room keeps its
+            // original area, a new room is placed with the Room tool inside
+            // limits the Room Separator tool drew, and only then does this
+            // screen list the faces bounding it, to unify the new area's
+            // finishing by the room's perimeter.
+            let room_subject = match self.selection.as_slice() {
+                [id] if matches!(self.session.model.elements.get(*id), Some(Element::Room(_))) => Some(*id),
+                _ => None,
+            };
+            let tip = msg!(
+                "Room Merge & Cut, in a floor or ceiling plan and its phase: the rooms of the view on screen, in three columns — Rooms, Surface, Finishing. First check the area and its perimeter, then unify the floor and ceiling finishing inside it, cut and united as the rooms' limits move. Only floor and ceiling for now"
+            );
+            let in_floor_plan = self.in_floor_plan();
+            let merge_cut = ui.add_enabled_ui(in_floor_plan, |ui| big_button(ui, Icon::RoomMergeCut, msg!("Room Merge & Cut"), false, tip));
+            if in_floor_plan {
+                if merge_cut.inner.clicked() {
+                    self.open_room_merge_cut(ui.ctx(), room_subject);
+                }
+            } else {
+                merge_cut.inner.on_disabled_hover_text(msg!(
+                    "Room Merge & Cut works in a floor or ceiling plan: open the plan of the level whose rooms are to be finished"
+                ));
             }
             if !on_area_plan {
                 self.area_plan_button(ui);

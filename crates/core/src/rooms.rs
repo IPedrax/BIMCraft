@@ -118,19 +118,9 @@ impl<'a> Rooms<'a> {
             RoomArea::Centre => Vec::new(),
             RoomArea::Finish | RoomArea::Wall => m.room_rings_in_phase(level, at, index, phase),
         };
-        let lines = match at {
-            RoomArea::Finish => {
-                let mut lines: Vec<(P2, P2)> = walls.iter().flat_map(|(_, ring)| geom::ring_edges(ring)).collect();
-                lines.extend(m.separators(level));
-                for o in m.bounding_columns(level) {
-                    lines.extend(geom::ring_edges(&o));
-                }
-                lines
-            }
-            // A centre line for a wall measured there, a finish face for one measured at its finish; the columns' faces
-            // and the separators are among them.
-            RoomArea::Centre | RoomArea::Wall => m.room_lines_in_phase(level, at, index, phase),
-        };
+        // A centre line for a wall measured there, a finish face for one measured at its finish; the columns' faces
+        // and the separators are among them, and a passage with no leaf is cut in them.
+        let lines = m.room_lines_in_phase(level, at, index, phase);
         let walls = walls.into_iter().map(|(id, ring)| {
             let b = geom::ring_box(&ring, 1.0);
             (id, ring, b)
@@ -179,26 +169,58 @@ impl<'a> Rooms<'a> {
         if let Some(k) = &r.kept {
             return k.at(at).cloned().ok_or(Unbound::NotEnclosed);
         }
+        // A room not standing in the phase asked — made in a later one, or
+        // demolished in an earlier — bounds nothing there, and a room standing
+        // there is not made redundant by one that does not: an existing room
+        // demolished in the demolition and a new room placed in the new
+        // construction over the same ground are each the room of their phase.
+        // Reading every room in every phase left the new room redundant with
+        // the demolished one, as a demolished door or window once stood in
+        // every phase. No phase asked is the last phase, as everywhere a
+        // composition is read with none: a room demolished before it bounds
+        // nothing there, and does not take the new room's space there.
+        let at_phase = phase.map_or_else(|| self.m.phases.len().checked_sub(1), |name| crate::phasing::index(self.m, name));
+        if let Some(at_phase) = at_phase
+            && let Some(id) = self.placed(r.level).iter().find(|(_, o)| std::ptr::eq(*o, r)).map(|(id, _)| *id)
+            && self.m.elements.get(id).is_some_and(|e| !crate::phasing::standing(self.m, e, at_phase))
+        {
+            return Err(Unbound::NotEnclosed);
+        }
         let plan = self.plan_in_phase(r.level, at, phase);
         if plan.walls.iter().any(|(_, ring, b)| in_box(b, r.point) && geom::contains(ring, r.point)) {
             return Err(Unbound::NotEnclosed);
         }
         let g = plan.faces.region_in(r.point, TOL).ok_or(Unbound::NotEnclosed)?;
-        self.before(r, &g).map_or(Ok(g), |id| Err(Unbound::Shared(id)))
+        self.before_in_phase(r, &g, phase).map_or(Ok(g), |id| Err(Unbound::Shared(id)))
     }
 
     /// The room on `r`'s level placed before it (of a lower id; any, for a room not in the model) whose point lies in `g`
     /// ([`Model::room_before`]).
     pub fn before(&self, r: &Room, g: &Region) -> Option<Id> {
+        self.before_in_phase(r, g, None)
+    }
+
+    /// [`Rooms::before`] in `phase`: only a room standing there takes the space
+    /// from a later one there.
+    pub fn before_in_phase(&self, r: &Room, g: &Region, phase: Option<&str>) -> Option<Id> {
         let rooms = self.placed(r.level);
         let me = rooms.iter().find(|(_, o)| std::ptr::eq(*o, r)).map(|(id, _)| *id);
         let m = self.m;
+        // No phase asked is the last phase: only a room standing there takes
+        // the space there, so a demolished room never makes the new room
+        // over its ground redundant in a reading with no phase of its own.
+        let at_phase = phase.map_or_else(|| m.phases.len().checked_sub(1), |name| crate::phasing::index(m, name));
         // A point out of the region's box isn't in it.
         let b = geom::ring_box(&g.outer, 1.0);
         rooms
             .iter()
             .take_while(|(id, _)| me.is_none_or(|me| *id < me))
-            .find(|(_, o)| in_box(&b, o.point) && m.same(o.level, r.level) && region_holds(g, o.point))
+            .find(|(id, o)| {
+                in_box(&b, o.point)
+                    && m.same(o.level, r.level)
+                    && region_holds(g, o.point)
+                    && at_phase.is_none_or(|at| m.elements.get(*id).is_some_and(|e| crate::phasing::standing(m, e, at)))
+            })
             .map(|(id, _)| *id)
     }
 
@@ -312,17 +334,20 @@ fn finishes(m: &Model) -> bool {
 /// for a room whose type asks for one, given the room's boundary at the walls' faces where that differs, taken out where
 /// the type asks for none any more. A project whose room types name no floor and no ceiling pays nothing.
 pub(crate) fn follow(s: &mut Session, before: &Model) -> Result<(), String> {
-    if !finishes(&s.model) && !finishes(before) {
-        return Ok(());
+    if finishes(&s.model) || finishes(before) {
+        let levels = dirty_levels(&s.model, before);
+        follow_levels(s, levels.as_ref())?;
     }
-    let levels = dirty_levels(&s.model, before);
-    follow_levels(s, levels.as_ref())
+    // The regions a phase's rooms cut a floor, a ceiling or a wall into follow the same
+    // boundary, after a room's own floor and ceiling have followed it.
+    crate::room_outline::follow(s, before)
 }
 
 /// [`follow`] of every level, whatever changed: what a file read needs, and what the tests hold `follow` to.
 #[cfg(test)]
 pub(crate) fn follow_all(s: &mut Session) -> Result<(), String> {
-    follow_levels(s, None)
+    follow_levels(s, None)?;
+    crate::room_outline::follow_all(s)
 }
 
 /// The levels whose rooms' boundaries, or whose rooms' floors and ceilings, the change from `before` to `m` may have
@@ -578,6 +603,7 @@ fn made(r: &Room, part: Part, ty: &str, offset: f64, boundary: Vec<P2>, openings
             void_cuts: Vec::new(),
             shaft_exclusions: Vec::new(),
             compositions: Vec::new(),
+            outlines: Vec::new(),
         }),
         Part::Ceiling => Element::Ceiling(Ceiling {
             imported: None,
@@ -597,6 +623,7 @@ fn made(r: &Room, part: Part, ty: &str, offset: f64, boundary: Vec<P2>, openings
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
             compositions: Vec::new(),
+            outlines: Vec::new(),
         }),
     }
 }

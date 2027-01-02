@@ -836,7 +836,14 @@ pub const MAX_SLOPE: f64 = 75.0;
 ///
 /// 97: creepers ([`crate::site::creeper`]), an element of their own, and their types. A build that reads up to 96 would leave them
 /// out, and drop them on save. A file of 96 holds none and needs no step.
-pub const FORMAT: u32 = 97;
+///
+/// 98: a floor's, a ceiling's or a wall's outline snapshot by phase (`outlines`: the regions the rooms of a phase cut it into, each
+/// with a composition of its own where the designer gave it one); a build that reads up to 97 would leave the snapshots out of a file
+/// and lose them on save. A file of 97 holds none and needs no step: without a snapshot an element is one region, as it always was.
+/// Under the same 98, a door may carry its own Aperture (Opening) choice (`Opening::no_leaf`): marked yes by the designer, it has no
+/// leaf and the spaces either side are one room. It is born no, always: without the mark it has a leaf and divides them, whatever its
+/// family or type operation says — an opening operation never marks it yes by itself.
+pub const FORMAT: u32 = 98;
 /// The most a newel at a landing runs down below it, mm.
 pub const MAX_LANDING_DROP: f64 = 3000.0;
 /// How far past the model a level reaches without an extent of its own, mm.
@@ -968,6 +975,13 @@ pub struct RoomSeparator {
     pub level: Guid,
     pub start: P2,
     pub end: P2,
+    /// Its phase and design option, like any other model element: a separator
+    /// drawn for the new construction divides that phase, not the existing
+    /// yard it was drawn over. None written, it was made in the first phase
+    /// and never taken down, as a file from before it carried parameters
+    /// reads — standing in every phase, exactly as it stood then.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, serde_json::Value>,
 }
 
 /// A named, simple closed property boundary in a level's plan. Points exclude the repeated closing corner. What may be built on
@@ -1414,6 +1428,10 @@ pub struct Wall {
     /// has never had one, which uses its WallType in every phase exactly as before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub compositions: Vec<WallComposition>,
+    /// Its outline snapshots by phase ([`OutlineSnapshot`]): the stretches along its line the rooms
+    /// of a phase cut it into. Empty, it is one stretch in every phase, as it always was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outlines: Vec<OutlineSnapshot>,
     /// Its reveals: grooves the same profile families cut along its faces ([`crate::walls::sweeps::reveals`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reveals: Vec<crate::walls::sweeps::reveals::WallReveal>,
@@ -2431,6 +2449,10 @@ pub struct Floor {
     /// use their FloorType until the first phase-specific composition is explicitly created.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub compositions: Vec<FloorComposition>,
+    /// Its outline snapshots by phase ([`OutlineSnapshot`]): the regions the rooms of a phase cut
+    /// it into, at their finished faces. Empty, it is one region in every phase, as it always was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outlines: Vec<OutlineSnapshot>,
     /// The shape another program drew it in ([`ImportedShape`]: a Revit element's own geometry), drawn in 3D in place of its own
     /// while it is the element it was drawn for; once it is edited, it is drawn from its own geometry again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2669,6 +2691,9 @@ pub struct Ceiling {
     /// use their CeilingType until the first phase-specific composition is explicitly created.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub compositions: Vec<CeilingComposition>,
+    /// Its outline snapshots by phase ([`OutlineSnapshot`]), as a floor's. Empty, one region.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outlines: Vec<OutlineSnapshot>,
     /// The shape another program drew it in ([`ImportedShape`]: a Revit element's own geometry), drawn in 3D in place of its own
     /// while it is the element it was drawn for; once it is edited, it is drawn from its own geometry again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3057,6 +3082,181 @@ impl CeilingComposition {
     }
 }
 
+/// Which face of a wall a room stands against: its exterior face or its interior face,
+/// in the wall's own layer order (exterior first). A wall between rooms has a finish on
+/// each face, and the two are configured apart: tile to the bathroom on one side, paint
+/// to the living room on the other, each stretch of each face by the room it faces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WallFace {
+    Exterior,
+    Interior,
+}
+
+impl WallFace {
+    pub const BOTH: [WallFace; 2] = [WallFace::Exterior, WallFace::Interior];
+    pub fn word(self) -> &'static str {
+        match self {
+            WallFace::Exterior => "exterior",
+            WallFace::Interior => "interior",
+        }
+    }
+    pub fn parse(word: &str) -> Option<WallFace> {
+        WallFace::BOTH.into_iter().find(|face| face.word() == word)
+    }
+}
+
+/// One region of an element in one phase: the part of a floor or a ceiling one room (or no
+/// room) holds, cut at the rooms' finished faces, or the stretch of a wall along its line
+/// between two room boundaries. The element stays one element, with one id: a boundary that
+/// moves by phase is a snapshot beside its composition snapshot, never a split element.
+/// `room` is the room whose space the region is, by GUID — its identity across phases and
+/// edits; none, the rest outside every room, which is a region to design like any other, not
+/// a leftover. `layers` is the region's own complete build-up where the designer gave it one
+/// (a bathroom's ceramic over the one slab the wood runs through); none, it uses the
+/// element's composition in that phase — what a region two rooms have just united into holds,
+/// until the designer redoes its finish: the system picks no side and forces no union.
+/// A wall's stretch instead names the room against each face (`exterior_room`,
+/// `interior_room`, either none where no room stands there) and carries each face's own
+/// finish layers apart (`exterior_layers`, `interior_layers`: the layers outside the
+/// structure on that side, in the wall's layer order), so one wall creating a room on one
+/// side and facing two rooms on the other takes a finish per stretch per face.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutlineRegion {
+    /// The room this region is the part in, by GUID; none, the rest outside every room.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room: Option<Guid>,
+    /// A finish region delimited by a drawn boundary inside the element, with no room
+    /// closed around it — ceramic at the barbecue, grass over the rest of the yard: the
+    /// name the designer gave it, its stable identity across recuts and following a wall.
+    /// None on a room's region and on the rest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// A floor's or a ceiling's region: its outline, counter-clockwise, at the finished faces
+    /// of the rooms and the element's own boundary. Empty on a wall's region, whose `span`
+    /// says where it is instead.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub boundary: Vec<P2>,
+    /// The element's openings that lie wholly in this region, as holes in it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub openings: Vec<Vec<P2>>,
+    /// A wall's region: where along its location line it runs, mm from its start, `[from, to]`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<[f64; 2]>,
+    /// The region's own complete build-up, in the element's layer order; none, the element's
+    /// composition in the phase. A floor's or a ceiling's region; a wall's stretch carries
+    /// its faces' finishes below instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layers: Option<Vec<Layer>>,
+    /// A wall stretch: the room against its exterior face, by GUID; none, no room there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exterior_room: Option<Guid>,
+    /// A wall stretch: the room against its interior face, by GUID; none, no room there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interior_room: Option<Guid>,
+    /// A wall stretch's exterior finish: its own layers outside the structure on the
+    /// exterior side, in the wall's layer order; none, the element's there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exterior_layers: Option<Vec<Layer>>,
+    /// A wall stretch's interior finish, likewise on the interior side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interior_layers: Option<Vec<Layer>>,
+}
+
+impl OutlineRegion {
+    /// What it covers in plan, mm²: its outline less its openings. A wall's stretch covers
+    /// nothing in plan by itself; its length is [`OutlineRegion::length`].
+    pub fn area(&self) -> f64 {
+        geom::area(&self.boundary).abs() - self.openings.iter().map(|o| geom::area(o).abs()).sum::<f64>()
+    }
+
+    /// A wall region's length along the wall, mm; 0 for a floor's or a ceiling's.
+    pub fn length(&self) -> f64 {
+        self.span.map_or(0.0, |[from, to]| (to - from).max(0.0))
+    }
+
+    /// The room against a wall stretch's `face`, by GUID.
+    pub fn face_room(&self, face: WallFace) -> Option<Guid> {
+        match face {
+            WallFace::Exterior => self.exterior_room,
+            WallFace::Interior => self.interior_room,
+        }
+    }
+
+    /// A wall stretch's own finish layers on `face`, where the designer gave it some.
+    pub fn face_layers(&self, face: WallFace) -> Option<&Vec<Layer>> {
+        match face {
+            WallFace::Exterior => self.exterior_layers.as_ref(),
+            WallFace::Interior => self.interior_layers.as_ref(),
+        }
+    }
+
+    pub fn face_layers_mut(&mut self, face: WallFace) -> &mut Option<Vec<Layer>> {
+        match face {
+            WallFace::Exterior => &mut self.exterior_layers,
+            WallFace::Interior => &mut self.interior_layers,
+        }
+    }
+
+    /// Whether the region carries a composition of its own anywhere: a slab region's
+    /// build-up, or either face's finish on a wall stretch.
+    pub fn has_own(&self) -> bool {
+        self.layers.is_some() || self.exterior_layers.is_some() || self.interior_layers.is_some()
+    }
+}
+
+/// The regions a floor, a ceiling or a wall is cut into from one project phase on, beside its
+/// composition snapshot of that phase: drawing a wall in a later phase across an existing
+/// floor divides it in that phase and writes this; demolishing or deleting the wall unites
+/// the regions again and this follows the boundary. Inherited forward like a composition:
+/// the snapshot in force in a phase is the latest at or before it, and a phase merely looked
+/// at writes nothing.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutlineSnapshot {
+    /// The exact project phase name at which this division takes effect.
+    pub phase: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub regions: Vec<OutlineRegion>,
+}
+
+impl OutlineSnapshot {
+    /// The snapshot in force in `phase` among `outlines`: the latest made at or before it,
+    /// none before the first — no snapshot, the element is one region, exactly as before.
+    pub fn at<'a>(outlines: &'a [OutlineSnapshot], phases: &[String], phase: &str) -> Option<&'a OutlineSnapshot> {
+        let at = phases.iter().position(|p| p == phase)?;
+        outlines
+            .iter()
+            .filter_map(|c| phases.iter().position(|p| p == &c.phase).map(|i| (i, c)))
+            .filter(|(i, _)| *i <= at)
+            .max_by_key(|(i, _)| *i)
+            .map(|(_, c)| c)
+    }
+
+    /// Adds or replaces the complete snapshot for one phase in `outlines`, preserving every
+    /// other phase, in phase order.
+    pub fn set(outlines: &mut Vec<OutlineSnapshot>, phases: &[String], snapshot: OutlineSnapshot) -> Result<(), String> {
+        let at = phases.iter().position(|p| p == &snapshot.phase).ok_or_else(|| format!("unknown outline phase `{}`", snapshot.phase))?;
+        if let Some(existing) = outlines.iter_mut().find(|c| c.phase == snapshot.phase) {
+            *existing = snapshot;
+        } else {
+            outlines.push(snapshot);
+        }
+        outlines.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(at));
+        Ok(())
+    }
+
+    /// The names it holds of library entries, held in a file as they are.
+    pub(crate) fn names_mut(&mut self, f: &mut crate::names::Sink) {
+        for region in &mut self.regions {
+            for layers in [&mut region.layers, &mut region.exterior_layers, &mut region.interior_layers].into_iter().flatten() {
+                crate::names::layers(layers, crate::names::Written::Name, f);
+            }
+        }
+    }
+}
+
 /// A shaft opening: a hole along `boundary` through the floors, ceilings and roofs it passes
 /// through, from `base_offset` above `level` up to `top_level`, or `height` mm.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -3174,6 +3374,13 @@ pub struct Opening {
     /// Its From Room and To Room taken the other way than it opens.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub swap_rooms: bool,
+    /// A door's Aperture (Opening) choice in this project: `Some(true)`, marked yes by the
+    /// designer, no leaf, only the vão, and the spaces either side are one room. It is born
+    /// no: `None` and `Some(false)` alike are a leaf and the spaces stay two, whatever the
+    /// family or type operation says — an opening operation never marks it yes by itself.
+    /// A window has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_leaf: Option<bool>,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -7521,6 +7728,7 @@ impl Element {
             | Element::Door(Opening { params, .. })
             | Element::Window(Opening { params, .. })
             | Element::Room(Room { params, .. })
+            | Element::RoomSeparator(RoomSeparator { params, .. })
             | Element::UnplacedRoom(crate::rooms::unplaced::UnplacedRoom { params, .. })
             | Element::Column(Column { params, .. })
             | Element::StructuralColumn(Column { params, .. })
@@ -7609,6 +7817,7 @@ impl Element {
             | Element::Door(Opening { params, .. })
             | Element::Window(Opening { params, .. })
             | Element::Room(Room { params, .. })
+            | Element::RoomSeparator(RoomSeparator { params, .. })
             | Element::UnplacedRoom(crate::rooms::unplaced::UnplacedRoom { params, .. })
             | Element::Column(Column { params, .. })
             | Element::StructuralColumn(Column { params, .. })
@@ -9679,6 +9888,9 @@ pub enum Operation {
     Sectional,
     /// A curtain winds onto a coil above the opening.
     Roller,
+    /// No leaf at all: a cased opening, a vão. The spaces it joins are one room,
+    /// where a door's leaf keeps two rooms apart.
+    Opening,
 }
 
 /// What a door, a window or a component can turn over: left to right (`hand`, a door's hinge) and front to back (`facing`,
@@ -9697,7 +9909,7 @@ impl Flips {
 }
 
 impl Operation {
-    pub const ALL: [Operation; 8] = [
+    pub const ALL: [Operation; 9] = [
         Operation::Swing,
         Operation::DoubleSwing,
         Operation::Sliding,
@@ -9706,6 +9918,7 @@ impl Operation {
         Operation::Fixed,
         Operation::Sectional,
         Operation::Roller,
+        Operation::Opening,
     ];
 
     /// Its name, as files and commands spell it.
@@ -9719,6 +9932,7 @@ impl Operation {
             Operation::Fixed => "fixed",
             Operation::Sectional => "sectional",
             Operation::Roller => "roller",
+            Operation::Opening => "opening",
         }
     }
 
@@ -9733,6 +9947,7 @@ impl Operation {
             Operation::Fixed => msg!("Fixed"),
             Operation::Sectional => msg!("Sectional"),
             Operation::Roller => msg!("Roller"),
+            Operation::Opening => msg!("Opening (no leaf)"),
         }
     }
 
@@ -9763,6 +9978,7 @@ impl Operation {
             Operation::Fixed => ".NOTDEFINED.",
             Operation::Sectional => ".USERDEFINED.",
             Operation::Roller => ".ROLLINGUP.",
+            Operation::Opening => ".NOTDEFINED.",
         }
     }
 
@@ -13603,6 +13819,17 @@ impl Model {
         }
     }
 
+    /// [`Model::sill_height`] as it stands in `phase` (none: the last): the drawn
+    /// sill plus what the room's floor cell there adds or takes away
+    /// ([`Model::opening_sill_rise_in_phase`]). The sill is a value of the phase —
+    /// a thicker finish in the new phase raises it there and leaves the earlier
+    /// phases' value standing — and this is the value Properties shows for the
+    /// phase of the view, not the drawn one alone.
+    pub fn sill_height_in_phase(&self, e: &Element, phase: Option<&str>) -> f64 {
+        let (Element::Door(o) | Element::Window(o)) = e else { return 0.0 };
+        self.sill_height(e) + self.opening_sill_rise_in_phase(o, phase)
+    }
+
     /// How high `e` is over the level it is on, mm, by its own base reference, the point its height setting measures: an
     /// opening's bottom, a wall's, a column's, a stair's or a mass's base, a floor's top and a ceiling's or a soffit's underside, a downspout's foot, a truss's bearing, a run's
     /// centre line at its lower end. None for what stands on no level.
@@ -13736,6 +13963,12 @@ impl Model {
     /// the level's Computation Height. A structural column bounds by its finished face in the last phase, as a wall bounds
     /// by its layers: a room has no phase of its own, so the last phase is the one it is read in.
     pub fn bounding_columns(&self, level: impl Key) -> Vec<Vec<P2>> {
+        self.bounding_columns_in_phase(level, None)
+    }
+
+    /// [`Model::bounding_columns`] of the columns standing in `phase`, their
+    /// finished outline then: a column made later does not bound a room yet.
+    pub(crate) fn bounding_columns_in_phase(&self, level: impl Key, phase: Option<&str>) -> Vec<Vec<P2>> {
         let level = self.guid(level);
         let z = self.elevation(level) + self.level(level).map_or(CUT_HEIGHT, |l| l.computation_height);
         // In order of id, the columns and the structural ones: from the lookup when it is made, those whose heights reach z.
@@ -13757,14 +13990,15 @@ impl Model {
             }
         }
         ids.into_iter()
+            .filter(|id| self.standing_in_phase(*id, phase))
             .filter_map(|id| self.elements.get(id))
             .filter(|e| matches!(e, Element::Column(c) | Element::StructuralColumn(c) if c.room_bounding && self.column_spans(e, z)))
             .flat_map(|e| {
-                // One that leans bounds where it is at that height.
+                // One that leans bounds where it is at that height, its finish as it stands in `phase`.
                 if self.is_shaped(e) {
-                    self.member_cut_at(e, z, self.member_reach(e, None))
+                    self.member_cut_at(e, z, self.member_reach(e, phase))
                 } else {
-                    vec![self.column_finished_outline(e, None)]
+                    vec![self.column_finished_outline(e, phase)]
                 }
             })
             .filter(|o| o.len() >= 3)
@@ -14202,6 +14436,14 @@ impl Model {
         matches!(self.door_operation(family, type_name), Some(None | Some(Operation::Swing)))
     }
 
+    /// Whether a door is an aperture (no leaf, only the vão): only where the designer
+    /// marked its Aperture (Opening) yes in the project. It is born no, always — a family
+    /// or type operation of opening never marks it yes by itself, so an unmarked door has
+    /// a leaf and divides, whatever its operation.
+    pub fn door_no_leaf(&self, e: &Element) -> bool {
+        matches!(e, Element::Door(o) if o.no_leaf == Some(true))
+    }
+
     /// The type of a door or window.
     pub fn opening_type(&self, e: &Element) -> Option<OpeningType> {
         self.opening_dims(e).ok()
@@ -14234,6 +14476,67 @@ impl Model {
         let placed = self.opening_placement_in_phase(o, phase)?;
         let u = placed.axes[0];
         Some((P2(placed.origin[0], placed.origin[1]), P2(u[0], u[1]), placed.origin[2]))
+    }
+
+    /// How far a door's or window's sill rises in `phase` (none: the last) because
+    /// the room's floor cell it stands in finished thicker there than the slab
+    /// under it: the structure stays where it is and the build-up above it grows
+    /// up, as a wall's finish grows out from its core, so the threshold stands on
+    /// the finished floor of the cell, not buried under its layers or floating
+    /// over a thinner one. Derived from the one division the drawing and the
+    /// takeoff read, never written on the opening: an earlier phase, a cell with
+    /// the slab's own build-up and a door outside every cell keep the sill as
+    /// drawn. Where the two sides finished at different heights the higher
+    /// floor carries the threshold. A cell with no build-up at all is a shaft
+    /// the room opened: nothing stands above the structure there, so the sill
+    /// settles by the slab's own build-up above it, as any thinner cell's does.
+    pub fn opening_sill_rise_in_phase(&self, o: &Opening, phase: Option<&str>) -> f64 {
+        let Some(w) = self.wall(o.host) else { return 0.0 };
+        let Some(phase_name) = self.floor_phase(phase) else { return 0.0 };
+        let axis = walls::Axis::of(w);
+        let centre = axis.at(o.offset, 0.0);
+        let side = axis.tangent(o.offset).perp();
+        let half = self.wall_thickness_at(w, Some(phase_name)) / 2.0;
+        let above_structure = |layers: &[Layer]| -> f64 {
+            let mut total = 0.0;
+            for layer in layers {
+                if layer.function == Function::Structure {
+                    return total;
+                }
+                if !layer.demolished {
+                    total += layer.thickness;
+                }
+            }
+            total
+        };
+        let mut rise: Option<f64> = None;
+        for (id, e) in &self.elements {
+            let Element::Floor(f) = e else { continue };
+            // Only a slab a room has cut: no outline snapshot, no cell, no rise —
+            // and no division computed for every door in the project.
+            let Some(regions) = crate::room_outline::regions_at(self, e, Some(phase_name)) else { continue };
+            if !regions.iter().any(|region| region.layers.is_some()) {
+                continue;
+            }
+            if (self.floor_top_at(f, Some(phase_name)).z - self.own_base(w)).abs() > 300.0 {
+                continue;
+            }
+            let division = crate::room_outline::division(self, e, *id, phase_name);
+            let own = above_structure(&self.floor_layers_at(f, Some(phase_name)));
+            for sign in [1.0, -1.0] {
+                let point = centre + side * (sign * (half + 10.0));
+                let Some(region) = division.iter().find(|region| {
+                    region.layers.is_some()
+                        && geom::contains(&region.boundary, point)
+                        && !region.openings.iter().any(|opening| geom::contains(opening, point))
+                }) else {
+                    continue;
+                };
+                let cell = above_structure(&crate::room_outline::region_layers(self, e, region, Some(phase_name)));
+                rise = Some(rise.map_or(cell - own, |rise: f64| rise.max(cell - own)));
+            }
+        }
+        rise.unwrap_or(0.0)
     }
 
     /// A door's or a window's family's axes in the model, as its pieces have them, the opening's flips taken already
@@ -14271,7 +14574,7 @@ impl Model {
                 self.opening_origin(o),
             ));
         }
-        let sill = self.own_base(w) + o.sill;
+        let sill = self.own_base(w) + o.sill + self.opening_sill_rise_in_phase(o, phase);
         let across = if slanted || w.slant == 0.0 { sill } else { sill + self.opening_rise(o) / 2.0 };
         let axis = walls::Axis::of(w);
         let (at, u) = (axis.at(o.offset, walls::centre_in_phase(self, w, phase) + walls::lean(self, w, across)), axis.tangent(o.offset));
@@ -14944,6 +15247,7 @@ impl Model {
             void_cuts: Vec::new(),
             shaft_exclusions: Vec::new(),
             compositions: Vec::new(),
+            outlines: Vec::new(),
         }
     }
 
@@ -14977,6 +15281,7 @@ impl Model {
             void_cuts: Vec::new(),
             shaft_exclusions: Vec::new(),
             compositions: Vec::new(),
+            outlines: Vec::new(),
         }
     }
 
@@ -18813,7 +19118,7 @@ impl Model {
     pub(crate) fn bounding_lines_in_phase(&self, level: impl Key, index: Option<&walls::Index>, phase: Option<&str>) -> Vec<(P2, P2)> {
         let walls = self.wall_segments_in_phase(&level, index, true, phase);
         let mut lines: Vec<(P2, P2)> = walls.iter().map(|s| (s.start, s.end)).collect();
-        for (a, b) in self.separators(level) {
+        for (a, b) in self.separators_in_phase(level, phase) {
             let (start, end) = (to_centre(b, a, &walls), to_centre(a, b, &walls));
             lines.push((start, end));
             for (from, drawn, extended) in [(b, a, start), (a, b, end)] {
@@ -18836,6 +19141,21 @@ impl Model {
 
     /// The walls that bound the rooms of `level` (with `rooms`, those whose Room Bounding is on), by id.
     /// (Those whose heights reach the rooms' height, from the lookup when it is made; else among every element.)
+    /// Whether element `id` stands in `phase` (`None`: the last phase, as
+    /// everywhere a composition is read with none): a wall made in a later
+    /// phase does not bound a room yet, and one taken down in an earlier
+    /// phase no longer does. Reading none as every phase at once left a
+    /// demolished wall bounding rooms beside its replacement. A separator
+    /// stands where its own phase has it, as a wall does.
+    pub(crate) fn standing_in_phase(&self, id: Id, phase: Option<&str>) -> bool {
+        let at = match phase {
+            Some(name) => crate::phasing::index(self, name),
+            None => self.phases.len().checked_sub(1),
+        };
+        let Some(at) = at else { return true };
+        self.elements.get(id).is_some_and(|e| crate::phasing::standing(self, e, at))
+    }
+
     pub(crate) fn bounding_walls<'a>(&'a self, level: &'a impl Key, rooms: bool) -> impl Iterator<Item = Id> + 'a {
         let up = self.level(level).map_or(CUT_HEIGHT, |l| l.computation_height);
         let candidates: Box<dyn Iterator<Item = Id> + 'a> = match self.derived.made(&self.elements) {
@@ -18854,6 +19174,7 @@ impl Model {
         let keep = |w: &Wall| self.bounding(w, level) && (!rooms || w.room_bounding);
         let walls: Vec<(Id, f64, bool)> = self
             .bounding_walls(&level, rooms)
+            .filter(|id| self.standing_in_phase(*id, phase))
             .filter_map(|id| {
                 let wall = self.wall(id)?;
                 Some((id, self.wall_thickness_at(wall, phase) / 2.0, wall.arc == 0.0))
@@ -18902,15 +19223,30 @@ impl Model {
     ) -> Vec<(P2, P2)> {
         let keep = |w: &Wall| self.bounding(w, level) && (!rooms || w.room_bounding);
         self.bounding_walls(&level, rooms)
+            .filter(|id| self.standing_in_phase(*id, phase))
             .flat_map(|id| geom::ring_edges(&walls::outline_filtered_in_phase(self, id, index, &keep, phase)).collect::<Vec<_>>())
             .collect()
     }
 
-    /// The room separation lines on `level`.
+    /// The room separation lines on `level` standing in the last phase.
     pub fn separators(&self, level: impl Key) -> Vec<(P2, P2)> {
+        self.separators_in_phase(level, None)
+    }
+
+    /// The room separation lines on `level` standing in `phase` (none: the
+    /// last phase): a separator made in a later phase does not divide this
+    /// one yet, and one taken down in an earlier phase no longer does, as a
+    /// wall bounds a room only while it stands there.
+    pub fn separators_in_phase(&self, level: impl Key, phase: Option<&str>) -> Vec<(P2, P2)> {
         let level = self.guid(level);
+        let at = match phase {
+            Some(name) => crate::phasing::index(self, name),
+            None => self.phases.len().checked_sub(1),
+        };
         let line = |e: &Element| match e {
-            Element::RoomSeparator(rs) if self.same(rs.level, level) => Some((rs.start, rs.end)),
+            Element::RoomSeparator(rs) if self.same(rs.level, level) && at.is_none_or(|at| crate::phasing::standing(self, e, at)) => {
+                Some((rs.start, rs.end))
+            }
             _ => None,
         };
         // What points at the level, from the lookup when it is made: in order of id, as among every element.
@@ -19062,16 +19398,170 @@ impl Model {
         let mut lines = match at {
             RoomArea::Centre => self.bounding_lines_in_phase(level, index, phase),
             RoomArea::Finish => {
+                // The finished faces standing in the phase, layers and all:
+                // a separator is a limit wherever it is drawn, and each end
+                // is run on to the finished face it meets — the face as the
+                // wall's layers in this phase have it, not its centre line
+                // and not the face of another phase. Drawn to a centre line
+                // or stopping short by the snap, it left the two areas one
+                // face here while the plan at the centre lines already
+                // showed two rooms.
                 let mut lines = self.face_lines_in_phase(level, index, true, phase);
-                lines.extend(self.separators(level));
+                for o in self.bounding_columns_in_phase(level, phase) {
+                    lines.extend(geom::ring_edges(&o));
+                }
+                let separators = extend_separators(&self.separators_in_phase(level, phase), &lines);
+                lines.extend(separators);
                 lines
             }
-            RoomArea::Wall => return self.each_wall_room_lines_in_phase(level, index, phase),
+            RoomArea::Wall => self.each_wall_room_lines_in_phase(level, index, phase),
         };
-        for o in self.bounding_columns(level) {
-            lines.extend(geom::ring_edges(&o));
+        if at != RoomArea::Wall && at != RoomArea::Finish {
+            for o in self.bounding_columns_in_phase(level, phase) {
+                lines.extend(geom::ring_edges(&o));
+            }
         }
-        lines
+        self.cut_passages(level, phase, lines)
+    }
+
+    /// The lines with a passage cut in each: a door whose Aperture (Opening) the
+    /// designer marked yes in the project — no leaf, only the vão — joins the spaces
+    /// either side into one room, so the wall's boundary lines stop at its jambs
+    /// and the jambs close the wall's body either side of it. A door with a leaf,
+    /// whatever its type, cuts nothing while it stands: the boundary runs through
+    /// its opening along the wall and its two rooms stay two, as a bathroom's
+    /// does; demolished in a phase, its leaf no longer divides that phase or the
+    /// ones after, and a new leaf divides from its own phase. A cased opening
+    /// demolished divides again from that phase, as an infilled vão does. Only a
+    /// passage in a straight room-bounding wall of `level`, its sill at the
+    /// floor; a vão in a curved wall does not join, a declared limit.
+    fn cut_passages(&self, level: Guid, phase: Option<&str>, lines: Vec<(P2, P2)>) -> Vec<(P2, P2)> {
+        let at = phase.and_then(|name| self.phases.iter().position(|p| p == name)).unwrap_or_else(|| self.phases.len().saturating_sub(1));
+        // Each passage: its wall's start, unit axis, span along it, half thickness.
+        let mut passages: Vec<(P2, P2, f64, f64, f64)> = Vec::new();
+        for e in self.elements.values() {
+            let Element::Door(o) = e else { continue };
+            if o.sill > 300.0 {
+                continue;
+            }
+            let Some(dims) = self.opening_type_in_phase(e, phase) else { continue };
+            if dims.width <= 0.0 {
+                continue;
+            }
+            // The leaf is the door's Aperture (Opening) mark alone: yes marked by
+            // the designer is no leaf at all; unmarked — born no, always — is a
+            // leaf, whatever the family or type operation, opening included.
+            let standing =
+                matches!(crate::phasing::status(self, e, at), Some(crate::phasing::Status::Existing | crate::phasing::Status::New));
+            let leaf_gone =
+                matches!(crate::phasing::status(self, e, at), Some(crate::phasing::Status::Demolished | crate::phasing::Status::Temporary))
+                    || crate::phasing::value(self, e, crate::phasing::DEMOLISHED)
+                        .and_then(|name| crate::phasing::index(self, name))
+                        .is_some_and(|demolished| demolished < at);
+            let joins = if self.door_no_leaf(e) { standing } else { leaf_gone };
+            if !joins {
+                continue;
+            }
+            let Some(w) = self.wall(o.host) else { continue };
+            if w.arc != 0.0 || !self.room_bounding(w, level) {
+                continue;
+            }
+            let axis = (w.end - w.start).unit();
+            if axis.length() == 0.0 {
+                continue;
+            }
+            let half = self.wall_thickness_at(w, phase) / 2.0;
+            passages.push((w.start, axis, o.offset - dims.width / 2.0, o.offset + dims.width / 2.0, half));
+        }
+        if passages.is_empty() {
+            return lines;
+        }
+        let mut out: Vec<(P2, P2)> = Vec::new();
+        for (a, b) in lines {
+            // The parts of the segment outside every passage's rectangle.
+            let mut keep: Vec<(f64, f64)> = vec![(0.0, 1.0)];
+            for &(start, axis, u0, u1, half) in &passages {
+                let local = |p: P2| ((p - start).dot(axis), (p - start).dot(axis.perp()));
+                let (au, av) = local(a);
+                let (bu, bv) = local(b);
+                // Where the segment is inside the rectangle, a hair grown so a
+                // face line on its edge is cut too.
+                let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
+                let mut inside = true;
+                for (x0, x1, min, max) in [(au, bu, u0, u1), (av, bv, -half - 0.5, half + 0.5)] {
+                    let d = x1 - x0;
+                    if d.abs() < 1e-12 {
+                        if x0 < min || x0 > max {
+                            inside = false;
+                        }
+                    } else {
+                        let (t0, t1) = ((min - x0) / d, (max - x0) / d);
+                        lo = lo.max(t0.min(t1));
+                        hi = hi.min(t0.max(t1));
+                    }
+                }
+                if inside && lo < hi {
+                    keep = keep
+                        .into_iter()
+                        .flat_map(|(s, e)| {
+                            let mut parts = Vec::new();
+                            if s < lo {
+                                parts.push((s, e.min(lo)));
+                            }
+                            if hi < e {
+                                parts.push((s.max(hi), e));
+                            }
+                            parts
+                        })
+                        .collect();
+                }
+            }
+            for (s, e) in keep {
+                let (p, q) = (a + (b - a) * s, a + (b - a) * e);
+                if p.dist(q) > 0.5 {
+                    out.push((p, q));
+                }
+            }
+        }
+        for &(start, axis, u0, u1, half) in &passages {
+            for u in [u0, u1] {
+                let c = start + axis * u;
+                out.push((c - axis.perp() * half, c + axis.perp() * half));
+            }
+        }
+        // A room separator drawn across the passage divides again: the cut
+        // above took its stretch inside the passage's rectangle out with the
+        // wall's own lines, so the separator the designer put there to keep
+        // the two spaces apart joined them anyway. Its stretch through the
+        // passage goes back, and only that stretch.
+        for (a, b) in self.separators_in_phase(level, phase) {
+            for &(start, axis, u0, u1, half) in &passages {
+                let local = |p: P2| ((p - start).dot(axis), (p - start).dot(axis.perp()));
+                let (au, av) = local(a);
+                let (bu, bv) = local(b);
+                let (mut lo, mut hi) = (0.0_f64, 1.0_f64);
+                let mut inside = true;
+                for (x0, x1, min, max) in [(au, bu, u0, u1), (av, bv, -half, half)] {
+                    let d = x1 - x0;
+                    if d.abs() < 1e-12 {
+                        if x0 < min || x0 > max {
+                            inside = false;
+                        }
+                    } else {
+                        let (t0, t1) = ((min - x0) / d, (max - x0) / d);
+                        lo = lo.max(t0.min(t1));
+                        hi = hi.min(t0.max(t1));
+                    }
+                }
+                if inside && lo < hi {
+                    let (p, q) = (a + (b - a) * lo, a + (b - a) * hi);
+                    if p.dist(q) > 0.5 {
+                        out.push((p, q));
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// The rings of the room-bounding walls of `level` that measure rooms at `at`: what a plan keeps to tell a point in a
@@ -19089,6 +19579,7 @@ impl Model {
         let keep = |w: &Wall| self.bounding(w, level) && w.room_bounding;
         let ids: Vec<Id> = self
             .bounding_walls(&level, true)
+            .filter(|id| self.standing_in_phase(*id, phase))
             .filter(|id| match at {
                 RoomArea::Centre => false,
                 RoomArea::Finish => true,
@@ -19111,7 +19602,7 @@ impl Model {
         let mut chosen: Vec<(P2, P2)> = Vec::new();
         let mut faces: Vec<usize> = Vec::new();
         let mut half = 0.0_f64;
-        for id in self.bounding_walls(&level, true) {
+        for id in self.bounding_walls(&level, true).filter(|id| self.standing_in_phase(*id, phase)) {
             let Some(w) = self.wall(id) else { continue };
             half = half.max(self.wall_thickness_at(w, phase) / 2.0);
             match self.each_wall_area(w) {
@@ -19151,12 +19642,12 @@ impl Model {
             }
         }
         lines.extend(extra);
-        for (a, b) in self.separators(level) {
+        for (a, b) in self.separators_in_phase(level, phase) {
             let a = self.run_to_chosen(a, b, &chosen, reach).unwrap_or(a);
             let b = self.run_to_chosen(b, a, &chosen, reach).unwrap_or(b);
             lines.push((a, b));
         }
-        for o in self.bounding_columns(level) {
+        for o in self.bounding_columns_in_phase(level, phase) {
             lines.extend(geom::ring_edges(&o));
         }
         lines
@@ -19543,6 +20034,69 @@ impl Model {
                             "ceiling {id}'s composition for phase `{}` names material `{}`, which the project no longer has",
                             comp.phase, layer.material
                         ));
+                    }
+                }
+            }
+        }
+        // An outline snapshot likewise: a phase the project no longer has, a room that is
+        // gone, a region of no shape, a layer of a material the project no longer has.
+        for (id, e) in self.elements.iter() {
+            let Some(outlines) = crate::room_outline::outlines_of(e).filter(|o| !o.is_empty()) else { continue };
+            let mut seen: BTreeSet<&str> = BTreeSet::new();
+            for snapshot in outlines {
+                if !self.phases.iter().any(|p| p == &snapshot.phase) {
+                    out.push(format!(
+                        "{} {id} has an outline snapshot for phase `{}`, which the project no longer has: it never applies",
+                        e.category(),
+                        snapshot.phase
+                    ));
+                }
+                if !seen.insert(snapshot.phase.as_str()) {
+                    out.push(format!(
+                        "{} {id} has two outline snapshots for phase `{}`: only the later one in the file can apply",
+                        e.category(),
+                        snapshot.phase
+                    ));
+                }
+                for region in &snapshot.regions {
+                    if let Some(room) = region.room.or(region.exterior_room).or(region.interior_room)
+                        && !matches!(self.elements.get(room), Some(Element::Room(_)))
+                    {
+                        out.push(format!(
+                            "{} {id}'s outline for phase `{}` names a room the project no longer has: the region is the rest until it is cut again",
+                            e.category(),
+                            snapshot.phase
+                        ));
+                    }
+                    let shapeless = match e {
+                        Element::Wall(_) => region.span.is_none_or(|[from, to]| !from.is_finite() || !to.is_finite() || to <= from),
+                        _ => region.boundary.len() < 3 || region.boundary.iter().any(|p| !p.is_finite()),
+                    };
+                    if shapeless {
+                        out.push(format!(
+                            "{} {id}'s outline for phase `{}` has a region of no shape: it covers nothing until it is cut again",
+                            e.category(),
+                            snapshot.phase
+                        ));
+                    }
+                    for layer in region.layers.iter().chain(&region.exterior_layers).chain(&region.interior_layers).flatten() {
+                        if !layer.thickness.is_finite() || layer.thickness < 0.0 {
+                            out.push(format!(
+                                "{} {id}'s outline for phase `{}` has a layer of `{}` with invalid thickness {}",
+                                e.category(),
+                                snapshot.phase,
+                                layer.material,
+                                layer.thickness
+                            ));
+                        }
+                        if !layer.material.is_empty() && !self.materials.contains_key(&layer.material) {
+                            out.push(format!(
+                                "{} {id}'s outline for phase `{}` names material `{}`, which the project no longer has",
+                                e.category(),
+                                snapshot.phase,
+                                layer.material
+                            ));
+                        }
                     }
                 }
             }
@@ -21471,6 +22025,9 @@ impl Model {
                 }
             }
             Element::Door(o) | Element::Window(o) => {
+                if matches!(e, Element::Window(_)) && o.no_leaf.is_some() {
+                    return Err(format!("{who}: Aperture (Opening) is a door's choice; a window has no `no_leaf`"));
+                }
                 let w = self.wall(o.host).ok_or(format!("{who}: host wall {} doesn't exist", self.shown(o.host)))?;
                 if let Some(l) = o.level {
                     level_ok(l)?;
@@ -24235,6 +24792,71 @@ struct WallSegment {
 
 /// Where the line from `from` through `end` reaches the centre line of a wall that `end` lies inside (within half the wall's
 /// thickness of that line), carrying on the way it points; `end` itself when it lies in no wall or is on a centre line already.
+/// Room separators with each end run on to the limit it meets: the first
+/// finished face or separator crossed ahead of the end, just into it, or —
+/// where no segment is crossed, the end drawn beside a limit's corner,
+/// offset by the finish or the snap — the nearest point of a limit ahead
+/// within 300 mm. A separator is a limit wherever it is drawn; drawn to a
+/// wall's centre line, to its finished face, or short of either, the areas
+/// either side of it are two, and an end stopping short left them one.
+/// Room separators run on to the limit each end was drawn to: a separator is
+/// a limit wherever it is drawn, on the line drawn. An end whose line crosses
+/// a limit ahead runs on along its own line, a little past it. An end that
+/// stops beside a corner — offset by a finish, crossing nothing ahead —
+/// keeps its own end where it was drawn and is joined to the nearest limit
+/// ahead by a short connector of its own: replacing the end with that nearest
+/// point bent the whole separator, and the grass beside it, at a slant.
+pub(crate) fn extend_separators(separators: &[(P2, P2)], limits: &[(P2, P2)]) -> Vec<(P2, P2)> {
+    let mut out = Vec::new();
+    for &(a, b) in separators {
+        // Each end: where the separator itself now ends, and the connector
+        // joining it to a limit beside it, where one is needed.
+        let extend = |from: P2, end: P2| -> (P2, Option<(P2, P2)>) {
+            let way = (end - from).unit();
+            if !way.is_finite() {
+                return (end, None);
+            }
+            // An end already on a limit is closed there: the yard separator
+            // drawn to the east wall's finished face met it exactly, and
+            // looking past it for something to join bent a diagonal connector
+            // to the next limit ahead, cutting a white wedge out of the room.
+            let own = |c: P2, d: P2| (c == from && d == end) || (c == end && d == from);
+            if limits.iter().chain(separators.iter()).any(|&(c, d)| !own(c, d) && geom::dist_to_segment(end, c, d) <= TOL) {
+                return (end, None);
+            }
+            let reach = 2000.0;
+            let hit = limits
+                .iter()
+                .chain(separators.iter())
+                .filter_map(|&(c, d)| geom::crossing(end, end + way * reach, c, d).map(|t| t * reach))
+                .filter(|d| *d > TOL)
+                .min_by(f64::total_cmp);
+            if let Some(d) = hit {
+                return (end + way * (d + 10.0), None);
+            }
+            let near = limits
+                .iter()
+                .chain(separators.iter())
+                .filter_map(|&(c, d)| {
+                    let axis = d - c;
+                    let t = if axis.dot(axis) > 0.0 { ((end - c).dot(axis) / axis.dot(axis)).clamp(0.0, 1.0) } else { 0.0 };
+                    let near = c + axis * t;
+                    let gap = near - end;
+                    (gap.dot(way) > TOL && gap.length() <= 300.0).then_some((gap.length(), near))
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, near)| near);
+            (end, near.map(|near| (end, near)))
+        };
+        let (a, join_a) = extend(b, a);
+        let (b, join_b) = extend(a, b);
+        out.push((a, b));
+        out.extend(join_a);
+        out.extend(join_b);
+    }
+    out
+}
+
 fn to_centre(from: P2, end: P2, walls: &[WallSegment]) -> P2 {
     let way = (end - from).unit();
     if !way.is_finite() {
@@ -24343,6 +24965,7 @@ mod tests {
             imported: None,
             sweeps: Vec::new(),
             compositions: Vec::new(),
+            outlines: Vec::new(),
             reveals: Vec::new(),
         })
     }
@@ -24371,6 +24994,7 @@ mod tests {
             flip_hand: false,
             slanted: false,
             swap_rooms: false,
+            no_leaf: None,
             cell: None,
         })
     }

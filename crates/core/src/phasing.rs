@@ -209,6 +209,13 @@ pub fn is_default_overrides(o: &BTreeMap<Status, Override>) -> bool {
     *o == overrides()
 }
 
+/// Whether `o` is what a new project starts with ([`overrides`]): IFC leaves
+/// those out, as a project read from IFC starts with them, and writes any
+/// other set — the older pair included — as the project's own.
+pub fn is_new_project_overrides(o: &BTreeMap<Status, Override>) -> bool {
+    *o == overrides()
+}
+
 /// Where phase `name` stands in the project's order.
 pub fn index(m: &Model, name: &str) -> Option<usize> {
     m.phases.iter().position(|p| p == name)
@@ -235,6 +242,15 @@ pub fn status(m: &Model, e: &Element, at: usize) -> Option<Status> {
 }
 
 /// What is made in the phase at `created` and taken down in the one at `demolished` is in the phase at `at`.
+/// Whether `e` stands in the phase at `at`: a status there. A room separator
+/// carries its phase like any other element — drawn for the new construction
+/// it divides that phase alone, and the existing yard it was drawn over stays
+/// one room there; one with no phase written was made in the first phase and
+/// never taken down, as an older file reads, standing in every phase.
+pub fn standing(m: &Model, e: &Element, at: usize) -> bool {
+    status(m, e, at).is_some()
+}
+
 pub fn status_at(created: usize, demolished: Option<usize>, at: usize) -> Option<Status> {
     if created > at {
         return None;
@@ -523,6 +539,7 @@ pub(crate) fn holds_phase(m: &Model, session: Option<&str>, name: &str) -> bool 
         || (m.phases.first().map(String::as_str) == Some(name)
             && m.elements.values().any(|e| e.params().is_some() && value(m, e, CREATED).is_none()))
         || m.composed_elements().into_iter().filter_map(|id| m.elements.get(id)).any(|e| compositions(e).iter().any(|(p, _)| *p == name))
+        || m.elements.values().any(|e| crate::room_outline::outlines_of(e).is_some_and(|o| o.iter().any(|s| s.phase == name)))
         || m.elements.values().any(|e| crate::graphics::graphics_of_element(e).is_some_and(|g| g.phase.as_deref() == Some(name)))
         || m.view_templates.values().any(|t| t.graphics.phase.as_deref() == Some(name))
 }
@@ -590,6 +607,24 @@ pub(crate) fn move_phase(m: &mut Model, from: &str, to: Option<&str>) {
             Element::Wall(w) => follow!(w),
             Element::Ceiling(c) => follow!(c),
             _ => {}
+        }
+    }
+    // An outline snapshot follows its phase the same way: one landing on a phase that
+    // already has a snapshot replaces it, as it was the division in force from `from` on.
+    for e in m.elements.values_mut() {
+        let outlines = match e {
+            Element::Floor(f) => &mut f.outlines,
+            Element::Wall(w) => &mut w.outlines,
+            Element::Ceiling(c) => &mut c.outlines,
+            _ => continue,
+        };
+        if outlines.iter().any(|c| c.phase == from) {
+            outlines.retain(|c| c.phase != to);
+            for c in outlines.iter_mut().filter(|c| c.phase == from) {
+                c.phase = to.into();
+            }
+            let phases = m.phases.clone();
+            outlines.sort_by_key(|c| phases.iter().position(|p| p == &c.phase).unwrap_or(usize::MAX));
         }
     }
     // A member's finish snapshots follow their phase the same way.
@@ -2044,8 +2079,8 @@ mod tests {
         assert!(s.model.ceiling_layers_at(c, Some("New Construction")).is_empty(), "demolished and not replaced: gone");
         assert_eq!(s.model.ceiling_depth_at(c, Some("New Construction")), 0.0);
         assert!(s.model.ceiling_demolished_layers_at(c, Some("New Construction")).is_empty());
-        let ty = &s.model.types.ceiling[&c.type_name];
-        assert!(c.seeded_layers(&s.model.phases, "New Construction", ty).is_empty(), "an empty list to create the new structure in");
+        let ty = s.model.types.ceiling[&c.type_name].clone();
+        assert!(c.seeded_layers(&s.model.phases, "New Construction", &ty).is_empty(), "an empty list to create the new structure in");
         // And no geometry of it stands in New Construction either: a ceiling marked
         // demolished does not show there as pre-existing, in plan, ceiling plan, section
         // or 3D, until the designer creates the new structure. It stands in Existing and

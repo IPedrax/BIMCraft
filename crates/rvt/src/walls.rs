@@ -402,6 +402,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                 imported: None,
                 sweeps: Vec::new(),
                 compositions: Vec::new(),
+                outlines: Vec::new(),
                 reveals: Vec::new(),
             };
             let note = if tid == 0 {

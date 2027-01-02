@@ -3097,8 +3097,32 @@ fn slab_solids(m: &Model, id: Id, e: &Element, omitted: Option<&BTreeSet<Id>>, p
             }
         }
         Element::Floor(f) => {
-            for (face, rise) in m.floor_slabs_at(f, phase) {
-                slabs(&mut out, m, id, SLAB, face, rise, floor_slab_tex(m, f, phase), omitted, &f.shaft_exclusions);
+            // Cut into regions by the rooms of this phase: a solid a region, in its own
+            // top layer's texture where it has a composition of its own, and what no
+            // region covers (under the walls) in the element's.
+            match crate::room_outline::regions_read(m, e, id, phase).filter(|_| f.shape.is_empty() && f.slope == 0.0) {
+                Some(regions) => {
+                    let top = m.elevation(f.level) + m.floor_snapshot_at(f, phase).and_then(|c| c.top_offset).unwrap_or(f.offset);
+                    for region in &regions {
+                        let layers = crate::room_outline::region_layers(m, e, region, phase);
+                        let depth: f64 = layers.iter().map(|l| l.thickness.max(0.0)).sum();
+                        let tex = layers.first().map_or(0, |l| skin(m, &l.material)) & TEXTURE;
+                        for piece in crate::room_outline::region_pieces(region) {
+                            let face: Vec<P3> = piece.iter().map(|q| [q.0, q.1, top - depth]).collect();
+                            slabs(&mut out, m, id, SLAB, face, depth, tex, omitted, &f.shaft_exclusions);
+                        }
+                    }
+                    let depth = m.floor_depth_at(f, phase);
+                    for piece in crate::room_outline::remainder_pieces(&f.boundary, &f.openings, &regions) {
+                        let face: Vec<P3> = piece.iter().map(|q| [q.0, q.1, top - depth]).collect();
+                        slabs(&mut out, m, id, SLAB, face, depth, floor_slab_tex(m, f, phase), omitted, &f.shaft_exclusions);
+                    }
+                }
+                None => {
+                    for (face, rise) in m.floor_slabs_at(f, phase) {
+                        slabs(&mut out, m, id, SLAB, face, rise, floor_slab_tex(m, f, phase), omitted, &f.shaft_exclusions);
+                    }
+                }
             }
         }
         // The site's ground: one mesh of its top's pieces, each a slab down to the plane under it, less the shafts through it.
@@ -3202,8 +3226,31 @@ fn slab_solids(m: &Model, id: Id, e: &Element, omitted: Option<&BTreeSet<Id>>, p
         Element::Ceiling(c) => {
             let tex = ceiling_slab_tex(m, c, phase);
             if !c.sloped() {
-                for (face, rise) in m.ceiling_slabs_at(c, phase) {
-                    slabs(&mut out, m, id, CEILING, face, rise, tex, omitted, &[]);
+                // Cut into regions by the rooms of this phase, as a floor is: a solid a
+                // region, in its own bottom layer's texture.
+                match crate::room_outline::regions_read(m, e, id, phase) {
+                    Some(regions) => {
+                        let bottom = m.elevation(c.level) + m.ceiling_bottom_offset_at(c, phase);
+                        for region in &regions {
+                            let layers = crate::room_outline::region_layers(m, e, region, phase);
+                            let depth: f64 = layers.iter().map(|l| l.thickness.max(0.0)).sum();
+                            let tex = layers.last().map_or(0, |l| skin(m, &l.material)) & TEXTURE;
+                            for piece in crate::room_outline::region_pieces(region) {
+                                let face: Vec<P3> = piece.iter().map(|q| [q.0, q.1, bottom]).collect();
+                                slabs(&mut out, m, id, CEILING, face, depth, tex, omitted, &[]);
+                            }
+                        }
+                        let depth = m.ceiling_depth_at(c, phase);
+                        for piece in crate::room_outline::remainder_pieces(&c.boundary, &c.openings, &regions) {
+                            let face: Vec<P3> = piece.iter().map(|q| [q.0, q.1, bottom]).collect();
+                            slabs(&mut out, m, id, CEILING, face, depth, tex, omitted, &[]);
+                        }
+                    }
+                    None => {
+                        for (face, rise) in m.ceiling_slabs_at(c, phase) {
+                            slabs(&mut out, m, id, CEILING, face, rise, tex, omitted, &[]);
+                        }
+                    }
                 }
                 return out;
             }
@@ -5061,28 +5108,50 @@ pub(crate) fn layered_with_omitting(
     out
 }
 
+/// The build-up solid `s` stands with in `phase`: its element's, or — a floor's or a
+/// ceiling's solid lying in a region with a composition of its own — that region's. A
+/// wall's solid runs its whole length, so a stretch's composition does not split it here;
+/// it is read in plan and in the takeoff.
+fn solid_layers<'a>(m: &'a Model, s: &Solid, phase: Option<&str>) -> Cow<'a, [Layer]> {
+    let Some(e) = m.elements.get(s.owner()) else { return Cow::Borrowed(&[]) };
+    if matches!(e, Element::Floor(_) | Element::Ceiling(_))
+        && let Some(regions) = crate::room_outline::regions_at(m, e, phase)
+        && regions.iter().any(|r| r.has_own())
+    {
+        let ring: Vec<P2> = match s {
+            Solid::Slab { face, .. } => face.iter().map(|p| P2(p[0], p[1])).collect(),
+            Solid::Prism { ring, .. } => ring.clone(),
+            _ => Vec::new(),
+        };
+        if let Some(p) = crate::geom::inner_point(&crate::geom::Region { outer: ring.clone(), holes: Vec::new() })
+            .or_else(|| (!ring.is_empty()).then(|| crate::geom::centroid(&ring)))
+            && let Some(region) = crate::room_outline::region_holding(m, e, phase, p)
+            && region.has_own()
+        {
+            return crate::room_outline::region_layers(m, e, region, phase);
+        }
+    }
+    match e {
+        Element::Wall(w) => m.wall_layers_at(w, phase),
+        Element::Floor(f) => m.floor_layers_at(f, phase),
+        Element::Roof(r) => Cow::Borrowed(m.type_layers("roof", &r.type_name)),
+        Element::Ceiling(c) => m.ceiling_layers_at(c, phase),
+        _ => Cow::Borrowed(&[]),
+    }
+}
+
 fn layers_of_omitting(m: &Model, s: Solid, shafts_not_cutting: Option<&BTreeSet<Id>>, phase: Option<&str>) -> Vec<(Solid, Option<usize>)> {
     let mut out = layers_of_omitting_inner(m, s, shafts_not_cutting, phase);
     // A layer marked demolished in this phase carries the mark on its own solids alone,
     // so 3D paints that layer with the demolished override and the rest of the element as
     // it stands. The split above already cut it at its layers; only the marked layer's
     // pieces are tagged, at their real thickness. A floor's, a wall's and a ceiling's alike.
-    let demolished_layers = match out.first().and_then(|(solid, _)| m.elements.get(solid.owner())) {
-        Some(Element::Floor(f)) => m.floor_layers_at(f, phase),
-        Some(Element::Wall(w)) => m.wall_layers_at(w, phase),
-        Some(Element::Ceiling(c)) => m.ceiling_layers_at(c, phase),
-        _ => Cow::Borrowed(&[][..]),
-    };
-    {
-        let layers = &demolished_layers;
-        if layers.iter().any(|l| l.demolished) {
-            for (solid, k) in &mut out {
-                if k.and_then(|k| layers.get(k)).is_some_and(|l| l.demolished) {
-                    match solid {
-                        Solid::Box { tex, .. } | Solid::Slab { tex, .. } | Solid::Prism { tex, .. } | Solid::Mesh { tex, .. } => {
-                            *tex = (*tex & !PART) | DEMOLISHED_LAYER;
-                        }
-                    }
+    for (solid, k) in &mut out {
+        let layers = solid_layers(m, solid, phase);
+        if k.and_then(|k| layers.get(k)).is_some_and(|l| l.demolished) {
+            match solid {
+                Solid::Box { tex, .. } | Solid::Slab { tex, .. } | Solid::Prism { tex, .. } | Solid::Mesh { tex, .. } => {
+                    *tex = (*tex & !PART) | DEMOLISHED_LAYER;
                 }
             }
         }
@@ -5091,20 +5160,36 @@ fn layers_of_omitting(m: &Model, s: Solid, shafts_not_cutting: Option<&BTreeSet<
     // does, so 3D paints that layer with the new-work override and the rest of the
     // element as it stands. A floor's and a ceiling's alike; a wall's are tagged in
     // `layered_with_omitting`, where its function bits are set.
-    let new_statuses = match out.first().and_then(|(solid, _)| m.elements.get(solid.owner())) {
-        Some(Element::Floor(f)) => m.floor_layer_statuses_at(f, phase),
-        Some(Element::Ceiling(c)) => m.ceiling_layer_statuses_at(c, phase),
-        _ => Vec::new(),
-    };
-    if new_statuses.contains(&crate::model::LayerStatus::New) {
-        for (solid, k) in &mut out {
-            if k.and_then(|k| new_statuses.get(k)) == Some(&crate::model::LayerStatus::New) {
-                match solid {
-                    Solid::Slab { vis, .. } | Solid::Prism { vis, .. } | Solid::Mesh { vis, .. } => {
-                        *vis |= crate::family::visibility::NEW_LAYER;
-                    }
-                    Solid::Box { .. } => {}
+    // Read per solid, as the demolished mark above: a piece lying in a region
+    // with a composition of its own takes that region's statuses, derived from
+    // the room's phase, not the element's.
+    for (solid, k) in &mut out {
+        let new_statuses = match m.elements.get(solid.owner()) {
+            Some(e @ (Element::Floor(_) | Element::Ceiling(_))) => {
+                let ring: Vec<P2> = match &*solid {
+                    Solid::Slab { face, .. } => face.iter().map(|p| P2(p[0], p[1])).collect(),
+                    Solid::Prism { ring, .. } => ring.clone(),
+                    _ => Vec::new(),
+                };
+                let region = crate::geom::inner_point(&crate::geom::Region { outer: ring.clone(), holes: Vec::new() })
+                    .or_else(|| (!ring.is_empty()).then(|| crate::geom::centroid(&ring)))
+                    .and_then(|p| crate::room_outline::region_holding(m, e, phase, p))
+                    .filter(|r| r.has_own());
+                match (region, e) {
+                    (Some(region), _) => crate::room_outline::region_statuses(m, e, region, phase),
+                    (None, Element::Floor(f)) => m.floor_layer_statuses_at(f, phase),
+                    (None, Element::Ceiling(c)) => m.ceiling_layer_statuses_at(c, phase),
+                    _ => Vec::new(),
                 }
+            }
+            _ => Vec::new(),
+        };
+        if k.and_then(|k| new_statuses.get(k)) == Some(&crate::model::LayerStatus::New) {
+            match solid {
+                Solid::Slab { vis, .. } | Solid::Prism { vis, .. } | Solid::Mesh { vis, .. } => {
+                    *vis |= crate::family::visibility::NEW_LAYER;
+                }
+                Solid::Box { .. } => {}
             }
         }
     }
@@ -5151,11 +5236,7 @@ fn layers_of_omitting_inner(
     let layers = match m.elements.get(s.owner()) {
         // A wall drawn in its imported shape is in that shape's materials already.
         Some(e) if e.imported().is_some() && crate::imported::live(m, s.owner()).is_some() => Cow::Borrowed(&[][..]),
-        Some(Element::Wall(w)) => m.wall_layers_at(w, phase),
-        Some(Element::Floor(f)) => m.floor_layers_at(f, phase),
-        Some(Element::Roof(r)) => Cow::Borrowed(m.type_layers("roof", &r.type_name)),
-        Some(Element::Ceiling(c)) => m.ceiling_layers_at(c, phase),
-        _ => Cow::Borrowed(&[][..]),
+        _ => solid_layers(m, &s, phase),
     };
     let total: f64 = layers.iter().map(|l| l.thickness).sum();
     if total <= 0.0 {

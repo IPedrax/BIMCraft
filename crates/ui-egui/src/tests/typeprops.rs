@@ -569,3 +569,44 @@ fn the_parameters_every_project_has_are_drawn() {
         }
     }
 }
+
+/// Aperture (Opening) in Properties is the door's own mark, born no always:
+/// an opening type does not pre-mark it, and Type Properties carries no such
+/// checkbox to turn it on by operation — only marking the door itself yes
+/// joins, and unticking it divides again.
+#[test]
+fn aperture_opening_is_a_checkbox_in_properties_born_no() {
+    let script = format!(
+        "{BOX}\nwall {{\"points\": [[4000,0],[4000,6000]], \"type\": \"Interior - 100mm\"}}\n\
+         type {{\"category\": \"door\", \"name\": \"Vão\", \"width\": 900, \"height\": 2100, \"operation\": \"opening\"}}\n\
+         door {{\"at\": [4000, 3000], \"type\": \"Vão\"}}"
+    );
+    let mut h = app(&script);
+    let door = ids(&h, "door")[0];
+    h.state_mut().selection = vec![door];
+    h.run();
+    let stored = |h: &Harness<BimApp>| match h.state().session.model.elements.get(door) {
+        Some(Element::Door(o)) => o.no_leaf,
+        _ => panic!("the door stands"),
+    };
+    assert_eq!(stored(&h), None, "born no: an opening operation marks nothing");
+    assert_eq!(field(&h, door, "no_leaf"), json!(false), "and Properties shows no");
+    let check = h.get_by_role_and_label(Role::CheckBox, "Aperture (Opening)");
+    check.scroll_to_me();
+    h.run();
+    h.get_by_role_and_label(Role::CheckBox, "Aperture (Opening)").click();
+    h.run();
+    assert_eq!(stored(&h), Some(true), "Properties marks the door itself yes");
+    assert_eq!(field(&h, door, "no_leaf"), json!(true), "and shows it as it stands");
+    h.get_by_role_and_label(Role::CheckBox, "Aperture (Opening)").click();
+    h.run();
+    assert_eq!(stored(&h), None, "unticked, no mark is kept");
+    assert_eq!(field(&h, door, "no_leaf"), json!(false));
+    // Type Properties has no Aperture (Opening) to pre-mark by operation.
+    press(&mut h, "Edit Type");
+    let dialog = area(&h, "type-properties");
+    assert!(
+        !h.get_all_by_role_and_label(Role::CheckBox, "Aperture (Opening)").any(|n| dialog.contains(n.rect().center())),
+        "no Aperture (Opening) checkbox in Type Properties"
+    );
+}

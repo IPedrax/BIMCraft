@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use crate::commands::category;
 use crate::language::Language;
-use crate::model::{Element, Function, Guid, Id, Layer, Model};
+use crate::model::{Element, Function, Guid, Id, Layer, LayerStatus, Model};
 use crate::schedule::{Column, Kind, Table};
 
 /// The categories a takeoff counts: the compound ones whose types carry layers, and the members
@@ -252,6 +252,11 @@ pub struct Row {
     /// mm; none where the row's material comes at more than one thickness.
     pub thickness: Option<f64>,
     pub function: String,
+    /// What the layer is in the phase counted (`existing`, `new`, `demolished`); empty
+    /// where the row is not a floor's or ceiling's, whose cells are summed by it.
+    pub status: String,
+    /// The phase counted, for a floor's or ceiling's rows; empty otherwise.
+    pub phase: String,
     /// The net surface area the layer covers, m²; none where it can't be measured.
     pub area_m2: Option<f64>,
     pub volume_m3: Option<f64>,
@@ -281,6 +286,8 @@ impl Row {
             "material": self.material,
             "thickness": self.thickness,
             "function": self.function,
+            "status": self.status,
+            "phase": self.phase,
             "area_m2": self.area_m2.map(|x| round(x, 2)),
             "volume_m3": self.volume_m3.map(|x| round(x, 3)),
             "mass_kg": self.mass_kg.map(|x| round(x, 1)),
@@ -324,6 +331,7 @@ impl Eval {
         // A level is a column only where one was asked for: a takeoff of the whole project has none to show.
         let with_level = self.rows.iter().any(|r| !r.level.is_empty());
         let with_side = self.rows.iter().any(|r| !r.side.is_empty());
+        let with_status = self.rows.iter().any(|r| !r.status.is_empty());
         let mut columns = Vec::new();
         if with_level {
             columns.push(column(msg!("Level"), Kind::Text));
@@ -337,6 +345,12 @@ impl Eval {
             column(msg!("Material"), Kind::Text),
             column(msg!("Thickness"), Kind::Length),
             column(msg!("Function"), Kind::Text),
+        ]);
+        if with_status {
+            columns.push(column(msg!("Status"), Kind::Text));
+            columns.push(column(msg!("Phase"), Kind::Text));
+        }
+        columns.extend([
             column(msg!("Area"), Kind::Area),
             column(msg!("Volume (m³)"), Kind::Number),
             column(msg!("Mass (kg)"), Kind::Number),
@@ -354,11 +368,12 @@ impl Eval {
             if with_side {
                 cells.push(json!(r.side));
             }
+            cells.extend([json!(r.type_name), json!(r.material), json!(r.thickness), json!(r.function)]);
+            if with_status {
+                cells.push(json!(r.status));
+                cells.push(json!(r.phase));
+            }
             cells.extend([
-                json!(r.type_name),
-                json!(r.material),
-                json!(r.thickness),
-                json!(r.function),
                 json!(r.area_m2.map(|x| round(x, 2))),
                 json!(r.volume_m3.map(|x| round(x, 3))),
                 json!(r.mass_kg.map(|x| round(x, 1))),
@@ -380,18 +395,12 @@ impl Eval {
         if with_side {
             totals.push(Value::Null);
         }
-        totals.extend([
-            Value::Null,
-            Value::Null,
-            Value::Null,
-            Value::Null,
-            summed("area_m2"),
-            summed("volume_m3"),
-            summed("mass_kg"),
-            Value::Null,
-            Value::Null,
-            Value::Null,
-        ]);
+        totals.extend([Value::Null, Value::Null, Value::Null, Value::Null]);
+        if with_status {
+            totals.push(Value::Null);
+            totals.push(Value::Null);
+        }
+        totals.extend([summed("area_m2"), summed("volume_m3"), summed("mass_kg"), Value::Null, Value::Null, Value::Null]);
         Table { columns, rows, ids, totals: Some(totals), bands: Vec::new(), groups: Vec::new() }
     }
 }
@@ -467,6 +476,10 @@ struct Key {
     function: String,
     type_name: String,
     category: String,
+    /// A floor or ceiling layer's status in the phase counted: new work, existing
+    /// work and work coming down are three quantities, never one sum.
+    status: String,
+    phase: String,
 }
 
 /// What a group of layers comes to, before it is rounded into a row.
@@ -484,6 +497,8 @@ struct Sum {
     functions: BTreeSet<String>,
     types: BTreeSet<String>,
     categories: BTreeSet<String>,
+    statuses: BTreeSet<String>,
+    phases: BTreeSet<String>,
     ids: BTreeSet<Id>,
     note: Option<&'static str>,
 }
@@ -497,6 +512,8 @@ struct Fact<'a> {
     side: &'a str,
     category: &'a str,
     type_name: &'a str,
+    status: &'a str,
+    phase: &'a str,
     id: Id,
 }
 
@@ -518,6 +535,8 @@ impl Sum {
         self.sides.insert(fact.side.to_string());
         self.types.insert(fact.type_name.to_string());
         self.categories.insert(fact.category.to_string());
+        self.statuses.insert(fact.status.to_string());
+        self.phases.insert(fact.phase.to_string());
         self.ids.insert(fact.id);
     }
 }
@@ -535,6 +554,10 @@ fn only(values: &BTreeSet<String>) -> String {
 fn pick(own: &str, values: &BTreeSet<String>) -> String {
     if own.is_empty() { only(values) } else { own.to_string() }
 }
+
+/// One portion of an element counted: its build-up, the net area it covers
+/// (mm²), whether material priority weaves it, and each layer's status.
+type Portion<'a> = (Cow<'a, [Layer]>, f64, bool, Vec<LayerStatus>);
 
 /// Takeoff `t` worked out on `m`: a row for each material, layer or type, its layers' net areas and volumes,
 /// their mass, and the waste added to the measure it is bought in.
@@ -618,6 +641,8 @@ pub fn eval(m: &Model, t: &Takeoff) -> Result<Eval, String> {
                     function,
                     type_name: type_key,
                     category: category_key,
+                    status: String::new(),
+                    phase: String::new(),
                 };
                 let sum = sums.entry(key).or_default();
                 sum.add(Fact {
@@ -628,6 +653,8 @@ pub fn eval(m: &Model, t: &Takeoff) -> Result<Eval, String> {
                     side: band.side.word(),
                     category: cat,
                     type_name,
+                    status: "",
+                    phase: "",
                     id: *id,
                 });
             }
@@ -656,64 +683,187 @@ pub fn eval(m: &Model, t: &Takeoff) -> Result<Eval, String> {
             sum.note = Some("no layers");
             sum.ids.insert(*id);
         }
+        // The portions counted, each with the build-up it stands with in the last phase and
+        // the net area it covers, mm²: the whole element, or — where the rooms of the last
+        // phase cut it into regions — each region with its own composition where it has
+        // one, and what no region covers (under the walls standing then) with the
+        // element's. A wall's stretch takes its share of the wall's net area by length, so
+        // its openings are spread along it as the whole wall's are.
+        // The element's own layer statuses in the last phase, for the whole of it and
+        // for what no region covers.
+        let own_statuses: Vec<LayerStatus> = match e {
+            Element::Floor(f) => m.floor_layer_statuses_at(f, None),
+            Element::Ceiling(c) => m.ceiling_layer_statuses_at(c, None),
+            Element::Wall(w) => m.wall_layer_statuses_at(w, None),
+            _ => vec![LayerStatus::Existing; layers.len()],
+        };
+        let last_phase = m.phases.last().cloned().unwrap_or_default();
+        // A floor or ceiling is counted cell by cell from the one division every
+        // reader has (`room_outline::division`): each room's cell with its own
+        // complete build-up — an empty one a shaft the room opened, counting
+        // nothing there — and what no cell covers with the element's, so the
+        // substrate laid over the whole slab still counts outside the rooms.
+        // The cells and the rest together are the element's net area, neither
+        // more nor less: a division claiming more than the element is scaled
+        // back to it and said, never summed twice.
+        let divided: Vec<crate::model::OutlineRegion> = match e {
+            Element::Floor(_) | Element::Ceiling(_) => crate::room_outline::division(m, e, *id, &last_phase),
+            _ => crate::room_outline::regions_at(m, e, None).map(|regions| regions.to_vec()).unwrap_or_default(),
+        };
+        let mut portions: Vec<Portion<'_>> = if divided.is_empty() {
+            vec![(layers.clone(), area.net, true, own_statuses.clone())]
+        } else {
+            let mut portions: Vec<Portion<'_>> = Vec::new();
+            let mut covered = 0.0;
+            for region in &divided {
+                let share = match e {
+                    Element::Wall(w) => {
+                        let length = w.start.dist(w.end);
+                        if length > 0.0 { area.net * region.length() / length } else { 0.0 }
+                    }
+                    _ => region.area().max(0.0),
+                };
+                covered += share;
+                portions.push((
+                    crate::room_outline::region_layers(m, e, region, None),
+                    share,
+                    false,
+                    crate::room_outline::region_statuses(m, e, region, None),
+                ));
+            }
+            // The strip where a demolished wall stood closes into one
+            // ceiling part from outside its outline: that ground is the
+            // element's to count once, not a claim over it twice.
+            let net = area.net
+                + match e {
+                    Element::Floor(f) => crate::room_outline::outside_area(&f.boundary, &f.openings, &divided),
+                    Element::Ceiling(c) => crate::room_outline::outside_area(&c.boundary, &c.openings, &divided),
+                    _ => 0.0,
+                };
+            if covered > net + 1.0 {
+                warnings.insert(format!(
+                    "{id}: its room regions cover {:.2} m² of its {:.2} m²; counted scaled to the element, not twice",
+                    covered / 1e6,
+                    net / 1e6
+                ));
+                let scale = if covered > 0.0 { net / covered } else { 0.0 };
+                for portion in &mut portions {
+                    portion.1 *= scale;
+                }
+            } else {
+                let rest = net - covered;
+                if rest > 1.0 {
+                    portions.push((layers.clone(), rest, false, own_statuses.clone()));
+                }
+            }
+            portions
+        };
+        // A room demolished takes its cell with it: the cell's own build-up
+        // is a demolished quantity, whole, beside the standing division —
+        // no layer mark says so, the room's phase does. The latest snapshot
+        // of that room's cell at or before its demolition is the one counted,
+        // and a room standing in the division is never counted twice.
+        if matches!(e, Element::Floor(_) | Element::Ceiling(_)) {
+            let outlines: &[crate::model::OutlineSnapshot] = match e {
+                Element::Floor(f) => &f.outlines,
+                Element::Ceiling(c) => &c.outlines,
+                _ => &[],
+            };
+            let mut counted: Vec<Guid> = Vec::new();
+            for snapshot in outlines.iter().rev() {
+                for region in &snapshot.regions {
+                    let Some(room_guid) = region.room else { continue };
+                    if region.span.is_some() || region.layers.is_none() || counted.contains(&room_guid) {
+                        continue;
+                    }
+                    if divided.iter().any(|r| r.room == Some(room_guid)) {
+                        continue;
+                    }
+                    let demolished = m.elements.get(room_guid).and_then(|room| crate::phasing::value(m, room, crate::phasing::DEMOLISHED));
+                    let Some(demolished) = demolished else { continue };
+                    let at = |phase: &str| m.phases.iter().position(|p| p == phase).unwrap_or(usize::MAX);
+                    if at(&snapshot.phase) > at(demolished) {
+                        continue;
+                    }
+                    counted.push(room_guid);
+                    let cell_layers = crate::room_outline::region_layers(m, e, region, Some(&snapshot.phase));
+                    portions.push((cell_layers.clone(), region.area().max(0.0), false, vec![LayerStatus::Demolished; cell_layers.len()]));
+                }
+            }
+        }
         // What each layer holds of the places the element shares, where elements cut each other by material.
         let changes = crate::view3d::weave::changes(m, *id);
-        for (k, layer) in layers.iter().enumerate() {
-            // A floor layer marked demolished in the last phase's composition is work coming
-            // down, not material standing: it is not counted here, and its recorded state is
-            // what distinguishes demolition from a modelling correction.
-            if layer.demolished {
-                continue;
-            }
-            if layer.material.trim().is_empty() {
-                warnings.insert(format!("{id}: a layer of {cat} type `{type_name}` has no material (`layer_without_material`)"));
-                continue;
-            }
-            let area_m2 = layer_area(area.net, layer, changes.get(&Some(k)).copied()) / 1e6;
-            let mass = m.materials.get(&layer.material).map(|mat| Mass { density: mat.density, per_area: mat.mass_per_m2 });
-            let volume_m3 = area_m2 * (layer.thickness / 1000.0);
-            let kg = match mass.filter(Mass::known) {
-                Some(mass) => Some(mass.of(area_m2, layer.thickness)),
-                None => {
-                    warnings.insert(format!("material `{}` has no density: its mass is not counted", layer.material));
-                    None
+        for (portion_layers, portion_area, woven, portion_statuses) in &portions {
+            for (k, layer) in portion_layers.iter().enumerate() {
+                // Work coming down is its own quantity: a floor or ceiling layer
+                // demolished in the phase counted is summed under `demolished`,
+                // beside the new and the existing, never into either and never
+                // dropped. Other categories keep standing material only, as before.
+                let status = match portion_statuses.get(k) {
+                    Some(LayerStatus::Demolished) => "demolished",
+                    Some(LayerStatus::New) => "new",
+                    _ if layer.demolished => "demolished",
+                    _ => "existing",
+                };
+                let counted_by_status = matches!(cat, "floor" | "ceiling");
+                if layer.demolished && !counted_by_status {
+                    continue;
                 }
-            };
-            let thickness = match t.by {
-                By::Material => 0,
-                _ => (layer.thickness * 1000.0).round() as i64,
-            };
-            let function = match t.by {
-                By::Material => String::new(),
-                _ => function_name(layer.function).to_string(),
-            };
-            let type_key = match t.by {
-                By::Type => type_name.to_string(),
-                _ => String::new(),
-            };
-            let category_key = match t.by {
-                By::Material => String::new(),
-                _ => cat.to_string(),
-            };
-            let key = Key {
-                material: layer.material.clone(),
-                side: String::new(),
-                thickness,
-                function,
-                type_name: type_key,
-                category: category_key,
-            };
-            let sum = sums.entry(key).or_default();
-            sum.add(Fact {
-                area: Some(area_m2),
-                volume: volume_m3,
-                mass: kg,
-                layer: Some(layer),
-                side: "",
-                category: cat,
-                type_name,
-                id: *id,
-            });
+                if layer.material.trim().is_empty() {
+                    warnings.insert(format!("{id}: a layer of {cat} type `{type_name}` has no material (`layer_without_material`)"));
+                    continue;
+                }
+                let area_m2 =
+                    if *woven { layer_area(*portion_area, layer, changes.get(&Some(k)).copied()) / 1e6 } else { portion_area / 1e6 };
+                let mass = m.materials.get(&layer.material).map(|mat| Mass { density: mat.density, per_area: mat.mass_per_m2 });
+                let volume_m3 = area_m2 * (layer.thickness / 1000.0);
+                let kg = match mass.filter(Mass::known) {
+                    Some(mass) => Some(mass.of(area_m2, layer.thickness)),
+                    None => {
+                        warnings.insert(format!("material `{}` has no density: its mass is not counted", layer.material));
+                        None
+                    }
+                };
+                let thickness = match t.by {
+                    By::Material => 0,
+                    _ => (layer.thickness * 1000.0).round() as i64,
+                };
+                let function = match t.by {
+                    By::Material => String::new(),
+                    _ => function_name(layer.function).to_string(),
+                };
+                let type_key = match t.by {
+                    By::Type => type_name.to_string(),
+                    _ => String::new(),
+                };
+                let category_key = match t.by {
+                    By::Material => String::new(),
+                    _ => cat.to_string(),
+                };
+                let key = Key {
+                    material: layer.material.clone(),
+                    side: String::new(),
+                    thickness,
+                    function,
+                    type_name: type_key,
+                    category: category_key,
+                    status: if counted_by_status { status.to_string() } else { String::new() },
+                    phase: if counted_by_status { last_phase.clone() } else { String::new() },
+                };
+                let sum = sums.entry(key).or_default();
+                sum.add(Fact {
+                    area: Some(area_m2),
+                    volume: volume_m3,
+                    mass: kg,
+                    layer: Some(layer),
+                    side: "",
+                    category: cat,
+                    type_name,
+                    status: if counted_by_status { status } else { "" },
+                    phase: if counted_by_status { &last_phase } else { "" },
+                    id: *id,
+                });
+            }
         }
         // Its framing, where it has some: its studs, joists or rafters as the framing type lays them out (`framing::of`),
         // linear timber with a section and a length, and so a volume and a mass but no area. Their material may be the
@@ -739,9 +889,29 @@ pub fn eval(m: &Model, t: &Takeoff) -> Result<Eval, String> {
                     By::Layer => (0, "framing".to_string(), String::new(), cat.to_string()),
                     By::Type => (0, "framing".to_string(), framing.type_name.clone(), cat.to_string()),
                 };
-                let key = Key { material, side: String::new(), thickness, function, type_name: type_key, category: category_key };
+                let key = Key {
+                    material,
+                    side: String::new(),
+                    thickness,
+                    function,
+                    type_name: type_key,
+                    category: category_key,
+                    status: String::new(),
+                    phase: String::new(),
+                };
                 let sum = sums.entry(key).or_default();
-                sum.add(Fact { area: None, volume, mass: kg, layer: None, side: "", category: cat, type_name, id: *id });
+                sum.add(Fact {
+                    area: None,
+                    volume,
+                    mass: kg,
+                    layer: None,
+                    side: "",
+                    category: cat,
+                    type_name,
+                    status: "",
+                    phase: "",
+                    id: *id,
+                });
             }
         }
     }
@@ -770,6 +940,8 @@ pub fn eval(m: &Model, t: &Takeoff) -> Result<Eval, String> {
                 material: key.material,
                 thickness: if key.thickness != 0 { Some(key.thickness as f64 / 1000.0) } else { one(&sum.thicknesses) },
                 function: if key.function.is_empty() { only(&sum.functions) } else { key.function },
+                status: if key.status.is_empty() { only(&sum.statuses) } else { key.status },
+                phase: if key.phase.is_empty() { only(&sum.phases) } else { key.phase },
                 area_m2,
                 volume_m3,
                 mass_kg,

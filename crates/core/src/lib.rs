@@ -548,6 +548,9 @@ mod room_freeze_tests;
 mod room_height_tests;
 #[cfg(test)]
 mod room_of_tests;
+pub mod room_outline;
+#[cfg(test)]
+mod room_outline_tests;
 pub mod rooms;
 pub mod routing;
 #[cfg(test)]

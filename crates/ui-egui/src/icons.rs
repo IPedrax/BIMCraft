@@ -58,6 +58,7 @@ icon_names! {
     Window,
     Room,
     RoomSeparator,
+    RoomMergeCut,
     AreaPlan,
     AreaLine,
     Area,
@@ -964,6 +965,18 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             for (a, b) in [(4.5, 7.5), (10.5, 13.5), (16.5, 19.5)] {
                 g.line(&[(12.0, a), (12.0, b)]);
             }
+        }
+        Icon::RoomMergeCut => {
+            // One room cut in two: its outline, the cut dashed across it, and the
+            // scissors on the cut — merging and cutting rooms and open areas.
+            g.closed(&[(3.5, 5.0), (20.5, 5.0), (20.5, 19.0), (3.5, 19.0)]);
+            for (a, b) in [(6.0, 8.6), (10.2, 12.8), (14.4, 17.0)] {
+                g.line(&[(a, 12.0), (b, 12.0)]);
+            }
+            g.line(&[(17.2, 8.2), (20.8, 12.0)]);
+            g.line(&[(17.2, 15.8), (20.8, 12.0)]);
+            g.closed(&[(15.4, 6.6), (17.6, 6.6), (17.6, 8.8), (15.4, 8.8)]);
+            g.closed(&[(15.4, 15.2), (17.6, 15.2), (17.6, 17.4), (15.4, 17.4)]);
         }
         Icon::AreaPlan => {
             // A sheet with an area on it.

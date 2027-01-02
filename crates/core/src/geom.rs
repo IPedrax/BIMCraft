@@ -265,8 +265,26 @@ pub fn triangulate(ring: &[P2]) -> Vec<[usize; 3]> {
     if area(ring) < 0.0 {
         left.reverse();
     }
-    // Whether `p` is in the counter-clockwise triangle `a`, `b`, `c`, or on its edge.
-    let inside = |p: P2, a: P2, b: P2, c: P2| (b - a).cross(p - a) >= 0.0 && (c - b).cross(p - b) >= 0.0 && (a - c).cross(p - c) >= 0.0;
+    // A corner lying on the edge between its neighbours — a separator's end
+    // on a column face, a wall face point along a room boundary — bounds
+    // nothing: left in, it is never an ear and blocks the ears beside it.
+    let mut k = 0;
+    while left.len() > 3 && k < left.len() {
+        let n = left.len();
+        let (a, b, c) = (pt(left[(k + n - 1) % n]), pt(left[k]), pt(left[(k + 1) % n]));
+        if (b - a).cross(c - b).abs() <= 1e-9 && (b - a).dot(c - b) >= 0.0 {
+            left.remove(k);
+        } else {
+            k += 1;
+        }
+    }
+    // Whether `p` is strictly inside the counter-clockwise triangle `a`, `b`,
+    // `c`. On its edge does not block an ear: a ring less its holes is one
+    // ring bridged to each hole, its bridge corners given twice, and a
+    // column standing in a room leaves corners on the boundary's own lines —
+    // counting those as inside left no ear at all, and the fill came out a
+    // white wedge along the column and the floor shrunk to fragments.
+    let inside = |p: P2, a: P2, b: P2, c: P2| (b - a).cross(p - a) > 1e-9 && (c - b).cross(p - b) > 1e-9 && (a - c).cross(p - c) > 1e-9;
     let mut out = Vec::new();
     // ponytail: O(n³) ear clipping, fine for floor outlines; a sweep if outlines grow to thousands of points.
     while left.len() >= 3 {
@@ -1343,6 +1361,41 @@ mod tests {
         let twice = [l[0], l[1], l[2], l[2], l[3], l[4], l[5], l[0]];
         let sum: f64 = triangulate(&twice).iter().map(|t| area(&t.map(|i| twice[i]))).sum();
         assert!((sum - area(&l)).abs() < 1e-6, "{sum}");
+        // A ring less a hole — a column standing in a room — is one ring
+        // bridged to the hole, bridge corners given twice: it triangulates
+        // into the ring's area less the hole's, not into nothing.
+        let bridged = [
+            P2(0.0, 0.0),
+            P2(10000.0, 0.0),
+            P2(10000.0, 7000.0),
+            P2(0.0, 7000.0),
+            P2(0.0, 0.0),
+            P2(3000.0, 3000.0),
+            P2(3000.0, 5000.0),
+            P2(6000.0, 5000.0),
+            P2(6000.0, 3000.0),
+            P2(3000.0, 3000.0),
+        ];
+        let sum: f64 = triangulate(&bridged).iter().map(|t| area(&t.map(|i| bridged[i]))).sum();
+        assert!((sum - (10000.0 * 7000.0 - 3000.0 * 2000.0)).abs() < 1e-6, "{sum}");
+        // Corners lying on the boundary's own lines — a separator ending on
+        // a column face along the room's edge — bound nothing and block no ear.
+        let collinear = [
+            P2(885.0, -3155.0),
+            P2(4575.0, -3155.0),
+            P2(4575.0, 5125.0),
+            P2(3955.0, 5125.0),
+            P2(3955.0, 5155.0),
+            P2(3805.0, 5155.0),
+            P2(3805.0, 5125.0),
+            P2(885.0, 5125.0),
+            P2(885.0, 2065.0),
+            P2(855.0, 2065.0),
+            P2(855.0, 1815.0),
+            P2(885.0, 1815.0),
+        ];
+        let sum: f64 = triangulate(&collinear).iter().map(|t| area(&t.map(|i| collinear[i]))).sum();
+        assert!((sum - area(&collinear)).abs() < 1e-6, "{sum} against {}", area(&collinear));
     }
 
     fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<(P2, P2)> {

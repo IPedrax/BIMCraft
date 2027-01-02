@@ -8033,7 +8033,8 @@ fn a_file_of_a_format_past_this_one_is_refused_as_newer() {
     // 95 is a truss's run and spacing, a row of them as one element.
     // 96 is project revision clouds, an element older versions do not know.
     // 97 is creepers, an element older versions do not know, and their types.
-    assert_eq!(FORMAT, 97);
+    // 98 is an outline snapshot: regions of a floor, ceiling or wall by room and phase, and a door's Aperture (Opening).
+    assert_eq!(FORMAT, 98);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
