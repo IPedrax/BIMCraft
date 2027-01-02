@@ -653,6 +653,7 @@ mod view3d_shadow_tests;
 pub mod view_range;
 #[cfg(test)]
 mod view_range_tests;
+pub mod viewable;
 pub mod viewport;
 #[cfg(test)]
 mod wall_mitre_tests;
