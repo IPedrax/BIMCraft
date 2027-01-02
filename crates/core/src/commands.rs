@@ -5159,6 +5159,28 @@ pub static ALL: &[Command] = &[
          Properties does; only elements of `from`'s category take it, the rest come back in `skipped`. Returns {modified, skipped}",
         match_properties,
     ),
+    other(
+        "pick_up_settings",
+        ui_msg!("Pick Up Parameters"),
+        "{from: id or GUID} reads an element's settings, as Archicad's pipette does: {category, settings}. They are its type (and a \
+         component's, a door's or a window's `family`), its values of parameters, its phases among them, and what else its category \
+         sets: a wall's `location`, `slant`, `room_bounding`, `base_offset`, `top_offset`, `height` and `top_storeys` (how many levels \
+         up its top is, null at a height of its own); a door's or a window's `sill`; a pipe's `system` and `size`. Where it is, its \
+         shape, what it is attached to, its Mark and its design option are not among them. Changes nothing",
+        crate::transfer::pick_up,
+    ),
+    edit(
+        "inject_settings",
+        ui_msg!("Inject Parameters"),
+        &[],
+        "{ids: [id,…], from: id or GUID | category, settings: {…}} gives elements the settings of another, as Archicad's syringe does: \
+         those `from` has now, or `category` and `settings` as `pick_up_settings` returned them (leave out the settings to keep). Only \
+         elements of the same category take them, the rest come back in `skipped`. A top linked to a level goes as many levels up from \
+         the element's own, or stands at the same height where there are not so many. A wall given another `location` keeps its line \
+         and moves across it. `match_properties` gives the type alone. Returns {modified, skipped}; an element that had them all is in \
+         neither",
+        crate::transfer::inject,
+    ),
     edit(
         "pin",
         ui_msg!("Pin"),

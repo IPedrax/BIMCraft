@@ -646,6 +646,9 @@ mod title_block_labels_tests;
 mod title_block_sheet_tests;
 #[cfg(test)]
 mod toposurface_tests;
+pub mod transfer;
+#[cfg(test)]
+mod transfer_tests;
 pub mod triad;
 pub mod triangulation;
 pub mod truss;

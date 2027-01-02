@@ -646,6 +646,8 @@ pub static ALL: &[Capability] = &[
             "fillet",
             "vertex",
             "match_properties",
+            "pick_up_settings",
+            "inject_settings",
             "pin",
             "unpin",
             "delete",
