@@ -2,10 +2,12 @@
 //! round what it keeps with a grip in the middle of each face, and a drag of a grip moves that face along its axis (`move_box_face`, the
 //! drag's part along the axis as the picture shows it, `Camera::along`). The frame follows the pointer while the grip is held, the picture
 //! is cut to the box as the drag has it (the request carries it, `orbit::Request::section`; the project's box is untouched), and the
-//! box is set when the grip is let go, as one `section_box` command. Not here: Linked 3D View, and the faces typed in Properties (the
-//! command's form takes them).
+//! box is set when the grip is let go, as one `section_box` command. A view that hides its section box
+//! (`graphics`) draws neither frame nor grips, and stays cut. Not here: selecting the box by its frame to hide it, Linked 3D View, and the
+//! faces typed in Properties (the command's form takes them).
 //! A child of `app` so it reaches the private handlers.
 
+use bimcraft_core::graphics::section_box_frame;
 use bimcraft_core::ids::Id;
 use bimcraft_core::model::{Element, SectionBox};
 use bimcraft_core::view3d::{P3, box_grips, move_box_face};
@@ -36,8 +38,18 @@ impl App {
         }
     }
 
-    /// The box the view shows: while a grip is dragged the box as the drag has it, else the project's while it is on.
+    /// Whether the view hides the frame of its section box (`section_box_frame`), with what it hides or reveals for now: its grips
+    /// then take nothing either, and the cut stays.
+    pub fn orbit_box_hidden(&self) -> bool {
+        let model = self.tempview.drawn(&self.session.model, self.view);
+        self.orbit_view_id().is_some_and(|id| section_box_frame(model, id).is_none())
+    }
+
+    /// The box the view shows, unless it hides its frame: while a grip is dragged the box as the drag has it, else the project's while it is on.
     pub fn orbit_box_extent(&self) -> Option<(P3, P3)> {
+        if self.orbit_box_hidden() {
+            return None;
+        }
         self.orbit.box_now.or_else(|| self.orbit_section_box().filter(|b| b.on).map(|b| (b.min, b.max)))
     }
 

@@ -6,7 +6,7 @@
 use crate::dims::Prefer;
 use crate::geom::P2;
 use crate::ids::Guid;
-use crate::model::{Element, Face, Id, Line, Model, Reference, TOL, Wall, nearest};
+use crate::model::{Element, Face, Id, Line, Location, Model, Reference, TOL, Wall, nearest};
 use crate::walls;
 
 mod chains;
@@ -61,6 +61,9 @@ pub struct Habit {
     pub end: [[Stop; 2]; 2],
     /// The walls that meet it between.
     pub between: Stop,
+    /// The two across it open from the wall's location line to the other wall's, whatever was picked last; its length doesn't.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub location_lines: bool,
 }
 
 /// A temporary dimension across a selected wall: its two references, and the side of the wall it is of.
@@ -183,6 +186,21 @@ impl Model {
         faces.iter().find(on).copied().unwrap_or(near)
     }
 
+    /// The line of wall `w` its location line is on, called as [`Model::faces_across`] calls it from its face `near`.
+    fn location_face(&self, w: &Wall, near: Face) -> Face {
+        let on = match w.location {
+            Location::Centre => Face::Centre,
+            Location::CoreCentre => Face::CoreCentre,
+            Location::ExteriorFinish => Face::Left,
+            Location::InteriorFinish => Face::Right,
+            Location::ExteriorCore => Face::CoreLeft,
+            Location::InteriorCore => Face::CoreRight,
+        };
+        let Some(at) = self.depth_of(w, near, on) else { return near };
+        let same = |face: &Face| self.depth_of(w, near, *face).is_some_and(|x| (x - at).abs() <= TOL);
+        self.faces_across(w, near).into_iter().find(same).unwrap_or(on)
+    }
+
     /// The face of parallel wall `of` that looks at wall `stand`.
     fn near_face(&self, stand: &Stand, of: Guid) -> Face {
         let off = |face| self.reference_off(stand, &Reference::line(of, face)).map_or(f64::MAX, f64::abs);
@@ -271,7 +289,11 @@ impl Model {
 
     /// Keeps in `habit` where an end of `p`, a temporary dimension across wall `id`, is put, for the next wall's dimension on that
     /// side to open there; not where only this one has such a line ([`Model::placing_stop`]).
+    /// With `habit` on location lines, the next opens on those, whatever is picked on this one.
     pub fn keep_placing(&self, id: Id, p: &Placing, own: bool, habit: &mut Habit) {
+        if habit.location_lines {
+            return;
+        }
         let Some((stop, stand)) = self.placing_stop(id, p, own).zip(self.wall(id).and_then(|w| Stand::of(self, w))) else { return };
         let stops = if own { &mut habit.own } else { &mut habit.far };
         if let Some(kept) = stops.get_mut(hand(stand.left * if p.left { 1.0 } else { -1.0 })) {
@@ -326,8 +348,8 @@ impl Model {
     }
 
     /// Straight wall `id`'s temporary dimensions across it, to its left and to its right: between the faces that look at each
-    /// other, or where `habit` opens them, to the nearest parallel wall across from its middle on its level's plan; on a side
-    /// with none, to the nearest grid that stands clear of it. Walls that overlap are measured from centre line to centre line.
+    /// other, or where `habit` opens them (their location lines, where it says so), to the nearest parallel wall across from its
+    /// middle on its level's plan; on a side with none, to the nearest grid that stands clear of it. Walls that overlap are measured from centre line to centre line.
     /// None for a curved wall, or a side with neither.
     pub fn wall_placings(&self, id: Id, habit: &Habit) -> [Option<Placing>; 2] {
         let Some((w, stand)) = self.wall(id).and_then(|w| Some((w, Stand::of(self, w)?))) else { return [None, None] };
@@ -360,6 +382,10 @@ impl Model {
             let other = self.elements.id(p.to.id).and_then(|to| self.wall(to));
             if p.own == Face::Centre {
                 return Some(p);
+            }
+            if habit.location_lines {
+                let face = other.map_or(p.to.face, |o| self.location_face(o, p.to.face));
+                return Some(Placing { own: self.location_face(w, p.own), to: Reference { face, ..p.to }, ..p });
             }
             let hand = hand(stand.left * if p.left { 1.0 } else { -1.0 });
             let [own, far] = [habit.own, habit.far].map(|stops| stops.get(hand).copied().unwrap_or_default());

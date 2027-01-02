@@ -9,7 +9,7 @@ use std::sync::Arc;
 use bimcraft_core::engine::Session;
 use bimcraft_core::graphics::{self, ANNOTATION, MODEL};
 use bimcraft_core::ids::Id;
-use bimcraft_core::model::{Element, Model};
+use bimcraft_core::model::Model;
 use serde_json::json;
 
 use crate::views::ViewKind;
@@ -102,7 +102,7 @@ pub fn shadow(base: &Arc<Model>, kind: ViewKind, temp: &Temp) -> Result<Arc<Mode
     if !temp.active() {
         return Ok(Arc::clone(base));
     }
-    let drawn = |id: &Id| base.elements.get(*id).is_some_and(|e| graphics::draws(base, e));
+    let drawn = |i: &Id| graphics::draws_in(base, id, *i);
     let mut p = json!({
         "view": view,
         "hide_elements": temp.elements.iter().copied().filter(drawn).collect::<Vec<_>>(),
@@ -125,14 +125,14 @@ pub fn shadow(base: &Arc<Model>, kind: ViewKind, temp: &Temp) -> Result<Arc<Mode
             .filter_map(|(g, _)| base.elements.id(g))
             .filter(|i| drawn(i) && !temp.elements.contains(i))
             .collect();
-        // Each of them, and each element of a category hidden, in magenta.
+        // Each of them, and each element of a category hidden (the view's section box of its own), in magenta.
         let paint = json!({"projection": {"color": REVEALED}, "cut": {"color": REVEALED}});
         // Hidden with its own category, or with `component`, which an older project may say of all of them.
-        let hidden_whole = |e: &Element| {
-            let c = graphics::category_of(base, e);
-            cats.contains(&c) || (graphics::COMPONENTS.contains(&c) && cats.contains(&graphics::COMPONENT))
+        let hidden_whole = |i: &Id| {
+            graphics::category_in(base, id, *i)
+                .is_some_and(|c| cats.contains(&c) || (graphics::COMPONENTS.contains(&c) && cats.contains(&graphics::COMPONENT)))
         };
-        let by_category = base.elements.iter().filter(|(_, e)| hidden_whole(e)).map(|(i, _)| *i);
+        let by_category = base.elements.keys().copied().filter(hidden_whole);
         if !cats.is_empty() {
             p["show"] = json!(cats);
         }
@@ -188,6 +188,16 @@ impl Views {
     /// Whether `kind` is drawn other than as the project says.
     pub fn active(&self, kind: ViewKind) -> bool {
         self.get(kind).is_some_and(Temp::active)
+    }
+
+    /// The model `kind` was last drawn from, while neither `base` nor what the view hides for now has changed since: what
+    /// [`Views::model`] keeps, else `base`.
+    pub fn drawn<'a>(&'a self, base: &'a Arc<Model>, kind: ViewKind) -> &'a Arc<Model> {
+        let temp = self.get(kind).filter(|t| t.active());
+        match &self.made {
+            Some(m) if m.kind == kind && temp == Some(&m.temp) && Arc::ptr_eq(&m.base, base) => &m.model,
+            _ => base,
+        }
     }
 
     /// The model `kind` is drawn from: `base`, or the copy of it with what the view hides for now. An error (a hide the project's

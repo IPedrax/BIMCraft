@@ -1,0 +1,22 @@
+{
+ "code": "jp-steel",
+ "discipline": "structural",
+ "name": "Japan (JIS G 3192)",
+ "edition": "2014",
+ "region": "Japan",
+ "note": "Holds only which lists of standard steel sections a project picks from; nothing else of the code is here, so every other section is the library's and says so.",
+ "sections": {
+  "steel": {
+   "lists": [
+    "JP"
+   ],
+   "sections": []
+  }
+ },
+ "sources": {
+  "steel": "H sections of JIS G 3192:2014"
+ },
+ "kinds": {
+  "steel": "practice"
+ }
+}

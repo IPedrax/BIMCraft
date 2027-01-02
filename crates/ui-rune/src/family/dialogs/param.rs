@@ -28,13 +28,15 @@ pub(super) const GROUP_PICK: usize = 3;
 pub(super) const SHARED_PICK: usize = 4;
 
 /// Every kind a parameter may be, in the order the dialog offers them.
-pub(super) const KINDS: [Kind; 14] = [
+pub(super) const KINDS: [Kind; 16] = [
     Kind::Length,
     Kind::Number,
     Kind::Integer,
     Kind::Angle,
     Kind::Area,
     Kind::Volume,
+    Kind::Power,
+    Kind::Airflow,
     Kind::YesNo,
     Kind::Text,
     Kind::Url,
@@ -67,7 +69,7 @@ pub(super) fn text_value(kind: Kind, s: &str, who: &str) -> Result<Option<Value>
         Kind::MultilineText => json!(multiline(s).map_err(|why| format!("{who}: {why}"))?),
         Kind::Currency => json!(Currency::parse(s).map_err(|why| format!("{who}: {why}"))?),
         Kind::YesNo => json!(matches!(s, "1" | "true" | "yes" | "Yes")),
-        Kind::Length | Kind::Number | Kind::Angle | Kind::Integer | Kind::Area | Kind::Volume => {
+        Kind::Length | Kind::Number | Kind::Angle | Kind::Integer | Kind::Area | Kind::Volume | Kind::Power | Kind::Airflow => {
             json!(s.parse::<f64>().ok().filter(|x| x.is_finite()).ok_or_else(|| tf("{}: `{}` isn't a number", &[who, s]))?)
         }
     }))

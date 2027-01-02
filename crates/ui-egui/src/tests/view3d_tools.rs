@@ -505,3 +505,32 @@ fn wall_sweep_places_on_the_face_an_elevation_or_a_section_shows_where_the_curso
     assert!((w.sweeps[0].height - 2000.0).abs() < 50.0, "{}", w.sweeps[0].height);
     assert_eq!(w.sweeps[0].face, bimcraft_core::walls::sweeps::SweepFace::Interior);
 }
+
+/// Issue 1259's fault, in the 3D view: a view wider than the largest picture was drawn with its picture stretched under grips and
+/// picks that weren't.
+#[test]
+fn a_3d_view_wider_than_the_largest_picture_picks_and_draws_where_its_picture_shows() {
+    let mut h = app(BOX);
+    h.input_mut().max_texture_side = Some(8192);
+    h.set_pixels_per_point(2.0);
+    press(&mut h, "Default 3D View");
+    h.run();
+    // Where the walls' corner stands from the view's middle, in points; and that the picture fills the view, pixel for pixel.
+    let seen = |h: &Harness<BimApp>| {
+        let o = &h.state().orbit;
+        let (cam, rect) = (o.camera.unwrap(), o.rect);
+        assert!(cam.width <= bimcraft_core::view3d::MAX_SIDE, "{}", cam.width);
+        assert!((cam.width as f32 / o.ppp - rect.width()).abs() <= 1.0, "{} at {} in {rect:?}", cam.width, o.ppp);
+        assert!((cam.height as f32 / o.ppp - rect.height()).abs() <= 1.0, "{} at {} in {rect:?}", cam.height, o.ppp);
+        h.state().screen3([8000.0, 0.0, 3000.0]) - rect.center()
+    };
+    let narrow = seen(&h);
+    h.set_size(vec2(3400.0, 800.0));
+    h.run();
+    assert!(h.state().orbit.rect.width() * 2.0 > 4096.0, "wide enough to try it");
+    let wide = seen(&h);
+    assert!((wide - narrow).length() < 1.0, "the model keeps its size on screen: {narrow:?}, then {wide:?}");
+    h.set_size(vec2(1280.0, 800.0));
+    h.run();
+    assert!((seen(&h) - narrow).length() < 1.0, "and comes back to it");
+}

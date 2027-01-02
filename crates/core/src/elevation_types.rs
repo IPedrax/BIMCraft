@@ -69,8 +69,10 @@ impl ElevationFormat {
     /// A height in mm as the label reads it: the type's units and places, else the project's, signed as `signs` says.
     pub fn text(&self, mm: f64, project: Units, project_decimals: Option<u8>, signs: &Signs) -> String {
         let units = self.units.unwrap_or(project);
-        let decimals = self.decimals.or(project_decimals);
-        crate::dims::signed(units, decimals, signs, mm)
+        // A metric project's places are no fraction of an inch: a label in inches there shows sixteenths.
+        let fractions = |u: Units| matches!(u, Units::Inches | Units::FeetInches);
+        let projects = project_decimals.filter(|_| !fractions(units) || fractions(project));
+        crate::dims::signed(units, self.decimals.or(projects), signs, mm)
     }
 }
 
@@ -383,6 +385,16 @@ mod tests {
         assert_eq!(f.text(3600.0, Units::Millimetres, Some(0), &Signs::default()), "+3.600");
         let f = ElevationFormat { units: None, decimals: None };
         assert_eq!(f.text(3600.0, Units::Metres, Some(3), &Signs::default()), "+3.600");
+    }
+
+    #[test]
+    fn a_height_in_inches_is_to_the_fraction_the_project_shows() {
+        let text = |units, project, decimals| ElevationFormat { units, decimals: None }.text(50.0, project, decimals, &Signs::default());
+        assert_eq!(text(None, Units::FeetInches, Some(3)), "+0'-2\"");
+        assert_eq!(text(None, Units::FeetInches, None), "+0'-1 15/16\"");
+        // Its own feet and inches in a project in metres, whose three places are not eighths of an inch.
+        assert_eq!(text(Some(Units::FeetInches), Units::Metres, Some(3)), "+0'-1 15/16\"");
+        assert_eq!(text(Some(Units::Inches), Units::FeetInches, Some(3)), "+2\"");
     }
 
     #[test]

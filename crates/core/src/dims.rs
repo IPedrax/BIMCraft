@@ -263,7 +263,8 @@ pub struct DimensionType {
     /// Its own units, else the project's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub units: Option<Units>,
-    /// Places after the point, in mm, cm, m or decimal feet; else as the units show them.
+    /// Places after the point, in mm, cm, m or decimal feet; in inches and feet and inches, binary places: 0 a whole inch, 3 an
+    /// eighth, 4 and more a sixteenth. Else as the units show them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decimals: Option<u8>,
     #[serde(default = "radius_symbol")]
@@ -419,7 +420,7 @@ impl DimensionType {
 
     /// The size of each of `count` steps `each` long, with one more decimal place than a length shows, where the size as
     /// shown times the count isn't what they are together: 9 risers of 176.47 in 1588 read 176.5. None where it is, and in
-    /// inches, which show sixteenths.
+    /// inches, which show fractions.
     pub fn step_length(&self, project: Units, project_decimals: Option<u8>, count: u32, each: f64) -> Option<String> {
         let units = self.units.unwrap_or(project);
         let own = if self.units.is_some() { self.decimals } else { self.decimals.or(project_decimals) };
@@ -438,7 +439,8 @@ impl DimensionType {
     }
 }
 
-/// A length in `units`, to `decimals` places after the point in mm, cm, m or decimal feet; else as the units show it.
+/// A length in `units`, to `decimals` places after the point in mm, cm, m or decimal feet, or to that binary fraction of an
+/// inch in inches and feet and inches, as a project's ([`Units::length_to`]); else as the units show it.
 pub fn rounded(units: Units, decimals: Option<u8>, mm: f64) -> String {
     let Some(places) = decimals else { return units.length(mm) };
     let (per, mark) = match units {
@@ -446,8 +448,7 @@ pub fn rounded(units: Units, decimals: Option<u8>, mm: f64) -> String {
         Units::Centimetres => (10.0, ""),
         Units::Metres => (1000.0, ""),
         Units::Feet => (304.8, "'"),
-        // Inches and feet and inches round to sixteenths.
-        Units::Inches | Units::FeetInches => return units.length(mm),
+        Units::Inches | Units::FeetInches => return units.length_to(mm, Some(places)),
     };
     let x = mm / per;
     let k = 10f64.powi(i32::from(places));

@@ -720,6 +720,7 @@ fn rings_of(e: &Element) -> Option<Rings<'_>> {
         Element::Ceiling(c) => (&c.boundary, vec![("opening", &c.openings)]),
         Element::Roof(r) if r.extrusion.is_none() => (&r.boundary, vec![("courtyard", &r.courtyards), ("opening", &r.openings)]),
         Element::Shaft(s) => (&s.boundary, Vec::new()),
+        Element::Creeper(x) => (&x.boundary, vec![("opening", &x.openings)]),
         _ => return None,
     };
     Some(Rings { boundary, holes })
@@ -2106,7 +2107,7 @@ mod command_tests {
         // A wall has no boundary.
         let w = run(&mut s, "wall", json!({"points": [[0, 0], [1000, 0]]}))["ids"][0].clone();
         let e = s.execute("edit_boundary", &json!({"id": w, "sketch": with_hole()})).unwrap_err();
-        assert!(e.contains("floor, a ceiling, a roof's footprint, a shaft or a filled region"), "{e}");
+        assert!(e.contains("floor, a ceiling, a roof's footprint, a shaft, a creeper or a filled region"), "{e}");
     }
 
     #[test]

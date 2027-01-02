@@ -69,6 +69,9 @@ pub(crate) enum Action {
     EditSlopes,
     /// The rooms the tags selected name, selected instead: a room with a tag has no label of its own to click.
     SelectRoom,
+    /// The framing systems the beams and the framing members selected are in, selected instead: a system has nothing of its own
+    /// to click but its members.
+    SelectFramingSystem,
     /// Tags' leaders bent, straight again.
     StraightenLeader,
     /// Tags' leaders ended elsewhere, on what they name again.
@@ -78,6 +81,13 @@ pub(crate) enum Action {
     SelectInstances(InstanceScope),
     HideElement,
     HideCategory,
+    /// What of the selection the view hides, picked while Reveal Hidden Elements draws it: shown in the view again.
+    UnhideElement,
+    UnhideCategory,
+    /// Override: the item that opens the list of the two below.
+    Override,
+    /// Layers of its own for the element selected, from a phase on.
+    OverrideLayers,
     OverrideGraphics,
     CreateGroup,
     Ungroup,
@@ -85,6 +95,8 @@ pub(crate) enum Action {
     EditGroup,
     /// The sides of the dormer cut selected, picked again.
     EditDormerCut,
+    /// Align Material: a face of the selection, and where its picture and pattern start on it.
+    AlignMaterial,
     /// The members selected excluded from their groups, or every excluded member of the groups selected back.
     ExcludeMember,
     RestoreExcluded,
@@ -121,6 +133,9 @@ pub(crate) enum Action {
     DeleteWitnessLine,
     /// Of a curtain wall's mullion picked: every mullion along its grid.
     SelectAlongGrid,
+    /// Of a run of trusses: the one under the pointer by itself, a run on each side; and a run for each of their shapes (`truss_split`).
+    SplitTruss,
+    SplitTrussShapes,
     /// Change Base Level: the selection put on a level where it stands (`change_level`). `None` is the item that opens the
     /// list of levels; `Some` the level picked from it.
     ChangeLevel(Option<bimcraft_core::model::Id>),
@@ -164,6 +179,7 @@ impl Action {
             Action::ChangeKeynote => msg!("Change Keynote…"),
             Action::EditSlopes => msg!("Edit Slopes"),
             Action::SelectRoom => msg!("Select Room"),
+            Action::SelectFramingSystem => msg!("Select Framing System"),
             Action::StraightenLeader => msg!("Straighten Leader"),
             Action::ReattachLeader => msg!("Reattach Leader"),
             Action::PickNewHost => msg!("Pick New Host"),
@@ -173,11 +189,16 @@ impl Action {
             Action::SelectInstances(InstanceScope::Project) => msg!("In Entire Project"),
             Action::HideElement => "Hide Element",
             Action::HideCategory => "Hide Category",
+            Action::UnhideElement => "Unhide Element",
+            Action::UnhideCategory => "Unhide Category",
+            Action::Override => msg!("Override"),
+            Action::OverrideLayers => msg!("Override Instance Layers"),
             Action::OverrideGraphics => "Override Graphics",
             Action::CreateGroup => msg!("Create Group"),
             Action::Ungroup => msg!("Ungroup"),
             Action::EditGroup => msg!("Edit Group"),
             Action::EditDormerCut => msg!("Edit Dormer Cut"),
+            Action::AlignMaterial => crate::align_material::TOOL,
             Action::ExcludeMember => msg!("Exclude"),
             Action::RestoreExcluded => msg!("Restore All Excluded"),
             Action::Delete => "Delete",
@@ -201,6 +222,8 @@ impl Action {
             Action::EditDimensionReferences => msg!("Edit Dimension References"),
             Action::DeleteWitnessLine => msg!("Delete Witness Line"),
             Action::SelectAlongGrid => msg!("Select Along Grid"),
+            Action::SplitTruss => msg!("Split Off This Truss"),
+            Action::SplitTrussShapes => msg!("Split Where the Shape Changes"),
             Action::Cut => msg!("Cut to Clipboard"),
             Action::CopyToClipboard => msg!("Copy to Clipboard"),
             Action::Paste => msg!("Paste"),
@@ -224,6 +247,9 @@ impl Action {
             Action::SelectAllInstances | Action::SelectInstances(InstanceScope::View) => Some("SA"),
             Action::HideElement => Some("EH"),
             Action::HideCategory => Some("VH"),
+            Action::UnhideElement => Some("EU"),
+            Action::UnhideCategory => Some("VU"),
+            Action::OverrideGraphics => Some("EO"),
             Action::CreateGroup => Some("GP"),
             Action::Ungroup => Some("UG"),
             Action::EditGroup => Some("GE"),
@@ -264,6 +290,10 @@ pub(crate) type Levels = Vec<(bimcraft_core::model::Id, String, bool)>;
 pub(crate) struct Lists {
     pub levels: Levels,
     pub recent: Vec<String>,
+    /// Why Override Instance Layers can't be chosen, if it can't.
+    pub no_layers: Option<String>,
+    /// Whether the view on screen has graphics to override.
+    pub graphics: bool,
 }
 
 /// The menu of `groups` on `response`'s right click; the item clicked goes to `chosen`. Free of the
@@ -319,6 +349,30 @@ pub(crate) fn menu_body(ui: &mut Ui, groups: &[Vec<Item>], lists: &Lists, chosen
                 });
                 continue;
             }
+            if item.action == Action::Override {
+                ui.menu_button(t(item.action.label()), |ui| {
+                    let layers = ui.add_enabled(lists.no_layers.is_none(), Button::new(t(Action::OverrideLayers.label())));
+                    let layers = match &lists.no_layers {
+                        Some(why) => layers.on_disabled_hover_text(why.as_str()),
+                        None => {
+                            layers.on_hover_text(t("Gives this element its own layers from a chosen phase on. Its type isn't changed."))
+                        }
+                    };
+                    if layers.clicked() {
+                        *chosen = Some(Action::OverrideLayers);
+                        ui.close();
+                    }
+                    let keys = crate::shortcuts::hint_for_label("Override Graphics by Element");
+                    let keys =
+                        if keys.is_empty() { Action::OverrideGraphics.shortcut().unwrap_or_default().into() } else { keys.join(", ") };
+                    let graphics = Button::new(t(Action::OverrideGraphics.label())).shortcut_text(keys);
+                    if ui.add_enabled(lists.graphics, graphics).clicked() {
+                        *chosen = Some(Action::OverrideGraphics);
+                        ui.close();
+                    }
+                });
+                continue;
+            }
             if item.action == Action::LevelHeads(None) {
                 ui.menu_button(t(item.action.label()), |ui| {
                     for heads in crate::levelheads::Heads::ALL {
@@ -337,7 +391,11 @@ pub(crate) fn menu_body(ui: &mut Ui, groups: &[Vec<Item>], lists: &Lists, chosen
             } else if let Some(keys) = item.action.shortcut() {
                 button = button.shortcut_text(keys);
             }
-            if ui.add_enabled(item.enabled, button).clicked() {
+            let mut r = ui.add_enabled(item.enabled, button);
+            if item.action == Action::SplitTrussShapes {
+                r = r.on_disabled_hover_text(t("Every truss in this row has the same shape"));
+            }
+            if r.clicked() {
                 *chosen = Some(item.action);
                 ui.close();
             }
@@ -350,7 +408,8 @@ impl BimApp {
     /// can (zooming, but not in a schedule).
     pub(crate) fn context_items(&self) -> Vec<Vec<Item>> {
         let some = !self.selection.is_empty();
-        let mut first = vec![Item::new(Action::Cancel, some || self.tool != Tool::Modify)];
+        let section_box = self.section_box_selected().is_some();
+        let mut first = vec![Item::new(Action::Cancel, some || section_box || self.tool != Tool::Modify)];
         if self.finishable() {
             first.insert(0, Item::new(Action::Finish, true));
         }
@@ -371,6 +430,14 @@ impl BimApp {
             && self.placed_view(*viewport).is_some()
         {
             groups.push(vec![Item::new(Action::EditOnSheet, self.edits_on_sheet(*viewport)), Item::new(Action::OpenPlaced, true)]);
+        }
+        // The section box selected: what of it the view can change is whether it is seen, and how.
+        if section_box {
+            groups.push(vec![
+                Item::new(Action::HideElement, true),
+                Item::new(Action::HideCategory, true),
+                Item::new(Action::OverrideGraphics, true),
+            ]);
         }
         if some {
             let m = &self.session.model;
@@ -393,6 +460,9 @@ impl BimApp {
                 if self.dormer_cut_in_hand().is_some() {
                     edits.push(Item::new(Action::EditDormerCut, true));
                 }
+                if self.can_align_material() && self.tool == Tool::Modify && self.sketch.is_none() {
+                    edits.push(Item::new(Action::AlignMaterial, true));
+                }
                 if family {
                     edits.push(Item::new(Action::EditFamily, self.family_in_hand().is_some()));
                 }
@@ -414,6 +484,10 @@ impl BimApp {
                 if self.selected_ceiling().is_some() && !matches!(self.tool, Tool::CeilingSlopes(_)) {
                     edits.insert(0, Item::new(Action::EditSlopes, self.can_edit_slopes()));
                 }
+                if let Some((here, shapes)) = self.trusses_to_split() {
+                    edits.insert(0, Item::new(Action::SplitTrussShapes, shapes));
+                    edits.insert(0, Item::new(Action::SplitTruss, here));
+                }
                 if self.keynote_selected().is_some() {
                     edits.insert(0, Item::new(Action::ChangeKeynote, true));
                 }
@@ -422,6 +496,9 @@ impl BimApp {
                 }
                 if !self.tagged_rooms(&self.selection).is_empty() {
                     edits.push(Item::new(Action::SelectRoom, true));
+                }
+                if self.selection.iter().any(|id| bimcraft_core::framing::beams::system_of(m, *id).is_some()) {
+                    edits.insert(0, Item::new(Action::SelectFramingSystem, true));
                 }
                 for (action, field) in [(Action::StraightenLeader, "leader_bend"), (Action::ReattachLeader, "leader_end")] {
                     if !self.led_tags(field).is_empty() {
@@ -489,8 +566,11 @@ impl BimApp {
                 groups.push(vec![
                     Item::new(Action::HideElement, true),
                     Item::new(Action::HideCategory, true),
-                    Item::new(Action::OverrideGraphics, true),
+                    Item::new(Action::Override, true),
                 ]);
+            } else if self.instance_layers_subject().is_ok() {
+                // A schedule's row: no graphics there, but its element may still take layers of its own.
+                groups.push(vec![Item::new(Action::Override, true)]);
             }
             // What stands on a level may go on another, where it is.
             if bimcraft_core::relevel::can_change_level(m, &self.selection) {
@@ -529,6 +609,20 @@ impl BimApp {
                 }
                 groups.push(items);
             }
+        }
+        // What the view hides of the selection comes back, as from the ribbon: each only where it would show something.
+        // A dependent view's graphics are its parent's, and changed there.
+        let (elements, hidden_groups, categories) =
+            if self.graphic_view().is_some() { self.hidden_selection() } else { Default::default() };
+        let mut unhide = Vec::new();
+        if !elements.is_empty() || !hidden_groups.is_empty() {
+            unhide.push(Item::new(Action::UnhideElement, true));
+        }
+        if !categories.is_empty() {
+            unhide.push(Item::new(Action::UnhideCategory, true));
+        }
+        if !unhide.is_empty() {
+            groups.push(unhide);
         }
         // The clipboard: the selection to it, and it pasted here (by hand, else to the same place).
         if matches!(
@@ -606,6 +700,14 @@ impl BimApp {
             }
             Action::EditSlopes => self.edit_ceiling_slopes(),
             Action::SelectRoom => self.selection = self.tagged_rooms(&self.selection),
+            Action::SelectFramingSystem => {
+                let m = &self.session.model;
+                let of = self.selection.iter().filter_map(|id| bimcraft_core::framing::beams::system_of(m, *id));
+                let systems: std::collections::BTreeSet<_> = of.collect();
+                if !systems.is_empty() {
+                    self.selection = systems.into_iter().collect();
+                }
+            }
             Action::StraightenLeader | Action::ReattachLeader => {
                 let field = if action == Action::StraightenLeader { "leader_bend" } else { "leader_end" };
                 self.run("modify", json!({"ids": self.led_tags(field), field: null}));
@@ -614,10 +716,15 @@ impl BimApp {
             Action::SelectInstances(scope) => self.select_instances(serde_json::json!({"ids": self.selection}), scope),
             Action::HideElement => self.hide_selection(false),
             Action::HideCategory => self.hide_selection(true),
+            Action::UnhideElement => self.unhide_selection(false),
+            Action::UnhideCategory => self.unhide_selection(true),
+            Action::Override => {}
+            Action::OverrideLayers => self.instance_layers_asked = self.instance_layers_subject().ok(),
             Action::OverrideGraphics => self.override_selection(),
             Action::CreateGroup => self.create_group(),
             Action::Ungroup => self.ungroup(),
             Action::EditGroup => self.edit_group(),
+            Action::AlignMaterial => self.align_material(),
             Action::EditDormerCut => {
                 if let Some(id) = self.dormer_cut_in_hand() {
                     self.edit_dormer_cut(id);
@@ -634,6 +741,8 @@ impl BimApp {
             }
             Action::WorkPlane => self.open_work_plane(),
             Action::SelectAlongGrid => self.select_along_grid(),
+            Action::SplitTruss => self.split_trusses(false),
+            Action::SplitTrussShapes => self.split_trusses(true),
             Action::ResetCrop => self.uncrop_pictures(),
             Action::ReloadCad => {
                 for cad in self.linked_cads() {
@@ -772,7 +881,8 @@ impl BimApp {
     /// What the menu's lists say now.
     pub(crate) fn menu_lists(&self) -> Lists {
         let recent = self.recent_tools.iter().filter_map(|tool| self.place_title(tool)).map(|name| t(name).to_string()).collect();
-        Lists { levels: self.level_choices(), recent }
+        let no_layers = self.instance_layers_subject().err();
+        Lists { levels: self.level_choices(), recent, no_layers, graphics: self.graphic_view().is_some() }
     }
 
     /// The menu on a view's `response`, doing what's chosen from it.

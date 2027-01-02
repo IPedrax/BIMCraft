@@ -288,6 +288,7 @@ fn paint(
                         continue;
                     }
                     let c = color(*c, true);
+                    let c = Color { a: c.a * f32::from(part.alpha()) / 255.0, ..c };
                     // Ordinary fills are independent polygons; lettering and compound patterns are non-zero fills, with counters.
                     if matches!(part, Part::Text | Part::Picture) || (*part == Part::LinePattern && rings.len() > 1) {
                         for tri in bimcraft_core::text::triangles(rings) {

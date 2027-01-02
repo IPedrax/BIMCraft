@@ -12,6 +12,7 @@ use krilla::destination::XyzDestination;
 use krilla::geom::{PathBuilder, Point, Rect, Size, Transform};
 use krilla::image::{BitsPerComponent, CustomImage, Image, ImageColorspace};
 use krilla::metadata::{DateTime, Metadata};
+use krilla::num::NormalizedF32;
 use krilla::outline::{Outline, OutlineNode};
 use krilla::page::PageSettings;
 use krilla::paint::{Fill, FillRule, LineCap, LineJoin, Stroke, StrokeDash};
@@ -228,6 +229,11 @@ impl CustomImage for Pixels {
     }
 }
 
+/// Channel `c` of a colour `a` opaque (0 to 255) as it is on white.
+fn over_white(c: u8, a: u8) -> u8 {
+    ((u16::from(c) * u16::from(a) + 255 * (255 - u16::from(a))) / 255) as u8
+}
+
 /// RGBA pixels as an image: their alpha kept where any isn't opaque, unless `opaque` asks it laid on white (PDF/A-1 has
 /// nothing see-through). None when the pixels aren't as many as the size says.
 fn image(width: u32, height: u32, rgba: &[u8], opaque: bool) -> Option<Image> {
@@ -237,7 +243,6 @@ fn image(width: u32, height: u32, rgba: &[u8], opaque: bool) -> Option<Image> {
     }
     let pixels = rgba.as_chunks::<4>().0;
     let clear = clear(rgba);
-    let over_white = |c: u8, a: u8| ((u16::from(c) * u16::from(a) + 255 * (255 - u16::from(a))) / 255) as u8;
     let rgb: Vec<u8> = if clear && opaque {
         pixels.iter().flat_map(|[r, g, b, a]| [over_white(*r, *a), over_white(*g, *a), over_white(*b, *a)]).collect()
     } else {
@@ -347,7 +352,13 @@ fn draw(surface: &mut Surface, d: &Drawing, place: Option<Place>, opaque: bool) 
                 let rings: Vec<&[(f32, f32)]> = rings.iter().map(Vec::as_slice).collect();
                 let Some(path) = path(&rings, true) else { continue };
                 surface.set_stroke(None);
-                surface.set_fill(Some(Fill { paint: colour(*color).into(), rule: FillRule::NonZero, ..Fill::default() }));
+                // A page with nothing see-through has it in the colour it is on white.
+                let (color, alpha) = match d.alpha(i) {
+                    a if opaque => (Rgb(over_white(color.0, a), over_white(color.1, a), over_white(color.2, a)), 255),
+                    a => (*color, a),
+                };
+                let opacity = NormalizedF32::new(f32::from(alpha) / 255.0).unwrap_or(NormalizedF32::ONE);
+                surface.set_fill(Some(Fill { paint: colour(color).into(), rule: FillRule::NonZero, opacity }));
                 surface.draw_path(&path);
             }
             Prim::Line { pts, width, color, dash, closed } => {

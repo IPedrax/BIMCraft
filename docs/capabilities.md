@@ -60,6 +60,13 @@ How do I make floors, ceilings and shafts from a boundary or a sketch, and chang
 - Commands: `floor`, `floor_composition`, `ceiling`, `ceiling_composition`, `sketch`, `shaft`, `close_shaft`, `edit_boundary`, `room_finish`
 - Docs: `docs/areas/levels-walls-roofs.md`
 
+## parts
+
+How do I take a wall, floor, ceiling or roof apart into its layers, and measure and schedule each one?
+
+- Commands: `create_parts`, `part`, `parts`, `schedule`
+- Docs: `docs/areas/parts.md`, `docs/areas/schedules.md`
+
 ## roofs
 
 How do I make a roof with its soffits, fascias, gutters and dormers?
@@ -111,9 +118,9 @@ How do I analyse a terrain's slopes and where its rain runs?
 
 ## planting
 
-How do I place plants, hedges and planting areas from a plant database?
+How do I place plants, hedges, creepers and planting areas from a plant database?
 
-- Commands: `plant`, `planting_area`, `plant_search`, `plant_database`, `plant_database_import`, `plant_database_export`, `scatter`, `hedge`, `number`
+- Commands: `plant`, `planting_area`, `plant_search`, `plant_database`, `plant_database_import`, `plant_database_export`, `scatter`, `hedge`, `creeper`, `number`
 - Docs: `docs/areas/planting.md`
 
 ## surroundings
@@ -127,7 +134,7 @@ How do I bring in OpenStreetMap's buildings, elevation data or a LandXML survey?
 
 How do I model columns, beams, footings and framing?
 
-- Commands: `column`, `structural_column`, `beam`, `member_composition`, `footing`, `strip_footing`, `frame`, `framing`, `framing_system`, `framing_members`, `framing_member`, `unframe`, `timber_framing`, `column_schedule`, `load_points`
+- Commands: `column`, `structural_column`, `beam`, `member_composition`, `footing`, `strip_footing`, `frame`, `framing`, `framing_system`, `framing_members`, `framing_member`, `unframe`, `timber_framing`, `truss`, `truss_split`, `column_schedule`, `load_points`
 - Docs: `docs/areas/structure-and-mep.md`
 
 ## reinforcement
@@ -143,6 +150,13 @@ How do I draw pipes and ducts and size water, drains, vents, storm drains and hy
 
 - Commands: `pipe`, `duct`, `network`, `water_size`, `reservoir_size`, `drain_size`, `vent_size`, `storm_size`, `hydrant_size`, `carrier_fill`
 - Docs: `docs/areas/structure-and-mep.md`
+
+## hangers
+
+How do I hang ducts, pipes, trays and units from the structure over them, and find what nothing holds?
+
+- Commands: `hanger`
+- Docs: `docs/areas/hvac.md`
 
 ## routing
 
@@ -169,7 +183,7 @@ How do I draw wiring, set up boards and circuits, and check their protection and
 
 How do I choose the building codes a project follows, read their rules and check the model?
 
-- Commands: `building_code`, `building_code_import`, `building_code_export`, `code_rules`, `code_check`, `site_climate`
+- Commands: `building_code`, `building_code_import`, `building_code_export`, `code_rules`, `code_check`, `site_climate`, `steel_library`
 - Docs: `docs/areas/building-codes.md`
 
 ## families
@@ -190,7 +204,7 @@ How do I change, rename, delete or purge types, and find what uses one?
 
 How do I set materials, colours and paint?
 
-- Commands: `material`, `material_priorities`, `materials_used`, `standard_color`, `paint`
+- Commands: `material`, `material_priorities`, `materials_used`, `standard_color`, `paint`, `align_material`
 - Docs: `docs/areas/materials.md`, `docs/areas/material-priorities.md`
 
 ## parameters
@@ -232,7 +246,7 @@ How do I dimension a drawing, hold a dimension and note heights, slopes and coor
 
 How do I write text and draw detail lines, filled regions and patterns?
 
-- Commands: `text`, `text_type`, `find_replace`, `check_spelling`, `spelling_words`, `detail_line`, `line_style`, `line_pattern`, `make_line_pattern`, `linework`, `convert_lines`, `convert_spline`, `join_polyline`, `explode`, `filled_region`, `filled_region_type`, `fill_pattern`, `make_fill_pattern`, `align_pattern`, `rotate_pattern`, `move_pattern`, `import_fill_patterns`, `export_fill_patterns`
+- Commands: `text`, `text_type`, `find_replace`, `check_spelling`, `spelling_words`, `detail_line`, `line_style`, `line_pattern`, `make_line_pattern`, `linework`, `convert_lines`, `convert_spline`, `join_polyline`, `explode`, `filled_region`, `filled_region_type`, `fill_pattern`, `make_fill_pattern`, `align_pattern`, `rotate_pattern`, `move_pattern`, `align_material`, `import_fill_patterns`, `export_fill_patterns`
 - Docs: `docs/areas/views-and-graphics.md`, `docs/areas/detail-items.md`
 
 ## views
@@ -246,7 +260,7 @@ How do I make sections, elevations, callouts and 3D views, and set what they sho
 
 How do I lay out sheets with their title blocks, views and revisions?
 
-- Commands: `sheet`, `title_block`, `place`, `viewport_type`, `revisions`, `revision`, `sheet_revisions`, `revision_move`, `revision_merge`, `revision_delete`, `revision_numbering`, `revision_system`, `revision_settings`, `print_set`
+- Commands: `sheet`, `title_block`, `place`, `viewport_type`, `revisions`, `revision`, `revision_cloud`, `element_revision`, `sheet_revisions`, `revision_move`, `revision_merge`, `revision_delete`, `revision_numbering`, `revision_system`, `revision_settings`, `print_set`
 - Docs: `docs/areas/views-and-graphics.md`, `docs/areas/revisions.md`
 
 ## browser
@@ -274,7 +288,7 @@ How do I group elements and repeat the group?
 
 How do I move, copy, array, mirror, trim, split or delete elements?
 
-- Commands: `modify`, `move`, `copy`, `copy_to_clipboard`, `cut_to_clipboard`, `paste`, `rotate`, `mirror`, `scale_elements`, `align`, `array`, `edit_array`, `offset`, `corner`, `trim_extend`, `split`, `fillet`, `vertex`, `match_properties`, `pin`, `unpin`, `delete`, `undo`, `redo`
+- Commands: `modify`, `move`, `copy`, `copy_to_clipboard`, `cut_to_clipboard`, `paste`, `rotate`, `mirror`, `scale_elements`, `align`, `array`, `edit_array`, `offset`, `corner`, `trim_extend`, `split`, `split_segments`, `fillet`, `vertex`, `match_properties`, `pin`, `unpin`, `delete`, `undo`, `redo`
 - Docs: `docs/areas/arrays.md`, `docs/areas/copy-paste.md`
 
 ## finding

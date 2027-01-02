@@ -45,7 +45,10 @@ is the run it was drawn for, as [levels, walls and roofs](levels-walls-roofs.md)
 carry one (`Model::check`). In plan (`render::stands`) a footing or a run
 hangs under the level it is drawn on, its top flush with the view's bottom, and is seen (`seen_below` allows `TOL` for these only,
 or a wall of the storey below would show in the plan above); through the cut plane it's cut; over it and under the view range's top
-it's dashed; a faint dashed centre line is drawn where it's seen or overhead, which is also where a click picks it. A structural column and an
+it's dashed; a faint dashed centre line is drawn where it's seen or overhead, which is also where a click picks it. At Coarse a beam
+is one line instead (`runs::one_line`), in a floor plan and a ceiling plan: its centre line from end to end, extended or cut back as
+its ends are, in the pen and colour of Beams in projection, solid where it is seen or cut and dashed where it is over a floor plan's
+cut plane. It has no outline, poché or faint centre line there, so lines meet where beams join; Medium and Fine draw the outline. A structural column and an
 isolated footing are `Column`s in their own categories (`Element::StructuralColumn`, `Element::Footing`; ask `Element::column()`,
 `Model::column_type(e)` and `column_outline(e)`, which take the element, not the column) with types of their own
 (`Types::structural_column`, `Types::footing`); a footing is laid down, its `height` its thickness and its `base_offset` putting its
@@ -374,6 +377,10 @@ The rules, in the wall's own frame (`s` along its location line from its start, 
   rough opening. An opening whose kings would run past the framed
   length or into an end or corner stud, overlap an opening framed before it along the wall, or leave no room for its header
   under the top plates or its sill over the bottom ones, is left unframed, and still no stud stands in its rough opening.
+- A rectangular step in an edited wall profile splits only the plates at the edge that changes. A stud stands against
+  the taller side of each step where it fits. The grid keeps its origin, and blocking and uprights respect the clear
+  height over their full width. Profiles with sloping sketch edges, holes, multiple spans at one station, too little
+  height for the plates and a stud, or a lap past the profile's end report that the untrimmed cut list needs review.
 - Plates follow the wall's base and top (`walls::profile`) along both faces of the structure layer, the higher base and the
   lower top of the two, so under a roof sloping across the wall (an eave wall) nothing rises out of the wall at its low face: a
   top attached to a roof sloping along it makes sloped top plates, a piece for each slope, each as thick square to its slope as
@@ -394,6 +401,9 @@ The rules, in the wall's own frame (`s` along its location line from its start, 
   wall's upper plate runs on over the side wall's structure to its far face, and the side wall's upper plate is cut round it
   (the piece past it keyed `top_plate/0/<piece>/<wall GUID>`), so the two walls are tied over the lower plate and nothing
   overlaps.
+- Where three single-layer framed walls end squarely together, the cross wall runs through to the farther structure face of the two opposing
+  arms, even if their axes are offset. Both arms butt against it on all plies. A cap meeting the end of the cross wall
+  does not cut a second gap in its upper plate as a side tee.
 - Where another wall ends on this one's side, `studs` puts a stud each side of its structure layer (else its whole thickness),
   backing for its end stud, unless it would stand in an opening or against another upright; no grid stud stands between the two.
 - Blocking is laid flat, as thick as a stud and as wide as the layer, centred at each height between neighbouring full-height
@@ -420,6 +430,12 @@ less room than a member's thickness there is no header, and the jacks run up to 
 past the wall's framed end, stand on a corner's or another opening's members, whose sill would be under the bottom plates or whose
 rough opening starts in the top plates (a clerestory over the wall's top) isn't framed, and the warning says which and why. A
 header cut to fit is said at the height it is cut to (a flat one's plies times its depth).
+
+An existing structural column can take the place of an unedited grid stud (`framing/posts.rs`). When a plain rectangular post
+contains the whole stud and shares the wall's phases and design option, the derived members and cut list leave that stud out.
+Moving or removing the post brings the stud back. The warning names the wall, member key and post. A partial intersection, a
+marked or resized stud, an end or backing stud, or a post with a profile or attachment instead leaves a warning to review the
+stud in place. A shared face alone is clear. This checks native post solids and does not generate posts or trim the plates.
 
 A framed wall's members are solids of the wall in the framing's material (`view3d.rs`), so a pick takes the wall and a section
 cuts them as it cuts any solid; each stays a piece of its own, never run together with the member beside it of the same material:
@@ -455,14 +471,23 @@ the framing type. OK frames every wall of the type in one step. Beside
 Framing a button opens the framing type's own Type Properties (the wall type as picked applied first; OK frames the wall type
 with the framing type shown, a copy made there included), where every field is typed or picked (spacing, thickness, plates, blocking heights and
 stock lengths as lengths parted by commas, layout, corner and tee, rough allowances, kings, jacks, sill plates and material) and
-Duplicate and Rename work as for any type. The headers are a table under Wall Openings (Up To, blank for any width; Header Depth;
+Duplicate and Rename work as for any type. One framing type frames walls, floors and roofs, so over the list its window has a tab
+for each (`framing_diagram::On`), and shows the settings, the roles of its sections and the picture of that one alone: Walls has
+Wall Openings and Wall Joins, Floors and Roofs each what builds them and what both share (Lap at Supports, Bridging Spacing, Trimmer
+and Header Plies). The window opens on what it was opened from (a wall's, a floor's or a roof's type or Properties, or a Framing
+System type), else on what uses it, else on Walls (`On::of`); OK gives it to the type it was opened from, and what a tab leaves out
+is saved as it was. Opened from a framing system whose contour follows the rule, with no framed floor under it, it has no tabs and
+only what a grid of joists takes (Spacing, Thickness, Depth, Layout, Material and a joist's section), its picture showing them cut at
+an opening with nothing round it, as they are laid. The headers are a table under Wall Openings (Up To, blank for any width; Header Depth;
 Plies; Flat), with Add Header and Delete. Beside the list stands the type's picture (`framing_diagram.rs`): a framed wall in
-elevation with a window and a door, each kind of member drawn where it stands and as the settings typed so far lay it out
+elevation with a window and a door, a floor in plan with an opening and a partition along its joists (`layout_floor`), or a gable
+roof in plan with an opening in it (`layout_roof`), each kind of member drawn where it stands and as the settings typed so far lay
+it out
 (`framing_diagram::layout`: the grid's spacing and layout, the plates', kings', jacks' and sill plates' counts, the header for each
 rough opening's width, the rough allowances, the blocking heights) on a 6 m wall (`framing_diagram::SCALE`), its members 1.75
 times as thick as they are so a 2x is no hairline, a 60 mm stud still thicker than a 38; the bottom plates run under the door's
 jacks, cut across its rough opening. Each kind is named in small text outside the wall, over or under it, a thin leader to one of
-its members (`framing_diagram::labels`, picked so they spread along the wall). A click on one, or on its name (or on an opening),
+its members (`framing_diagram::labels` and `plan_labels`, picked so they spread along it). A click on one, or on its name (or on an opening),
 lights the rows that build it in the list and scrolls to them (`typeprops::Table::light`). A floor's and a roof's Properties keep Framing under
 Structural, and its Type Properties keep the same row under Construction, where it frames every floor or roof of the type unless the
 element's own Framing overrides it (`type {category: floor|roof, name, framing}`); as a wall's, it is picked only with a Structure
@@ -509,32 +534,90 @@ A framed wall counts its members' triangles in the 3D view's memory budget (`vie
 
 The framing `frame` and `framing` work out stays derived and is never stored, as the sections above say. Beside it there is an
 explicit layer for a plugin or a person who needs the members as elements of their own: `framing_members` makes an
-`Element::FramingMember` (category `structuralframing`, shown as Framing) for each spec, a rectangular member from `start` to
-`end` with one ply's `width` by `depth`, `plies` (side by side along `width_axis` or stacked along `depth_axis`), a `role`, an
+`Element::FramingMember` (category `structuralframing`, shown as Framing) for each spec. Each ply is solid rectangular stock.
+An unknown field on any member rejects the whole batch. The error names the member and the field. For beam types and profile
+fields such as `shape`, `web` and `flange`, it explains how to specify rectangular stock. This keeps a profiled joist's bounding
+box from being counted as solid material. Give `host`, `system` and `prune` on the batch and `params` on each member as needed.
+A member runs from `start` to `end` with one ply's `width` by `depth`, `plies` (as `plies_axis` specifies, side by side
+along `width_axis` or stacked along `depth_axis`), a `role`, an
 optional `host` and `system`, a `key`, a `material` and an optional `density`. Its length, volume and mass are derived; its
-width and depth directions are unit vectors square to its axis and to each other. Members with the same `key` are updated, ids
-and GUIDs kept; `prune` removes the ones a system's package no longer lists.
+width and depth directions are unit vectors square to its axis and to each other.
 
-A `FramingSystem` (category `framingsystem`) owns such members: a wall, a floor or a roof by `host`, a `path` for a system of
-beams, or neither for `manual`, with the `rule` it was generated by kept as data. `framing_system` makes or changes one;
+Bind an instance parameter to `framing` to use it in a member's `params`, for example
+`parameter {"name":"Notes","kind":"text","categories":["framing"]}`. These members have no type of their own.
+Both the command and parameter files read `Structural Framing`, `structuralframing` and `OST_StructuralFraming` as
+`beam` for standalone beams. The reply explains the choice. Parameter exports use `framing` for members, while
+`elements` still lists them under `structuralframing`. Updates by `key` preserve the member's id and GUID. Omitting `params` keeps
+its values, as does regenerating a system for every key it keeps. An explicit `params` replaces the map. The `prune` option
+removes members the system's package no longer lists.
+
+A tag can name a member by its own id (file format 94). It follows the midpoint and reads Section by default. A label or
+a tag type of `structuralframing` can read any of the member's schedule fields, including Length. With `orientation: "model"`
+the text follows the member in plan. An upright member has no plan direction. Updating a key keeps its tag, and pruning or
+regenerating a system removes tags of members that disappear. A pinned tag prevents that removal.
+
+Use `tag {category: "structuralframing"}` for the untagged members visible in a plan. The separate `category: "framing"`
+still names a framed host's calculated members. For older scripts, `structuralframing` without a type keeps that meaning
+when given framed hosts, roles or an attachment, or in a project without materialized members.
+
+A `FramingSystem` (category `framingsystem`) is one of two kinds, by its type: it lays beams of a beam type of the project's
+(`FramingSystemType::beam_type`, below), or it follows a Framing Rule (`framing_type`) and owns such members: a wall, a floor or a
+roof by `host`, a `path`, or neither for `manual`, with the `rule` it was generated by kept as data. A type is never both, and
+giving it one takes the other away. `framing_system` makes or changes one; for a system of a rule,
 `generate: true` takes a framed host's computed framing, else grids the system's `outline` or `envelope` at its spacing, so a
 `manual` system becomes real. The first and last members are always laid half a section plus the rule's offset inside the
-contour's edges, with the rest at spacing. Generated members are keyed `auto/…`: a later generate updates them, makes the
+contour's edges, with the rest at spacing, measured from where the rule's Layout says; an opening cuts them, and nothing is laid
+round it. Generated members are keyed `auto/…`: a later generate updates them, makes the
 missing ones and removes the stale ones, while hand-placed `manual/…` members stay. `Model::check` holds a system's member list
 and its members' system to each other, and `delete` on a system or its host takes the members with it.
 
+**Systems of beams** (`framing/beams.rs`) use the project's beam types for steel, concrete and timber. A system lays
+only the intermediate beams. Draw the two edge beams separately with Beam. They never belong to the system and remain in
+place when it is regenerated or deleted. `start` and `end` measure the insets from the contour in mm. Both default to zero.
+Neither limit receives a beam. For a 7200 mm span with the default 1200 mm spacing, the five axes run from 1200 to 6000 mm.
+With `spacing_rule` set to `fixed` (the default), `layout` measures the specified spacing from the start, end or centre.
+With `maximum`, the distance between the two limits is divided into the fewest equal spaces that satisfy the limit. A
+7200 mm span at a maximum of 1500 mm gives five spaces of 1440 mm and four intermediate beams. Properties shows the
+result as **Actual Spacing**. Holes leave this distribution unchanged.
+The `direction` is `x`, `y` or degrees from east. An instance's `rule` stores
+overrides only. Its `members` point to ordinary `Element::Beam` instances that participate in tags, schedules, quantities, views and IFC.
+
+A drawn system (`manual`) places beam tops at its `level` plus `offset`. A floor system (`joists`) places them under its host
+unless given a level (`stands_on`). Walls and rafters use Framing Rules. The beam layout follows the outer contour and any holes
+drawn in the system's own outline (`beams::lines`). Use **Edit Boundary** and draw a closed rectangle inside the outer loop.
+If the rectangle crosses two beams, it creates four individually editable beam segments in the same system. Adding a loop
+cuts existing beams where they stand and leaves earlier deletions intact (`beams::cut`). Changing the spacing lays the new
+axes around the same opening. Only the system is cut. The floor keeps its own openings, which never cut the system or add
+headers. You can also delete, move or shorten individual beams.
+
+After each command, `beams::keep` compares the layout before and after the edit (`beams::laid`). Changing the effective spacing
+restores all intermediate beams, even if the count stays the same. Changing the offsets, layout, direction or boundary
+can also redistribute the beams. `generate: true` explicitly rebuilds the series. Each rebuild (`beams::lay`) reuses beam IDs where
+possible to preserve tags and dimensions. One undo restores both the settings and the previous edits.
+
+Moving, rotating or mirroring a system as a whole preserves manual edits, as does changing its level or beam type
+(`beams::follow`). Changing the beam width leaves the axes fixed. Copying a system preserves its edits. A system
+copied without its floor stands on its own. `Model::check` restricts a beam to a single system. Files that hold one are of format 83.
+
 A system's contour is a simple polygon edited by the plan's contour tool (a click adds a point, Backspace takes the last one away,
 Enter or Finish closes it, Esc cancels) or by its eight plan grips. Both write it to the system (`outline`, or `envelope` for a grip)
-and lay its `auto/` members again inside the new contour; the Project Browser lists systems under `All > Framing Systems`, where an
-empty one can be selected. A Framing System Type holds only a required Framing Rule; its Type Properties show that rule with Edit,
-New and Delete, and the rule's window opens over it and returns to it on OK or Cancel. The rule itself carries the spacing,
+and lay its beams, or its `auto/` members, again inside the new contour; the Project Browser lists systems, with what they hold, under
+`All > Framing Systems`, where an
+empty one can be selected. A Framing System Type's Type Properties (`framing_system_type.rs`) have its Beam Type (its own window
+opened over this one by Edit Beam Type), Start Offset, Spacing, End Offset, Layout and Direction. A type that follows a Framing Rule has
+that rule with its Edit, New and Delete instead, and Made Of, which turns it to Beams. A window opened over it returns to it, as it was
+left, on OK or Cancel. Beside
+the rows stand a bay of its members in plan and in section, as typed so far. The rule itself carries the spacing,
 thickness, plates, headers, material, direction and a section per role; sections for systems are read from it first, the system's own
-rule fields filling what it leaves out. The Structure > Framing panel has **Frame**, **Framing System**, **Place Members** and
-**Members**. **Framing System** with nothing selected makes a manual system at once (of the project's Framing System Type, one made on
-its default Framing Rule if it has none), selects it and draws its contour with no dialog; Finish lays its members, and Cancel takes
-the system away. With a system selected it
-opens the system's dialog for its kind, host and rule; with a wall, a floor or a roof selected it opens the dialog for a new system on
-that host. A rule picked there brings its own spacing, thickness, depth, material and
+rule fields filling what it leaves out. A system's Properties have its Level and Offset and, where it lays beams, its own Beam
+Type, Start Offset, Spacing, End Offset, Layout and Direction, each By Type until set there; a beam's name its Framing System, a link, and Select
+Framing System on the right-click menu goes from a beam or a member to it. The Structure > Framing panel has **Frame**, **Framing System**, **Place Members** and
+**Members**. **Framing System** with nothing selected draws a new system's contour (of a Framing System Type that lays beams, one of
+the project's default beam type made if it has none) with no dialog; Finish makes the system on the plan's level and lays its beams, and Cancel leaves
+nothing. With a system selected it
+opens the system's dialog for its beams, or for its kind, host and rule; with a floor selected that has no framing of its own it opens
+the dialog for beams under it, and with a wall, a framed floor or a roof the one for a new system that takes the host's members. A rule
+picked there brings its own spacing, thickness, depth, material and
 direction, and saving the system's type or the rule itself copies the rule to every system that follows it and lays its members
 again, so a different rule changes what stands in them. Place Members
 opens the `framing_members` package as a table, prefilled from the selection; **Place by 2 Clicks** closes it and turns on the
@@ -660,10 +743,9 @@ file brings the floor back unframed, its beams, being the slab's parts, left out
 In the window, Frame acts on the selection's floors and roofs together (a wall among them opens its type instead, above), as one
 undo step, the status bar saying how many of each and the first warning (Warnings (n): …). A floor's Properties have Framing
 under Structural, and, once it is framed, Joist Direction (°), its `framing_angle`: blank is automatic (square to the longest edge), and
-clearing it returns to that. A framing type's Type Properties group its fields: Construction (Spacing, Thickness, Layout, which
-walls, floors and roofs share), Walls, Wall Openings, Wall Joins, Floors and Roofs (Lap at Supports, Bridging Spacing, Trimmer
-and Header Plies, Rim Joists and Eave Boards), Floors (Joists Under Partitions), Roofs (Ridge Board), Materials and Finishes,
-and Other (Stock Lengths).
+clearing it returns to that. A framing type's Type Properties, on their Floors tab, group its fields: Construction (Spacing,
+Thickness, Layout, which walls, floors and roofs share), Floors (Lap at Supports, Bridging Spacing, Trimmer and Header Plies, Rim
+Joists and Eave Boards, Joists Under Partitions), Materials and Finishes, Sections and Other (Stock Lengths).
 
 Not yet, for floors: sloped and shaped floors (refused); blocking over supports and at the rims; joist hangers and other
 connectors; cantilevers past a support (the joists end at the outline, wherever the supports are); splicing a joist between
@@ -789,8 +871,8 @@ roof back unframed, its shape from its own body: the members, being its parts, a
 
 In the window, Frame acts on the selection's roofs with its floors, as one undo step, the status bar saying how many of each and
 the first warning; a roof's Properties have Framing under Structural, as a floor's (no direction: its
-rafters run up its slopes), with the button to its Type Properties, where Floors and Roofs holds what both read (Lap at Supports,
-Bridging Spacing, Trimmer and Header Plies, Rim Joists and Eave Boards) and Roofs the Ridge Board.
+rafters run up its slopes), with the button to its Type Properties, which open on their Roofs tab: what a floor reads too (Lap at
+Supports, Bridging Spacing, Trimmer and Header Plies, Rim Joists and Eave Boards) and the Ridge Board.
 
 The acceptance test is the user's cabin (`framing_roof_tests.rs`, as its reference framing has it): a shed sloping 5 %, its low
 eave north at y 6658.65 and its high eave south 9760 along the slope, 8540 wide with 610 overhangs at the rakes, over framed 2x4
@@ -799,7 +881,7 @@ the high end: 22 lines of 38 x 235 rafters, each in the three pieces above, none
 rafters on the walls' top plates.
 
 Not yet, for roofs: hip and valley rafters (warned, with a beam along the line as the way round); birdsmouths and seat cuts (a
-rafter is a box with plumb ends, resting on the top plate's edge); collar ties, ceiling joists and rafter ties; trusses;
+rafter is a box with plumb ends, resting on the top plate's edge); collar ties, ceiling joists and rafter ties; (trusses are elements of their own: [Trusses](#trusses));
 lookouts and outriggers under a rake's overhang, and ladder blocking over a partition along the rafters; blocking over bearing
 walls and at the eaves; eave boards and edge rafters along a sloped slope's skewed edges (warned); a ridge beam that bears
 the rafters (the ridge board bears nothing); roofs by extrusion and shaped roofs (refused); a curved wall as a support; a
@@ -839,7 +921,75 @@ Lines ([views and graphics](views-and-graphics.md)). A framing type may carry `s
 gives (no table of species or design values is in the code): every tag and callout writes them after the size
 (`2x10 DF-L No.2 JOISTS @ 16" O.C.`). A header reads `(2) 2x10 HDR`: its plies, the `size` of the header rule it is (the rule the
 framing picked by the rough opening's width; a header cut to fit under the plates or edited reads as sawn) and the word HDR; `tag {category: framing, ids: [wall], roles: [header]}` tags a wall's headers. A beam's tag reads its
-type's name, as a Revit beam type names its size. A framing type's Type Properties has them as typed rows: Size under Construction, Species and Grade under Materials and Finishes, and a Header Size beside each header rule (blank, none: the section as sawn). Not yet: trusses.
+type's name, as a Revit beam type names its size. A framing type's Type Properties has them as typed rows: Size under Construction, Species and Grade under Materials and Finishes, and a Header Size beside each header rule (blank, none: the section as sawn).
+
+### Trusses
+
+A truss (`Element::Truss`, the `truss` command, `truss.rs`; tests in `truss_tests.rs`) is a line in plan from bearing to
+bearing, with a type; its pieces are worked out and never stored, as framing is. It is for drawing, scheduling and laying out:
+no loads, plates or design values are in it, and an engineer and the truss's maker design it. Wood is the first construction;
+what follows keeps wood and any later one (steel) apart only in the third step.
+
+- **The element.** `start` and `end` are the outside faces of its two bearings, so the line's length is its span. `level` and
+  `offset` give the height it bears at, the underside of its bottom chord. `attach_top` is the roof it takes its top from; with
+  none it is a plain gable `height` high from bearing to peak. `overhang` is how far its top chords run past each bearing, or none
+  for the roof's edge. `plies` stand side by side, as a girder's. The truss knows no wall: `truss::place::between` finds, once, as
+  it is placed, the walls' outside faces under its ends (of their cores where they have one: `on_walls`), the lowest roof that
+  covers it, and the height of its bearing (the tops of those walls, except of one attached to the roof; else the roof's base).
+- **The outline** (`truss/outline.rs`) is the truss seen from its side: the roof's underside along its line, read from the
+  roof's own slopes, so it breaks at each ridge, hip and valley the line crosses; the bearing; the heels and the overhangs.
+- **The layout** (`truss/layout.rs`) turns the outline into bars, each with a role (`TopChord`, `BottomChord`, `Web`,
+  `EndPost`) and a lasting key. The chords follow the outline; the webs are the truss family's ([truss families](families.md#truss-families)),
+  drawn once or in every panel. An end post stands where a heel is higher than a web is deep. The family's `Peak` is where the top is
+  highest, the middle of the level part under a flat top. A panel runs between two joints of the top (a bearing, a post, a bend) and
+  even divisions no longer than the type's `panel`; its 0 is its lower end, or under a level top its end toward the middle, which is
+  what makes a Howe's diagonals push and a Pratt's pull on both sides. Webs in one place are one; one into a heel with no post, or
+  along a post, is left out. Under a valley there are chords alone. A note says so, as it does of a web that is off a truss, or a
+  family with webs drawn once under a top with no single peak. A web's key is its GUID in the family, and in a panel which panel, counted from the
+  nearer end (`web/<guid>/s0`, `web/<guid>/e0`), so a longer truss, or another web in the family, doesn't rename those that stay.
+- **The pieces** (`truss/wood.rs`) are what is drawn: each bar as sawn lumber in one plane, its ends cut to what they meet (a
+  plumb cut at the peak, the bottom chord to the slope at the heel, webs to the chords and to each other). A section's `working`
+  line is a sawn piece's middle.
+
+Its tails run to the roof's edge unless `overhang_start` or `overhang_end` says how far; placed on walls, an end inside the
+roof, another wall between it and the edge, has none. `elements` gives those stored under these names and the ones it has as `tail_start` and `tail_end`. A line through a hip roof's peak, or a hair off it, has the two slopes
+either side: a stretch of top shorter than the chord is deep is folded into its bends. A heel lower than the top chord's plumb
+depth has a note with how far to raise that eave's plate offset.
+
+An edit is never refused because a truss no longer fits its roof: it is drawn as far as it can be, `elements` and Properties
+have a note that says what is wrong, and a command that leaves one so replies with `trusses`: `[{id, note}]`, which the window's
+status bar shows. When its roof is deleted, or `attach_top` is cleared, a truss keeps the height and the overhangs it had.
+
+A truss type (`type {category: truss}`) names a truss family and one of its types (`family`, `family_type`), and has a `panel`, the longest a repeated web's panel is, and a section each for its top chords, bottom chord and webs:
+`width`, `depth`, `size` (what a plan calls it), `material`, `species`, `grade` and `density`. New projects have one, `Fink 2x4`, and four families, `King Post Truss`, `Fink Truss`, `Howe Truss` and `Pratt Truss` (`truss/starters.rs`); a project from before trusses is given them with its first truss.
+
+Plans of its level draw each ply, its overhangs too, at its real width at the Fine detail level and as a line with a tick at
+each bearing at Coarse and Medium: dashed where it is over the plan's cut, or under a roof the plan sees from above. The 3D view and sections draw its pieces. What is worked out is kept
+(`Derived::truss`) until the truss, its roof, its type or its family's webs change, so turning the camera or editing something else rebuilds
+nothing. In Properties the tails are typed, blank for the roof's edge, and the height too while it is under no roof. A Trusses schedule has Span, Truss Height, the heels, the overhangs, Plies and Truss Notes; `elements` has a `cut_list`. IFC
+writes an `IfcElementAssembly` `TRUSS` with an `IfcMember` for each piece.
+
+In the window, **Structure > Framing > Truss** takes two clicks in a plan, wall to wall, and shows the truss itself before the
+second (`truss_ui.rs`). The Options Bar has its plies, the Type Selector its type, and Edit Type the truss family, with Edit Family beside it, and the sections.
+
+**A run of them** (`truss_run_tests.rs`) is one truss with a `run`, how far its last truss is from its line (to the left of start to
+end, less than 0 to the right), and a `spacing`: one every spacing from the line, and one at the end of the run in any case, as they
+are set (`Truss::stations`); a last one that would run into that stands against it, so none are farther apart than the spacing. `run: "walls"` finds that length once, as it is placed (`truss::place::along`): along the walls its ends are on,
+with those in line with them, to the outside faces of the walls at the corners, the trusses at the two ends flush with them; with no wall, the roof from edge to
+edge. Each is worked out under its own stretch of the roof (`truss::Laid`), so under a hip they differ as they are built; those alike share one
+shape, and an edit makes again only the shapes whose outline it changed. One there is no room for is left out, and a note says which, by number from the line.
+A run copied or mirrored keeps its roof, so off that roof all of it is left out until it is attached to another. What a truss maker counts
+is a shape, so a schedule has a row for each with its Count, `elements` each of the run's `kinds` with its own `cut_list`, and
+IFC an assembly for each truss, whose GlobalId is made of the element's and the truss's number, so a longer run renames none.
+
+`tag` with `span` calls a run out (`truss/callout.rs`): `(14) T1 TRUSSES @ 24" O.C.`, how many there are, their mark and spacing;
+with no mark `(14) ROOF TRUSSES @ 24" O.C.`. One truss is tagged by its mark, as any element. `truss_split` parts a run at one of its trusses, which is then by itself with a run
+each side (a girder, a gable end), or `at: "changes"` into a run for each stretch of one shape, so a hip's can each have a mark; a callout stays
+with the part it crosses most of. In the window the Options Bar's Lay Out has Along the Walls (what it starts with), At a Spacing (a third click says how far) and One Truss;
+the right-click menu of a run has Split Off This Truss and Split Where the Shape Changes, and Annotate's Framing Callout takes a run.
+
+Not yet: one truss of a run made different without splitting it; jacks and hip girders at a hip's end; scissor, attic and gable-end trusses; a truss carried by
+another; a family that sets the outline of a truss under no roof; bearing at the top chord; steel.
 
 ### Timber wall framing
 
@@ -859,10 +1009,117 @@ into the layer along `depth_axis`, and up. Repeating the query creates no projec
 A bay key names its vertical region and adjacent members. A placement whose bay disappears on a new query
 keeps its last intended position for conflict review. Outlet and niche placement are exercised as test consumers.
 
+## Columns' and beams' types: three kinds, and segments
+
+A column's (architectural or structural) or a beam's type is one of three kinds (`segments::Build`), the first choice Type
+Properties offers:
+
+1. **Rectangular or circular** (`width`, `depth`, `round`), with an optional `finish` {thickness, material} round it.
+2. **A standard steel section** (`profile`, a name of the [steel library](#the-steel-library), or a `shape` with its plates).
+3. **A custom family** (`family` {family, type}): one loaded into the project (of the column or the structural column category for
+   a column, of the beam category for a beam), drawn as it was modelled. It has no segments and no finish here; the
+   type's width and depth are the family's box.
+
+`segments.rs` holds them. A type of the first two kinds may be a **stack**: `segments: [{name?, width, depth, round | profile | shape…,
+material?, finish?, length?}, …]`, at most `MAX_SEGMENTS`, a column's from its base up and a beam's from its start on. The first
+one is the type's own section (`ColumnType`'s and `RunType`'s own fields, so everything that knew one section reads the first; its
+name is `segment_name`, the type's own being the library's); the rest are in `segments`. One with no name goes by its number. `length` 0 or left out shares equally what the segments with a length leave, and the last always takes
+the rest, so a stack fits any height. A stacked element is **one element**: one id, one mark, one row of a schedule, one IFC product.
+
+A column holds each segment's top itself, `segment_tops: [null | {level, offset?} | {height}, …]` on `column`,
+`structural_column` and `modify`: null as the type says, a level (the segment stretches when the level moves), or a height of its
+own. Tops never cross (`segments::joints`): a segment a level leaves no room for has no length, and isn't drawn, until the level
+moves back. The last segment ends at the column's own top.
+
+What draws, cuts, counts or measures one goes through `Model::member_parts(e)`: the element itself, or a copy for each segment
+with its `segment` set and its span its own, so a consumer that loops over the parts is right for both. `Model::column_size` is the
+box round every segment (snaps, alignment, dimensions); `segments_json` is what the element's JSON and Properties show.
+
+A **finish** lies outside the section and is no part of it: `width` and `depth` are the core's. It goes round a column and a round
+beam, and on a rectangular beam's sides and soffit, its top being bare for the slab. The layers one element is given by
+`member_composition` replace it. It is drawn in the subcategory Column Finish or Beam Finish
+(`columnfinish`, `structuralcolumnfinish`, `beamfinish`), under its category in Visibility/Graphics, and counted by
+`takeoff` in its own material. **Reinforcement goes into the core**: `reinforce` measures its cover from the core's faces, never the
+finish's. In a stacked host each segment of a plain section is armed, or the one `segment` (from 1) names; a steel segment takes no bars.
+
+IFC writes one `IfcColumn` or `IfcBeam` with a solid a segment (`ifc/members.rs`) and the type and the tops in the property set
+`BIMCraft_Member`, from which BIMCraft reads the stack back; another program sees its solids and quantities. A family's member
+comes back as a plain section.
+
+In the desktop: `ui-egui/src/membertype.rs` ([the desktop](desktop.md#a-columns-or-a-beams-type)). Tests: `segment_tests.rs`,
+`ui-egui/src/tests/membertype.rs`.
+
+**Split by Segments** (`split_segments`, the button under a stacked member's segments in Properties;
+`commands/split_segments.rs`) takes one apart: each of its parts becomes an element where it stands, of a type of that one section. A
+type the project has that is the same is used, else one is made, named `<type> - <name>` after a segment with a
+name, else by its steel section or `<type> - <number>`. The lowest (a
+beam's first) stays the element it was, id and GUID, so what points at it holds; what held a segment's top to a level holds the
+new element's top, and the next one's base; bars go with the segment they are in. One undo puts it back. Tests:
+`split_segments_tests.rs`.
+
+## Slanted columns, curved and sloped beams, and end cuts
+
+A column leans (`slant`), a beam slopes (`offset` and `end_offset`) and bows (`curve`), and either has its two ends cut as told.
+Types of the first two kinds only: a family stands as it was modelled. A member that says none of it is *plain*, the prism it always
+was, and none of this code is asked; one that does is *shaped* (`Model::is_shaped`).
+
+- `slant` {angle, toward, base, top}, on `column`, `structural_column` and `modify`: `angle` degrees from upright, 0 to `MAX_LEAN`
+  (80), its top going `toward` degrees counter-clockwise from its width's direction, so it turns with the column. It is the angle that
+  is kept: a level that moves makes the column longer, at the same lean. `to: [x, y]` works both out from the point its top is over.
+- `curve` {bow, start, end}, on `beam` (of two points) and `modify`: `bow` is the degrees its line turns from its start to its end,
+  over 0 to the left in plan (up to `MAX_TURN`, 350; it climbs evenly where its ends differ in height), or {turn, upright: true}, an
+  arch over the line between its ends (up to `MAX_ARCH`, 180; under 0 it sags). It may not bow tighter than its own section reaches.
+- An end's cut (`member_axis::Cut`): `"square"`, perpendicular to the centerline; a column's `"level"` or a beam's `"plumb"`, which is
+  what each has unless told (an arch's ends are square); or {turn, tilt}, degrees from square about the section's depth and its width,
+  up to `MAX_CUT` (75). What `modify` doesn't name stays; null puts it back.
+
+`member_axis.rs` is the geometry alone: a `Path` of stations (an arc a piece each 5°), and a `Loft`, a ring of the section carried
+along it and cut at its ends. `member_shape.rs` reads an element into them: its solids (`member_solids`), what it covers in plan
+(`member_footprint`), what a height cuts of it (`member_cut_at`), its heights, its length along its line (`member_length`) and its
+corners. A stack stays **one element**: `member_parts` gives each segment its own share of the lean or the arc, as an element that is
+shaped itself, their joints level in a column and square to the line in a beam. A shaped beam mitres against no other (`Geom::bent`):
+its ends are its own cuts.
+
+A finish follows the shape (`member_finish::Piece::Shaped`), but isn't stopped by what it meets. `reinforce` works the bars out for
+the member laid straight and as long as its line (`member_straight`), checks included, then puts each point back on the line between the
+two cuts (`member_bent`), so what was inside the straight core is inside the shaped one. Concrete is the section by the line's
+length; what a shaped member meets takes nothing off it. A slanted column bounds a room where it is at the height rooms are found at.
+A shaped column can't be attached to a roof or a floor. IFC has the faces of its solids, and `BIMCraft_Member`'s `Shape` says how it
+stands, from which it is read back.
+
+**In a plan** the cut alone would say little of a column that leans. What of a shaped member or a stacked column is under the cut
+plane, down to the view depth, is drawn in projection, under the cut's own outline; what of a column is over it, up to the view
+range's top, in the line pattern its type's `above_cut` names (Type Properties' Above Cut Plane): the project's Hidden unless it says
+another, `Solid`, or `none` to leave it out. A reflected ceiling plan looks up, and sees what is over its cut in projection, up to a
+ceiling the column goes through. `Model::member_between` gives both, a height to a height of the member's solids as they cover the plan.
+
+In the desktop: Properties' group Slant and End Cuts, or Slope, Curve and End Cuts (`ui-egui/src/membershape.rs`). Tests:
+`member_axis.rs`, `member_shape_tests.rs`, `ui-egui/src/tests/membershape.rs`.
+
+## The steel library
+
+`steel_library.rs` reads the standard sizes from `data/codes/steel/*.csv`, a file a region, each with its region, standard and
+source in its first lines:
+
+| File | `lists` | Region | Series |
+| --- | --- | --- | --- |
+| `en` | `EN` | Continental Europe (EN) | HEA, HEB, HEM, IPE, IPN, UPN, UPE |
+| `uk` | `UK` | United Kingdom (BS) | UB, UC, PFC |
+| `us` | `US` | United States (AISC) | W, S, HP, C, MC |
+| `ca` | `CA` | Canada (CISC) | W, S, HSS |
+| `anz` | `AU/NZ` | Australia and New Zealand (AS/NZS) | UB, UC, PFC |
+| `jp` | `JP` | Japan (JIS) | H |
+| `cn` | `CN` | China (GB) | HW, HM, HN |
+
+Which lists a project is offered is a rule of its **structural building code**: section `steel`, rule `lists` (as the table names them; empty:
+all of them), beside the sections the project names itself (`sections`; [both rules](building-codes.md#the-steel-sizes-a-code-offers)). `Model::steel_lists` reads it, the `steel_library` command lists them, and any name of any list still works in `type`.
+Dimensions and masses are the standards' facts; the tables' own words and drawings aren't copied. Tapered flanges (IPN, UPN, S, C,
+MC) carry their `slope`, and rounded hollow sections their corner `radius`.
+
 ## Steel sections
 
-`profiles.rs` gives beam and structural-column types an optional `profile`. The public `type` command accepts a catalogue
-name (`profile: "IPE 300"`; IPE 80–600, HEA/HEB 100–600), or `shape` I/H, U, L, T, RHS/SHS, CHS and plate dimensions in mm.
+`profiles.rs` gives beam and column types an optional `profile`. The public `type` command accepts a name of the steel
+library (`profile: "IPE 300"`, `"W14X90"`), or `shape` I/H, U, L, T, RHS/SHS, CHS and plate dimensions in mm.
 I/U/T use `width`, `depth`, `web`, `flange`, and optional root `radius` (a T's flange on top); `turned: true` turns any
 section half round in its plane, as IFC turns a profile by its own axes, so an inverted T (a foundation beam) is a T turned,
 and IFC import reads an `IfcTShapeProfileDef` whose axes point down as one; L uses `width`, `depth`, `thickness`, optional root
@@ -876,7 +1133,7 @@ Where a steel beam joins another run, each plate and fillet runs on and is cut b
 (`runs::joined_cap`, `Geom::swept`), so its flanges meet the other beam's on the outline the plan fills, as a rectangular
 beam's prism does; an end that joins nothing, and a sloped member, which never joins, stays upright. Fillets are circular
 arcs approximated by four chords per quarter in native drawings/meshes; circular hollow sections use 24 sides. RHS sections
-have sharp corners. This is geometric section support, not a steel connection, fabrication, structural sizing or
+have sharp corners unless given a corner `radius`. This is geometric section support, not a steel connection, fabrication, structural sizing or
 code-compliance model.
 
 Schedules expose `Profile`, `Section Area` (cm²), `Weight per Metre` (kg/m) and `Weight` (kg). Mass assumes steel density
@@ -887,8 +1144,8 @@ existing type material profile set. Existing cardinal points and quantity conven
 lateral surface area (including hollow interiors), gross volume, without inventing net deductions or adding end faces.
 Native files use format 18 or later: a reader of 17 or before rejects them before lenient field removal, preventing a steel section
 from becoming its solid bounding rectangle/circle. Older files (format 17 and before) migrate without data conversion: absent
-profiles keep their original plain sections. GUID references and prior migrations stay unchanged. Existing desktop Edit Type dimensions and Duplicate retain the
-section; the CLI/MCP `type` command is the entry point for profile authoring. IFC section recognition currently reads direct
+profiles keep their original plain sections. GUID references and prior migrations stay unchanged. The desktop picks a section from the steel library in
+Type Properties; one of plates of its own comes from the `type` command, and is kept there as Custom. IFC section recognition currently reads direct
 parameterized extruded Body representations; mapped or otherwise unsupported representations retain the existing import
 fallback. Columns retain steel metadata when IFC marks them load-bearing.
 

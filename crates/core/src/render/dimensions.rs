@@ -144,31 +144,29 @@ impl Ink {
     /// when it stands far from it.
     fn draw_spot(&self, d: &mut Drawing, (above, below): &(String, String), label: &str, spot: &Spot) {
         if spot.leader {
-            self.leader(d, spot);
+            self.leader(d, (above, below), spot);
         }
         self.letter(d, label, spot.at, spot.along);
         self.letter(d, above, spot.above, spot.along);
         self.letter(d, below, spot.below, spot.along);
     }
 
-    /// A leader line from `spot.anchor` to the edge of the number's box nearest it.
-    fn leader(&self, d: &mut Drawing, spot: &Spot) {
+    /// A leader line from `spot.anchor` toward the number, as far as the edge of the box it stands in with the text above and
+    /// below it; none from inside that box.
+    fn leader(&self, d: &mut Drawing, (above, below): (&str, &str), spot: &Spot) {
+        let half = spot.height / 2.0;
+        // How far up from the number a line of text stands; an empty one takes no room.
+        let row = |text: &str, at: P2| if text.is_empty() { 0.0 } else { (at - spot.at).dot(spot.up) };
+        let (over, under) = (row(above, spot.above), row(below, spot.below));
+        let (top, bottom) = (over.max(under).max(0.0) + half, half - over.min(under).min(0.0));
         let dir = spot.anchor - spot.at;
-        if dir.length() <= 1e-9 {
-            return;
+        let (across, up) = (dir.dot(spot.along).abs(), dir.dot(spot.up));
+        // How much of the way to the anchor the box reaches, past each of its edges.
+        let share = |edge: f64, way: f64| if way > 1e-9 { edge / way } else { f64::INFINITY };
+        let t = share(spot.width / 2.0, across).min(share(top, up)).min(share(bottom, -up));
+        if t < 1.0 {
+            self.line(d, &[spot.anchor, spot.at + dir * t]);
         }
-        let (hx, hy) = (spot.width / 2.0, spot.height / 2.0);
-        let a = dir.dot(spot.along).abs();
-        let b = dir.dot(spot.up).abs();
-        let mut t = 1.0_f64;
-        if a > 1e-9 {
-            t = t.min(hx / a);
-        }
-        if b > 1e-9 {
-            t = t.min(hy / b);
-        }
-        let end = spot.at + dir * t.clamp(0.0, 1.0);
-        self.line(d, &[spot.anchor, end]);
     }
 }
 
@@ -318,6 +316,14 @@ fn reading_along(t: &DimensionType, along: P2) -> P2 {
     if t.read == Read::UpThenRight && along.1.abs() > along.0.abs() { along * -1.0 } else { along }
 }
 
+/// The value and its lower text either straddle a dimension line or sit together beside it.
+enum Rows {
+    /// The segment's centre and the point on the line used for automatic placement (possibly outside the segment).
+    Across { anchor: P2, auto: P2 },
+    /// Radial labels and three-line stair labels already have a centre beyond the line.
+    Beside { anchor: P2, centre: P2 },
+}
+
 #[allow(clippy::too_many_arguments)]
 fn spot(
     t: &DimensionType,
@@ -325,15 +331,21 @@ fn spot(
     label: &str,
     above: &str,
     below: &str,
-    anchor: P2,
-    natural: P2,
-    auto_center: P2,
+    rows: Rows,
     along: P2,
     up: P2,
     manual: Option<[f64; 2]>,
 ) -> Spot {
     let size = t.text_size * mm;
     let off = t.text_offset * mm;
+    let (anchor, natural, auto_center, row_step) = match rows {
+        Rows::Across { anchor, auto } => {
+            // Leave the type's offset on each side of the line, measured normal to it in paper units.
+            let rise = off + size / 2.0;
+            (anchor, anchor + up * rise, auto + up * rise, 2.0 * rise)
+        }
+        Rows::Beside { anchor, centre } => (anchor, centre, centre, off + size),
+    };
     let at = match manual {
         Some([x, y]) => natural + P2(x, y),
         None => auto_center,
@@ -342,7 +354,7 @@ fn spot(
     Spot {
         at,
         above: at + up * (size * 1.5),
-        below: at - up * (off + size),
+        below: at - up * row_step,
         anchor,
         base: natural,
         auto: auto_center,
@@ -457,7 +469,7 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
                             };
                             let (anchor, centre) = (on(mid, 0.0), on(mid, 0.0) + u * out_by);
                             let manual = d.text_offset(i);
-                            let mut placed = spot(t, mm, label, above, below, anchor, centre, centre, along, up, manual);
+                            let mut placed = spot(t, mm, label, above, below, Rows::Beside { anchor, centre }, along, up, manual);
                             placed.leader = (placed.at - centre).length() > leader_distance(t, mm);
                             out.push(placed);
                             continue;
@@ -477,10 +489,8 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
                         } else {
                             mid
                         };
-                        let anchor = on(mid, 0.0);
-                        let natural = anchor + u * (off + size / 2.0);
-                        let auto_center = on(s, 0.0) + u * (off + size / 2.0);
-                        out.push(spot(t, mm, label, above, below, anchor, natural, auto_center, n, u, d.text_offset(i)));
+                        let rows = Rows::Across { anchor: on(mid, 0.0), auto: on(s, 0.0) };
+                        out.push(spot(t, mm, label, above, below, rows, n, u, d.text_offset(i)));
                     }
                 }
                 DimString::Baseline => {
@@ -494,18 +504,15 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
                         let span = s1 - prev;
                         let mid = (prev + s1) / 2.0;
                         let s = if outside && width > span { s1 + gap + width / 2.0 } else { mid };
-                        let anchor = on(mid, w);
-                        let natural = anchor + u * (off + size / 2.0);
-                        let auto_center = on(s, w) + u * (off + size / 2.0);
-                        out.push(spot(t, mm, label, &above, &below, anchor, natural, auto_center, n, u, d.text_offset(k)));
+                        let rows = Rows::Across { anchor: on(mid, w), auto: on(s, w) };
+                        out.push(spot(t, mm, label, &above, &below, rows, n, u, d.text_offset(k)));
                     }
                 }
                 DimString::Ordinate => {
                     for (i, (&(s, _), label)) in cross.iter().zip(&labels).enumerate() {
                         let (above, below) = m.dimension_extra(d, i);
                         let anchor = on(s, 0.0);
-                        let natural = anchor + u * (off + size / 2.0);
-                        out.push(spot(t, mm, label, &above, &below, anchor, natural, natural, n, u, d.text_offset(i)));
+                        out.push(spot(t, mm, label, &above, &below, Rows::Across { anchor, auto: anchor }, n, u, d.text_offset(i)));
                     }
                 }
             }
@@ -523,8 +530,8 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
             if let Some(label) = labels.first() {
                 let (above, below) = m.dimension_extra(d, 0);
                 let anchor = o + mid * r;
-                let natural = anchor + up * (off + size / 2.0);
-                out.push(spot(t, mm, label, &above, &below, anchor, natural, natural, along, up, d.text_offset(0)));
+                let rows = Rows::Across { anchor, auto: anchor };
+                out.push(spot(t, mm, label, &above, &below, rows, along, up, d.text_offset(0)));
             }
         }
         DimKind::Radial | DimKind::Diameter => {
@@ -536,8 +543,9 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
             if let Some(label) = labels.first() {
                 let (above, below) = m.dimension_extra(d, 0);
                 let wide = label_width(t, label, mm);
-                let natural = end + u * (wide / 2.0 + off);
-                out.push(spot(t, mm, label, &above, &below, natural, natural, natural, along, up, d.text_offset(0)));
+                let centre = end + u * (wide / 2.0 + off);
+                let rows = Rows::Beside { anchor: centre, centre };
+                out.push(spot(t, mm, label, &above, &below, rows, along, up, d.text_offset(0)));
             }
         }
         DimKind::ArcLength => {
@@ -553,8 +561,8 @@ fn label_spots(m: &Model, d: &Dimension, t: &DimensionType, mm: f64) -> Vec<Spot
             if let Some(label) = labels.first() {
                 let (above, below) = m.dimension_extra(d, 0);
                 let anchor = o + mid * r;
-                let natural = anchor + up * (off + size / 2.0);
-                out.push(spot(t, mm, label, &above, &below, anchor, natural, natural, along, up, d.text_offset(0)));
+                let rows = Rows::Across { anchor, auto: anchor };
+                out.push(spot(t, mm, label, &above, &below, rows, along, up, d.text_offset(0)));
             }
         }
     }
@@ -610,25 +618,43 @@ fn aligned(d: &mut Drawing, m: &Model, dim: &Dimension, ink: &Ink) {
             _ => 0.0,
         };
         let c = on(s, w);
-        let own = stations.get(k).and_then(|(_, _, r)| dim.gap(r));
-        ink.witness(d, c, u, ((a - c).dot(u), (b - c).dot(u)), own);
+        let of = stations.get(k).map(|(_, _, r)| r);
+        let (a, b) = of.and_then(|r| grid_drawn(d, m, dim, r, c)).unwrap_or((a, b));
+        ink.witness(d, c, u, ((a - c).dot(u), (b - c).dot(u)), of.and_then(|r| dim.gap(r)));
         for &(lw, i, j) in &lines {
             if k < i || k > j {
                 continue;
             }
-            let toward: Vec<P2> = match (k == i, k == j) {
-                (true, true) => vec![n * -1.0, n],
-                (true, false) => vec![n * -1.0],
-                (false, true) => vec![n],
-                (false, false) => vec![n, n * -1.0],
+            // A slash follows the dimension axis, even at the first witness. Only arrows need the approach
+            // from each segment, or two adjacent dimensions would draw an X at their common witness.
+            let toward: &[P2] = match (ink.t.tick, k == i, k == j) {
+                (Tick::Diagonal, ..) => &[n],
+                (_, true, true) => &[n * -1.0, n],
+                (_, true, false) => &[n * -1.0],
+                (_, false, true) => &[n],
+                (_, false, false) => &[n, n * -1.0],
             };
-            ink.tick(d, on(s, lw), u, &toward);
+            ink.tick(d, on(s, lw), u, toward);
         }
     }
     let spots = label_spots(m, dim, &ink.t, ink.mm);
     for (number, spot) in numbers(m, dim, &ink.t, ink.mm).iter().zip(&spots) {
         ink.draw_spot(d, &number.extra, &number.label, spot);
     }
+}
+
+/// The line through point `c` of dimension `dim` of the grid `r` is of, as tall as section or elevation drawing `d` has it,
+/// where the view itself doesn't say ([`crate::drawing_plane::grid_stands_in`]); past the levels in a sketch, which finds no
+/// heights. None of anything else.
+fn grid_drawn(d: &Drawing, m: &Model, dim: &Dimension, r: &Reference, c: P2) -> Option<Line> {
+    let view = dim.view.filter(|v| m.vertical_view(*v))?;
+    let Some(Element::Grid(g)) = m.elements.get(r.id) else { return None };
+    if crate::drawing_plane::grid_stands_in(m, view, g).is_some() {
+        return None;
+    }
+    let levels = || m.levels().iter().fold((0.0, 0.0), |(lo, hi): (f64, f64), (_, l)| (lo.min(l.elevation), hi.max(l.elevation)));
+    let (lo, hi) = crate::drawing_plane::grid_stands(m, g, d.heights.unwrap_or_else(levels));
+    Some((P2(c.0, lo), P2(c.0, hi)))
 }
 
 /// A witness line of an aligned or linear dimension, as its grips take it.

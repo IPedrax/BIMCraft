@@ -57,12 +57,69 @@ number; the field's own heading, or its `over`, stands over them all. With no re
 and sorting read the sheet's numbers as one text, `1, 3`. No check reads it, and no cell of it is typed in. Core asks
 `schedule::columns_of` which field each column is.
 
-## Clouds
+## 3D revision clouds
 
-A cloud is a detail line with `cloud`, of the category `revisioncloud`: views hide and override clouds apart from lines. Its
-arcs are `paper`, as long on paper as `Model::cloud_arc` says at the view's scale, or a length in the view's own terms. A new
-one is on the last revision not issued, or on one made for it where the project has none; so is a copy of an issued
-revision's cloud. A group with one is not copied: its members follow its type. A cloud brought from another project keeps its
+A project cloud is a model element with its own id, GUID, revision, mark and comments. Each view draws a projection of that
+same cloud. Select the outline or its tag to edit the cloud in Properties. Deleting the cloud leaves its hosts in place.
+A Revision Clouds schedule lists the cloud once, even when it follows several elements or appears in several views.
+
+* **Free region.** In plan, choose **Annotate → 3D Revision Cloud** and click two opposite corners. The box runs from the
+  plan level to the next level, or 3000 mm above the plan level where there is none. It can cover empty space. Drag a corner
+  or edge in plan, use Move, or edit the six limits under **Cloud Bounds**. The box stays parallel to the model axes.
+* **Linked elements.** Select one or more model elements. In **Properties → Revisions**, pick an open revision, or open
+  **Revisions…** to make one. **Select Cloud** selects the cloud itself. Its outline encloses the visible parts of the
+  linked elements in each view. Moving or resizing those elements changes the outline.
+* **Change the definition.** Select the cloud together with the desired elements and use **Link Selected Elements** in Properties,
+  or edit **Host IDs** by number. Both replace the existing list. **Detach Cloud**
+  keeps the current model bounds as a free region. Both changes keep the same cloud id, revision and view settings.
+  When a host is deleted the cloud follows those left. If the last host goes, the cloud keeps its last available bounds.
+
+Choose **Show as** for the cloud and tag, the tag alone, or neither. **All visible views** includes views made later.
+**Only these views** starts with the current views checked. The sheet numbers beside them help identify which drawings
+will change. Clear the last view to hide the cloud everywhere. Save a 3D view to select it individually. In 3D, orbiting
+tints linked hosts and shows free regions as wire boxes. **Tag only** skips both effects. The requested marks
+return when the camera stops.
+
+A sheet lists the revision once when any viewport shows an eligible cloud or tag. Crop, view depth, visibility and the
+cloud's view list all matter. Other clouds, manual entries and the record of an earlier issue can keep a revision on a sheet.
+A reflected ceiling plan on a sheet now looks up, as it does in the editor. Existing sheets with ceiling plans can
+therefore show different geometry and annotations when reopened, including in projects without model clouds.
+
+With numbering by sheet, moving a wall across a crop or in front of a marked host can add or remove a revision.
+If this would renumber an issued row, BIMCraft refuses the edit and identifies the sheet. For example, an open
+revision above an issued row can change its number from 2 to 1 when the last visible cloud leaves the sheet.
+The issued row itself stays on each sheet it was issued with, even if its own cloud leaves the view.
+
+Insert and cross-project paste bring along the cloud's revision. A copy of an issued cloud uses the last open
+revision or starts one. Copying its hosts with it attaches the new cloud to the copies. A restricted cloud with
+no corresponding views in the destination stays hidden until views are selected.
+
+Issuing a revision locks its clouds. Merging revisions preserves the individual clouds. Removing a revision with
+`clouds:true` removes its clouds and leaves their hosts in place.
+
+### Commands
+
+Use `revision_cloud` to create or edit an object. A new one uses the last available open revision or starts one when
+needed. The two corners give world coordinates in millimetres. Host and view references are stored as GUIDs. Omit a
+field to keep its setting. Supply `"views":null` to return to all views or `"views":[]` to select none.
+
+```text
+@cloud = revision_cloud {"region":[[6150,-500,300],[8250,500,2600]],"mark":"RC-03"}
+revision_cloud {"id":"@cloud.id","views":["Level 1","{3D}"],"comments":"Check opening clearance"}
+revision_cloud {"id":"@cloud.id","hosts":[100003,100004]}
+revision_cloud {"id":"@cloud.id","detach":true}
+revision_cloud {"id":"@cloud.id","remove":true}
+```
+
+`element_revision` is a shortcut for a single host. Here `id` identifies that host. Give `revision` to select its cloud,
+and optionally `show`, `views` or `remove`. Removing one host from a shared cloud keeps the other links.
+
+## Hand-drawn clouds
+
+Use a hand-drawn cloud for a note, dimension or area that belongs to a particular view or sheet. A hand-drawn cloud is a detail line with `cloud`, of the category `revisioncloud`: views hide and override clouds apart from lines. Its
+arcs are `paper`, as long on paper as `Model::cloud_arc` says at the view's scale, or a length in the view's own terms.
+Without an explicit choice a new cloud goes on the last open revision, or starts one when none is open.
+A copy of an issued revision's cloud follows the same rule. A group with one is not copied: its members follow its type. A cloud brought from another project keeps its
 revision by GUID, else brings its row, last in the list and not issued. `cloud` text naming no revision makes
 one of that number (`Model::settle_revisions`), which is also how a file from before the list (FORMAT 22 to 28) gets its rows. The
 revisions ticked for a sheet, and those of the clouds in a detail group's type, come the same way (`revisions::bring_ticked`,
@@ -76,8 +133,8 @@ follow the elements alone).
 
 ## Sheets
 
-`Model::revisions_on(sheet)` is what a title block and a revision table show: the revisions of the clouds the sheet shows (its
-own and its views', where the crop leaves any of them; one hidden there by itself doesn't count, one hidden with its category or by its
+`Model::revisions_on(sheet)` is what a title block and a revision table show: the revisions of its visible element marks,
+the revisions of its hand-drawn clouds (its own and its views', where the crop leaves any of them; one hidden there by itself doesn't count, one hidden with its category or by its
 revision's `show` does), those ticked for it by hand (`revision` `add_to`), and
 those it was issued with, which stay after Issued is cleared until `remove_from` takes them off (`Model::why_on_sheet` says which
 of the three it is).

@@ -987,6 +987,55 @@ fn a_flick_from_a_walls_end_grip_leaves_the_wall_as_it_was() {
 }
 
 #[test]
+fn a_fast_drag_that_continues_after_taking_a_grip_moves_only_that_end() {
+    for category in ["wall", "beam"] {
+        let mut h = app_at(&format!(r#"{category} {{"points": [[0,0],[8000,0]]}}"#), 0.01);
+        let id = ids(&h, category)[0];
+        h.state_mut().selection = vec![id];
+        h.run();
+        let point = |x| h.state().screen(P2(x, 0.));
+        let (start, a, b, to) = (point(8000.), point(7700.), point(7500.), point(7200.));
+        let ends = |h: &Harness<BimApp>| match h.state().session.model.elements.get(id).unwrap() {
+            Element::Wall(w) => (w.start, w.end),
+            e => {
+                let r = e.run().unwrap();
+                (r.start, r.end)
+            }
+        };
+        let before = ends(&h);
+        deliver(&mut h, vec![Event::PointerMoved(start), button(start, true)]);
+        for p in [a, b] {
+            deliver(&mut h, vec![Event::PointerMoved(p)]);
+        }
+        // The mouse can move again before this frame is drawn.
+        deliver(&mut h, vec![Event::PointerMoved(to), button(to, false), Event::PointerMoved(b)]);
+        h.run();
+        assert_eq!(ends(&h), (before.0, P2(7200., 0.)), "{category}");
+        assert_eq!(h.state().selection, [id]);
+        h.state_mut().run("undo", json!({}));
+        h.run();
+        assert_eq!(ends(&h), before);
+    }
+}
+
+#[test]
+fn a_release_point_is_used_even_if_the_pointer_has_moved_on_in_the_same_frame() {
+    let mut h = app(r#"wall {"points":[[0,0],[8000,0]]}"#);
+    let id = ids(&h, "wall")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    let point = |x| h.state().screen(P2(x, 0.));
+    let (a, b, to) = (point(8000.), point(7600.), point(7200.));
+    deliver(&mut h, vec![Event::PointerMoved(a), button(a, true)]);
+    deliver(&mut h, vec![Event::PointerMoved(b)]);
+    // Supply this frame directly, without pace separating the release from the next move.
+    h.input_mut().events.extend([Event::PointerMoved(to), button(to, false), Event::PointerMoved(b)]);
+    h.step();
+    h.run();
+    assert_eq!(h.state().session.model.wall(id).unwrap().end, P2(7200., 0.));
+}
+
+#[test]
 fn a_flick_from_a_crop_regions_grip_leaves_the_crop_as_it_was() {
     let mut h = app_at(BOX, 0.05);
     press(&mut h, "View");
@@ -1862,9 +1911,18 @@ fn saving_writes_the_project_and_exports_by_extension() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A test's harness holds the window's state by value, some tests several of them, on a stack of 2 MB, and an unoptimized build
+/// keeps a copy for each move: at 92 KB the export test below ran out of stack on Windows.
 #[test]
-fn file_export_lists_export_publisher_and_print_set_in_both_profiles_and_an_export_leaves_the_project_unsaved() {
-    for (name, mut h) in [("Rev", app(SAMPLE)), ("BIMCraft", bimcraft(SAMPLE))] {
+fn the_windows_state_stays_small_enough_to_move_about_a_stack() {
+    let size = std::mem::size_of::<BimApp>();
+    assert!(size < 80_000, "BimApp is {size} bytes: put a large member of it in a Box");
+}
+
+#[test]
+fn file_export_lists_export_publisher_and_print_set_in_both_profiles() {
+    // One window after the other: each kept by value takes a good part of the test's stack, of which Windows is short.
+    fn lists(name: &str, mut h: Harness<BimApp>) {
         press(&mut h, "File");
         // The submenu's label carries its arrow too.
         h.get_by_label_contains("Export").click();
@@ -1878,6 +1936,12 @@ fn file_export_lists_export_publisher_and_print_set_in_both_profiles_and_an_expo
             assert!(h.query_by_label(gone).is_none(), "{name}: File > Export no longer lists {gone}");
         }
     }
+    lists("Rev", app(SAMPLE));
+    lists("BIMCraft", bimcraft(SAMPLE));
+}
+
+#[test]
+fn an_export_leaves_the_project_unsaved() {
     let mut h = app(SAMPLE);
     let dir = std::env::temp_dir().join(format!("bimcraft-ui-gltf-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -2294,6 +2358,33 @@ fn a_walls_witness_lines_open_where_they_were_last_put_in_the_next_session_too()
     again.state_mut().use_settings(settings);
     select(&mut again, 6);
     assert!(reads(&again, "3450") && reads(&again, "3950"));
+}
+
+#[test]
+fn a_setting_opens_a_selected_walls_dimensions_on_location_lines_and_is_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = dir.path().join("settings.json");
+    std::fs::write(&settings, "{}").unwrap();
+    let mut h = app(r#"wall {"points": [[0,0],[6000,0]], "type": "Interior - 100mm"}
+wall {"points": [[0,3000],[6000,3000]], "type": "Interior - 100mm", "location": "exterior-finish"}"#);
+    h.state_mut().use_settings(settings.clone());
+    h.state_mut().selection = vec![ids(&h, "wall")[0]];
+    h.run();
+    assert!(reads(&h, "2850"), "between the faces");
+    h.state_mut().settings_page = Some(crate::settings::Page::Interface);
+    h.run();
+    let label = "Measure a selected wall from its location line";
+    h.get_by_role_and_label(Role::CheckBox, label).scroll_to_me();
+    h.run();
+    h.get_by_role_and_label(Role::CheckBox, label).click();
+    h.run();
+    press(&mut h, "Close");
+    h.state_mut().selection = vec![ids(&h, "wall")[0]];
+    h.run();
+    assert!(reads(&h, "3000") && !reads(&h, "2850"), "from the one's centre line to the other's exterior face");
+    // The setting is the user's, for any project and the next session.
+    let kept: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&settings).unwrap()).unwrap();
+    assert_eq!(kept["witness_lines"]["wall"]["location_lines"], json!(true), "{kept}");
 }
 
 #[test]
@@ -3317,6 +3408,19 @@ fn aligned_dimensions_pick_parallel_references_then_place_the_line() {
     assert_eq!(h.state().tool, Tool::Dimension(DimMode::Aligned, Vec::new()));
     key(&mut h, Key::Escape);
     assert_eq!(h.state().tool, Tool::Modify);
+}
+
+#[test]
+fn tag_by_category_reads_the_section_of_the_joist_clicked() {
+    let mut h =
+        app(r#"framing_members {"members":[{"key":"A","role":"joist","width":90,"depth":300,"start":[0,200,500],"end":[4000,200,500]}]}"#);
+    press(&mut h, "Annotate");
+    press(&mut h, "Tag by Category");
+    // A joist below the cut plane is drawn by its outline.
+    click(&mut h, P2(2000.0, 245.0));
+    let tags = ids(&h, "tag");
+    assert_eq!(tags.len(), 1);
+    assert_eq!(field(&h, tags[0], "text"), "90 x 300");
 }
 
 #[test]
@@ -4446,11 +4550,49 @@ fn a_plans_view_range_is_edited_in_its_own_dialog_each_plane_from_a_level() {
     assert!(h.state().view_range_dialog.is_some(), "the bottom over the cut plane");
     // Which plane is out of place, against which.
     let said = h.state().view_range_dialog.as_ref().and_then(|d| d.error.clone()).unwrap_or_default();
-    assert!(said.contains("bottom (+2000 over the plan's level) is above its cut plane (+1500 over the plan's level)"), "{said}");
-    assert!(said.ends_with("the bottom can't be higher than the cut plane"), "{said}");
+    assert!(said.starts_with("The bottom (2000 mm, Level 1 +2000 mm) is above the cut plane (1500 mm, Level 1 +1500 mm)"), "{said}");
     assert_eq!(h.state().session.model.plan_range(100000u64).bottom, f64::NEG_INFINITY);
     press(&mut h, "Cancel");
     assert!(h.state().view_range_dialog.is_none());
+}
+
+#[test]
+fn view_range_says_what_is_out_of_order_in_the_interfaces_language() {
+    let mut h = app(BOX);
+    h.state_mut().lang = crate::lang::Lang::Portuguese;
+    h.run();
+    let refused = |h: &mut Harness<BimApp>, views: &[u64], range: serde_json::Value| {
+        h.state_mut().open_view_ranges(views);
+        let m = &h.state().session.model;
+        let r = serde_json::from_value(range).unwrap();
+        let mode = match views {
+            [_] => crate::viewrange::Mode::Plan(m.guid(views[0])),
+            _ => crate::viewrange::Mode::Relative,
+        };
+        let form = crate::viewrange::RangeForm::new(m, &r, mode);
+        h.state_mut().view_range_dialog.as_mut().unwrap().form = form;
+        h.run();
+        press(h, "OK");
+        let said = h.state().view_range_dialog.as_ref().and_then(|d| d.error.clone()).unwrap_or_default();
+        assert!(h.query_by_label(&said).is_some(), "shown in the dialog: {said}");
+        assert!(!h.state().status.error, "and nowhere else");
+        press(h, "Cancelar");
+        said
+    };
+    let said = refused(&mut h, &[100000], json!({"bottom_from": "unlimited"}));
+    assert!(said.starts_with("O Inferior está ilimitado"), "{said}");
+    let said = refused(&mut h, &[100001], json!({"depth": 500}));
+    assert!(
+        said.starts_with("A Profundidade da vista (3500 mm, Level 2 +500 mm) está acima do Inferior (3000 mm, Level 2 +0 mm)"),
+        "{said}"
+    );
+    let said = refused(&mut h, &[100000], json!({"bottom": 2000}));
+    assert!(said.starts_with("O Inferior (2000 mm, Level 1 +2000 mm) está acima do Plano de corte (1200 mm"), "{said}");
+    let said = refused(&mut h, &[100000], json!({"top": -100}));
+    assert!(said.starts_with("O Plano de corte (1200 mm, Level 1 +1200 mm) está acima do Superior (-100 mm, Level 1 -100 mm)"), "{said}");
+    // Of several plans, the one it is wrong in.
+    let said = refused(&mut h, &[100000, 100001], json!({"bottom": 2000}));
+    assert!(said.starts_with("Level 1: O Inferior"), "{said}");
 }
 
 #[test]
@@ -4579,6 +4721,64 @@ fn project_units_show_and_read_lengths_in_feet_and_inches() {
     key(&mut h, Key::Enter);
     let wall = h.state().selection[0];
     assert_eq!(field(&h, wall, "base_offset"), json!(457.2));
+}
+
+#[test]
+fn project_units_and_each_kinds_format_are_said_in_portuguese() {
+    let mut h = app(BOX);
+    h.state_mut().lang = crate::lang::Lang::Portuguese;
+    h.state_mut().open_project_units();
+    h.run();
+    for word in ["Disciplina", "Formato", "Densidade de massa", "Tempo", "Velocidade", "Moeda", "Símbolo decimal/separador de milhar:"] {
+        // Properties says some of them too.
+        assert!(h.query_all_by_label(word).count() > 0, "{word}");
+    }
+    for word in ["Discipline", "Common", "Format", "Mass Density", "Time", "Speed", "Currency", "Decimal symbol/digit grouping:"] {
+        assert!(h.query_by_label(word).is_none(), "{word} in English");
+    }
+    press(&mut h, "1234.6 kg/m³");
+    for word in
+        ["Densidade de massa", "Arredondamento", "Mostrar unidades nos valores", "Mostrar + em valores positivos", "Mostrar ± no zero"]
+    {
+        assert!(h.query_by_label(word).is_some(), "{word}");
+    }
+    let units = h.get_all_by_role(Role::ComboBox).filter_map(|c| c.value()).collect::<Vec<_>>();
+    assert!(units.iter().any(|u| u == "Quilogramas por metro cúbico"), "{units:?}");
+}
+
+#[test]
+fn project_units_format_buttons_stand_clear_of_each_other() {
+    let mut h = app(BOX);
+    h.state_mut().open_project_units();
+    h.run();
+    let rows = ["1.23 m²", "1.235 m³", "1234.6 kg/m³", "1234.6 s", "12.35 m/s", "1234.57 $"];
+    let mut at = rows.map(|r| h.get_by_role_and_label(Role::Button, r).rect());
+    at.sort_by(|a, b| a.top().total_cmp(&b.top()));
+    for pair in at.windows(2) {
+        assert!(pair[0].bottom() <= pair[1].top(), "{:?} runs into {:?}", pair[0], pair[1]);
+    }
+    let name = h.get_by_label("Speed").rect().center().y;
+    let button = h.get_by_role_and_label(Role::Button, "12.35 m/s").rect().center().y;
+    assert!((name - button).abs() < 2.0, "a kind's name is level with its button: {name}, {button}");
+}
+
+/// Project Units and a kind's format in the three looks, to look at: run with `BIMCRAFT_PROJECT_UNITS_UI_DUMP` a folder.
+#[test]
+fn project_units_dialogs_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_PROJECT_UNITS_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        let mut h = app(BOX);
+        h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+        h.state_mut().light_canvas = light_canvas;
+        h.state_mut().lang = crate::lang::Lang::Portuguese;
+        h.set_size(vec2(1000., 900.));
+        h.state_mut().open_project_units();
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("units-{name}.png"))).unwrap();
+        press(&mut h, "1234.6 kg/m³");
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("format-{name}.png"))).unwrap();
+    }
 }
 
 #[test]
@@ -5999,9 +6199,10 @@ fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
     assert_eq!(
         categories.len(),
-        61,
-        "with Views, Material Takeoff, Generic Annotations, Downspouts, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions, Revision Clouds and the four carriers' fittings and irrigation's pipes, sprinklers, valves and zones, and stairs by storey"
+        65,
+        "with Views, Creepers, Material Takeoff, Generic Annotations, Downspouts, Fascias, Gutters, Soffits, Wall Sweeps, Keynotes, Areas, Revisions, Revision Clouds and the four carriers' fittings and irrigation's pipes, sprinklers, valves and zones, stairs by storey, hangers, trusses and Parts"
     );
+    assert!(categories.contains(&"part"));
     assert!(categories.contains(&"wallsweep"));
     assert_eq!(categories.first().copied(), Some("area"));
     assert_eq!(&categories[..5], ["area", "propertyline", "room", "door", "window"]);
@@ -7855,6 +8056,64 @@ fn unhide_element_and_unhide_category_bring_back_what_the_selection_hides_while_
 }
 
 #[test]
+fn the_right_click_menu_unhides_what_the_view_hides_of_what_is_selected() {
+    use crate::context::Action;
+    let unhides = |h: &Harness<BimApp>| -> Vec<Action> {
+        let offered = h.state().context_items().into_iter().flatten().filter(|i| i.enabled).map(|i| i.action);
+        offered.filter(|a| matches!(a, Action::UnhideElement | Action::UnhideCategory)).collect()
+    };
+    let mut h = wide(BOX);
+    let walls = ids(&h, "wall");
+    let window = h.state_mut().session.execute("window", &json!({"wall": walls[0], "offset": 2000})).unwrap()["id"].as_u64().unwrap();
+    h.run();
+    // On what the view shows, there is nothing to unhide.
+    let on_screen = |h: &Harness<BimApp>, x: f64| h.state().screen(P2(x, 0.0));
+    let at = on_screen(&h, 6000.0);
+    click_at(&mut h, at);
+    right_click_at(&mut h, at);
+    assert_eq!((h.state().selection.as_slice(), unhides(&h)), (&walls[..1], Vec::new()));
+    key(&mut h, Key::Escape);
+    // The window hidden by itself and its wall with every other, revealed, each offers what brings it back, and that alone.
+    h.state_mut().run("graphics", json!({"view": "Level 1", "hide_elements": [window], "hide": ["wall"]}));
+    shortcut(&mut h, "RH");
+    let at = on_screen(&h, 2000.0);
+    click_at(&mut h, at);
+    right_click_at(&mut h, at);
+    assert_eq!((h.state().selection.as_slice(), unhides(&h)), (&[window][..], vec![Action::UnhideElement]));
+    let said = h.query_all_by(|n| n.label().is_some_and(|l| l.starts_with("Unhide Element"))).count();
+    assert_eq!(said, 2, "the ribbon's and the menu's");
+    h.state_mut().act(Action::UnhideElement);
+    h.run();
+    let g = plan_graphics(&h, 100000);
+    assert!(g.elements.is_empty() && g.hides("wall"), "the window alone is back");
+    assert!(unhides(&h).is_empty());
+    key(&mut h, Key::Escape);
+    let at = on_screen(&h, 6000.0);
+    click_at(&mut h, at);
+    right_click_at(&mut h, at);
+    assert_eq!((h.state().selection.as_slice(), unhides(&h)), (&walls[..1], vec![Action::UnhideCategory]));
+    h.state_mut().act(Action::UnhideCategory);
+    h.run();
+    assert!(!plan_graphics(&h, 100000).hides("wall"));
+    key(&mut h, Key::Escape);
+    // In the 3D view as in a plan.
+    shortcut(&mut h, "3D");
+    h.state_mut().run("graphics", json!({"view": "{3D}", "hide_elements": [walls[0]], "hide": ["wall"]}));
+    shortcut(&mut h, "RH");
+    h.state_mut().selection = vec![walls[0]];
+    assert_eq!(unhides(&h), [Action::UnhideElement, Action::UnhideCategory]);
+    // A dependent view shows what its parent does, whose graphics are changed there: nothing is offered that wouldn't act.
+    let mut h = wide(BOX);
+    let wall = ids(&h, "wall")[0];
+    h.state_mut().run("graphics", json!({"view": "Level 1", "hide_elements": [wall]}));
+    let part = h.state_mut().run("duplicate_view", json!({"view": "Level 1", "mode": "dependent"})).and_then(|r| r["id"].as_u64()).unwrap();
+    h.state_mut().open_sheet(Sheet::Plan(part));
+    shortcut(&mut h, "RH");
+    h.state_mut().selection = vec![wall];
+    assert!(!h.state().hidden_selection().0.is_empty() && unhides(&h).is_empty());
+}
+
+#[test]
 fn hide_element_hide_category_and_the_elements_tab_work_on_the_selection() {
     let mut h = app(BOX);
     let walls = ids(&h, "wall");
@@ -8987,6 +9246,7 @@ fn the_massing_tab_makes_floors_walls_a_floor_and_a_roof_from_the_selected_mass(
 
 mod adaptive_modelling;
 mod align;
+mod align_material;
 mod annotation_crop;
 mod annotation_views;
 mod areas;
@@ -9020,6 +9280,7 @@ mod control;
 mod coordinates;
 mod coordination;
 mod cowork;
+mod creeper;
 mod cursor;
 mod curtain;
 mod curtain_shapes;
@@ -9032,6 +9293,7 @@ mod display;
 mod dock;
 mod dock_policy;
 mod dormer_cut;
+mod double_click;
 mod downspout;
 mod draw;
 mod edit_on_sheet;
@@ -9046,12 +9308,14 @@ mod filter;
 mod filter_groups;
 mod fonts;
 mod framing;
+mod framing_beams;
 mod framing_floors;
 mod framing_members;
 mod framing_roofs;
 mod gpu;
 mod graphic_schedule;
 mod graphics;
+mod grid_heads;
 mod groups;
 mod guides;
 mod gutter;
@@ -9073,6 +9337,8 @@ mod live_edit3d;
 mod look;
 mod manage_links;
 mod materials;
+mod membershape;
+mod membertype;
 mod mep;
 mod minimap;
 mod notes;
@@ -9082,6 +9348,7 @@ mod orbit_key;
 mod orbit_picks;
 mod orbit_selection;
 mod origin;
+mod override_menu;
 mod own_windows;
 mod panel_lists;
 mod parameters;
@@ -9135,6 +9402,7 @@ mod schedule_tab;
 mod scope_boxes;
 mod section_box;
 mod section_reference;
+mod shaded_icons;
 mod shape3d;
 mod shared_nested;
 mod sheets;
@@ -9163,6 +9431,7 @@ mod tag_types;
 mod templates;
 mod texttypes;
 mod themes;
+mod title_block_labels;
 mod title_block_sheets;
 mod titlebar;
 mod tool_views;
@@ -10202,8 +10471,18 @@ fn view_range_and_halftone_dialogs_in_three_looks() {
         h.state_mut().light_canvas = light_canvas;
         h.set_size(vec2(1600., 1000.));
         h.state_mut().open_view_ranges(&[100000]);
+        // Its picture's words, and what it says of planes out of order, are set in the interface's language.
+        let r = serde_json::from_value(json!({"bottom": 2000})).unwrap();
+        let form = crate::viewrange::RangeForm::new(&h.state().session.model, &r, crate::viewrange::Mode::Relative);
+        h.state_mut().view_range_dialog.as_mut().unwrap().form = form;
+        for lang in crate::lang::Lang::ALL {
+            h.state_mut().lang = lang;
+            h.run();
+            press(&mut h, crate::lang::translated_in(lang, "Apply").unwrap_or("Apply"));
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("view-range-{name}-{}.png", lang.code()))).unwrap();
+        }
+        h.state_mut().lang = crate::lang::Lang::English;
         h.run();
-        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("view-range-{name}.png"))).unwrap();
         h.state_mut().view_range_dialog = None;
         h.state_mut().open_halftone();
         h.run();
@@ -10314,6 +10593,7 @@ mod family_handle_snap;
 mod family_handles_3d;
 mod family_hide_override;
 mod family_icons;
+mod family_join_lines;
 mod family_labels;
 mod family_manage;
 mod family_measure;
@@ -10382,8 +10662,11 @@ mod sheet_borders;
 mod sheet_fit;
 
 mod mode_sign;
+mod panes;
 mod tool_tabs;
 mod topo_perf;
+mod truss;
+mod truss_family;
 mod view3d_tools;
 mod window_drag;
 

@@ -111,17 +111,30 @@ impl Axis {
     /// How far along it the point nearest `p` is (from 0 to its length), and how far to its left
     /// `p` lies.
     pub fn project(&self, p: P2) -> (f64, f64) {
+        self.coordinates(p, true)
+    }
+
+    /// Signed distance along the continued axis and offset to its left. Unlike [`Self::project`],
+    /// the first coordinate is negative before the start and exceeds the length past the end.
+    /// On a circle, take the turn nearest the middle of the arc.
+    pub(crate) fn station(&self, p: P2) -> (f64, f64) {
+        self.coordinates(p, false)
+    }
+
+    fn coordinates(&self, p: P2, bounded: bool) -> (f64, f64) {
         match self.arc {
             Some((c, r, a0, sweep)) => {
                 // Turned from its start the way it turns, counted from its middle so a point past
                 // either end goes to the nearer one.
                 let mid = sweep.abs() / 2.0;
                 let t = (sweep.signum() * ((p.1 - c.1).atan2(p.0 - c.0) - a0) - mid + PI).rem_euclid(TAU) - PI + mid;
-                (t.clamp(0.0, sweep.abs()) * r, sweep.signum() * (r - p.dist(c)))
+                let t = if bounded { t.clamp(0.0, sweep.abs()) } else { t };
+                (t * r, sweep.signum() * (r - p.dist(c)))
             }
             None => {
                 let u = (self.end - self.start).unit();
-                ((p - self.start).dot(u).clamp(0.0, self.length()), (p - self.start).dot(u.perp()))
+                let s = (p - self.start).dot(u);
+                (if bounded { s.clamp(0.0, self.length()) } else { s }, (p - self.start).dot(u.perp()))
             }
         }
     }
@@ -571,6 +584,14 @@ pub fn stacked(m: &Model, a: &Wall, b: &Wall) -> bool {
     m.base_z(a) < m.top_z(b) && m.base_z(b) < m.top_z(a)
 }
 
+/// The thickest wall there may be, mm: of the wall types and of the walls with a build-up of their own in some phase. Every
+/// wall's end asks, so it reads those walls alone ([`crate::derived::Lookup::composed`]), never the whole model.
+fn thickest(m: &Model) -> f64 {
+    let lookup = m.lookup();
+    let own = lookup.composed().filter_map(|id| m.wall(id)).map(|w| m.wall_thickness_at(w, None));
+    m.types.wall.values().map(|t| t.thickness).chain(own).filter(|t| t.is_finite()).fold(0.0, f64::max)
+}
+
 /// Whether wall `id`'s start, or with `at_end` its end, is joined to another wall there: one whose body reaches the node
 /// and overlaps it in height (see [`stacked`]). A wall refusing to join, a column's or a grid's meeting it, and nothing at
 /// all, are no join.
@@ -600,19 +621,8 @@ pub(crate) fn joined_perpendicular_in(m: &Model, id: Id, at_end: bool, index: Op
     let near: Vec<Id> = match index {
         Some(index) => index.neighbours_at(id, node),
         None => {
-            let thickest = m
-                .types
-                .wall
-                .values()
-                .map(|t| t.thickness)
-                .chain(m.elements.values().filter_map(|e| match e {
-                    Element::Wall(w) => Some(m.wall_thickness_at(w, None)),
-                    _ => None,
-                }))
-                .filter(|t| t.is_finite())
-                .fold(0.0, f64::max);
             let at = ([node.0, node.1, node.0, node.1], m.base_z(w), m.top_z(w));
-            m.lookup().walls_near_at(&[at], thickest + 1.0).into_iter().collect()
+            m.lookup().walls_near_at(&[at], thickest(m) + 1.0).into_iter().collect()
         }
     };
     near.into_iter()
@@ -754,19 +764,8 @@ fn arms(
         // The walls whose location lines come within the thickest wall's thickness of the node (those that end at it,
         // and those it ends on: the node within their thickness), of heights it overlaps (only those join it).
         None => {
-            let thickest = m
-                .types
-                .wall
-                .values()
-                .map(|t| t.thickness)
-                .chain(m.elements.values().filter_map(|e| match e {
-                    Element::Wall(w) => Some(m.wall_thickness_at(w, None)),
-                    _ => None,
-                }))
-                .filter(|t| t.is_finite())
-                .fold(0.0, f64::max);
             let at = ([node.0, node.1, node.0, node.1], m.base_z(w), m.top_z(w));
-            let near = m.lookup().walls_near_at(&[at], thickest + 1.0);
+            let near = m.lookup().walls_near_at(&[at], thickest(m) + 1.0);
             Box::new(near.into_iter().filter_map(|id| Some((id, m.wall(id)?))))
         }
     };
@@ -865,6 +864,41 @@ impl WallEnd {
     }
 }
 
+/// Three straight, single-layer framed walls ending together. Give the plan and each layer line the same square
+/// cap: framing uses those lines for the ends of its plates. The opposing arms butt against the cross wall, which
+/// runs through to the farther of their two far faces even if the arms' axes are offset.
+fn framed_three_way(m: &Model, me: &Arm, a: &Arm, b: &Arm, phase: Option<&str>) -> Option<WallEnd> {
+    let framed = |arm: &Arm| {
+        m.wall(arm.id).filter(|w| {
+            !arm.leans
+                && w.arc == 0.0
+                && m.wall_framing(w).is_some()
+                && matches!(&*m.wall_layers_at(w, phase), [layer] if layer.function == Function::Structure)
+        })
+    };
+    framed(me)?;
+    let (wa, wb) = (framed(a)?, framed(b)?);
+    if !stacked(m, wa, wb) || !ends_meet_in_phase(m, wa, a.at_end, wb, b.at_end, phase) {
+        return None;
+    }
+    // Distances into this arm from its end. The nearer face is farther into the arm.
+    let faces = |other: &Arm| {
+        let [x, y] = [other.cw, other.ccw].map(|p| (p - me.centre).dot(me.way));
+        (x.max(y), x.min(y))
+    };
+    let (u, v, t) = (me.way, a.way, b.way);
+    let d = if (v + t).length() <= 1e-6 && u.dot(v).abs() <= 1e-6 {
+        faces(a).1.min(faces(b).1)
+    } else if (u + v).length() <= 1e-6 && u.dot(t).abs() <= 1e-6 {
+        faces(b).0
+    } else if (u + t).length() <= 1e-6 && u.dot(v).abs() <= 1e-6 {
+        faces(a).0
+    } else {
+        return None;
+    };
+    Some(WallEnd::plain(vec![me.cw + me.way * d, me.ccw + me.way * d]))
+}
+
 /// [`cap`] and how a compound corner shares it, joined only to walls `keep` keeps.
 fn end_geometry(
     m: &Model,
@@ -893,6 +927,13 @@ fn end_geometry(
         };
         let d = against.iter().map(reach).fold(f64::MAX, f64::min);
         return WallEnd::plain(if d < f64::MAX { vec![me.cw + me.way * d, me.ccw + me.way * d] } else { vec![me.cw, me.ccw] });
+    }
+    if n == 3
+        && !through
+        && against.is_empty()
+        && let Some(end) = framed_three_way(m, me, prev, next, phase)
+    {
+        return end;
     }
     // A square compound corner is of upright walls: a slanted one mitres. It is not
     // only a two-wall corner: at a node of three or more arms — a wall running on
@@ -1575,6 +1616,51 @@ pub(crate) fn minus(rings: &[Vec<P2>], hole: &[P2]) -> Vec<Vec<P2>> {
         .collect()
 }
 
+/// Like applying [`minus`] to each hole in order. Keep the convex parts and their
+/// bounds between holes, so that a new cut only breaks up the pieces it reaches.
+pub(crate) fn minus_each(rings: Vec<Vec<P2>>, holes: &[Vec<P2>]) -> Vec<Vec<P2>> {
+    if holes.len() < 2 {
+        return holes.iter().fold(rings, |parts, hole| minus(&parts, hole));
+    }
+    minus_many(rings, holes)
+}
+
+fn minus_many(rings: Vec<Vec<P2>>, holes: &[Vec<P2>]) -> Vec<Vec<P2>> {
+    let boxed = |p: Vec<P2>| (geom::ring_box(&p, 0.0), p);
+    let overlaps = |a: &[f64; 4], b: &[f64; 4]| !(a[2] < b[0] || a[3] < b[1] || b[2] < a[0] || b[3] < a[1]);
+    let mut left: Vec<_> = rings.iter().flat_map(|r| convex_pieces(r)).map(boxed).collect();
+    let mut next = Vec::new();
+    for hole in holes {
+        let cuts: Vec<_> = convex_pieces(hole).into_iter().map(boxed).collect();
+        if cuts.is_empty() {
+            continue;
+        }
+        for (bounds, p) in left.drain(..) {
+            if !cuts.iter().any(|(b, _)| overlaps(&bounds, b)) {
+                if geom::area(&p).abs() > 1.0 {
+                    next.push((bounds, p));
+                }
+                continue;
+            }
+            let mut parts = vec![(bounds, p)];
+            for (bounds, cut) in &cuts {
+                let mut out = Vec::new();
+                for (b, part) in parts {
+                    if overlaps(&b, bounds) {
+                        out.extend(split(part, cut).1.into_iter().map(boxed));
+                    } else if geom::area(&part).abs() > 1.0 {
+                        out.push((b, part));
+                    }
+                }
+                parts = out;
+            }
+            next.extend(parts.into_iter().flat_map(|(_, p)| convex_pieces(&p)).map(boxed));
+        }
+        std::mem::swap(&mut left, &mut next);
+    }
+    left.into_iter().map(|(_, p)| p).collect()
+}
+
 /// The underside of roof or floor `id` over `q`, if it's over `q`.
 pub fn underside(m: &Model, id: Id, q: P2) -> Option<f64> {
     Bound::of(m, Some(m.guid(id)), false, f64::NAN).over(q).map(|p| p.at(q))
@@ -2155,12 +2241,53 @@ mod tests {
     }
 
     #[test]
+    fn the_thickest_wall_is_found_among_the_walls_with_a_build_up_of_their_own_and_let_go_with_it() {
+        let every = |m: &Model| {
+            let own = m.elements.values().filter_map(|e| if let Element::Wall(w) = e { Some(m.wall_thickness_at(w, None)) } else { None });
+            m.types.wall.values().map(|t| t.thickness).chain(own).fold(0.0, f64::max)
+        };
+        let mut s = session(r#"wall {"points": [[0, 0], [5000, 0], [5000, 4000]]}"#);
+        let types = thickest(&s.model);
+        assert!(types > 0.0 && types == every(&s.model), "{types}");
+        let id = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Wall(_))).map(|(id, _)| *id).unwrap();
+        let plain = s.model.elements.get(id).cloned().unwrap();
+        let mut own = plain.clone();
+        let phase = s.model.phases.last().cloned().unwrap();
+        let mut layer = s.model.types.wall.values().find_map(|t| t.layers.first()).cloned().unwrap();
+        layer.thickness = types + 700.0;
+        let Element::Wall(w) = &mut own else { panic!("a wall") };
+        w.compositions.push(crate::model::WallComposition::new(phase, vec![layer]));
+        std::sync::Arc::make_mut(&mut s.model).elements.insert(id, own);
+        assert_eq!(thickest(&s.model), types + 700.0);
+        assert_eq!(thickest(&s.model), every(&s.model));
+        std::sync::Arc::make_mut(&mut s.model).elements.insert(id, plain);
+        assert_eq!(thickest(&s.model), types);
+    }
+
+    #[test]
     fn an_arc_through_three_points_turns_toward_the_middle_one() {
         assert!((sweep_through(P2(0.0, 0.0), P2(2000.0, -2000.0), P2(4000.0, 0.0)) - 180.0).abs() < 1e-9);
         assert!((sweep_through(P2(0.0, 0.0), P2(2000.0, 2000.0), P2(4000.0, 0.0)) + 180.0).abs() < 1e-9);
         let a = Axis::new(P2(100.0, 50.0), P2(2100.0, -900.0), -75.0);
         assert!((sweep_through(a.start, a.at(700.0, 0.0), a.end) + 75.0).abs() < 1e-9);
         assert_eq!(sweep_through(P2(0.0, 0.0), P2(1000.0, 0.0), P2(4000.0, 0.0)), 0.0);
+    }
+
+    #[test]
+    fn stations_extend_past_both_ends_but_projection_stays_on_the_wall() {
+        for sweep in [0., 90., -90., 240., -240.] {
+            let axis = Axis::new(P2(200., 100.), P2(4200., 100.), sweep);
+            let end = axis.length();
+            for s in [-200., end / 3., end + 300.] {
+                for off in [-75., 125.] {
+                    let p = axis.at(s, off);
+                    let (along, left) = axis.station(p);
+                    assert!((along - s).abs() < 1e-8 && (left - off).abs() < 1e-8, "{sweep} at {s}");
+                    let (on, left) = axis.project(p);
+                    assert!((on - s.clamp(0., end)).abs() < 1e-8 && (left - off).abs() < 1e-8);
+                }
+            }
+        }
     }
 
     #[test]
@@ -2472,6 +2599,34 @@ mod tests {
         assert_eq!((low.len(), high.len()), (1, 2));
         assert!((low[0].top.z - 3000.0).abs() < 1e-6);
         assert!(high.iter().all(|p| (p.top.at(P2(8000.0, 3000.0)) - (3000.0 + 3100.0 * tan)).abs() < 1e-6));
+    }
+
+    #[test]
+    fn holes_cut_out_together_leave_what_they_leave_one_after_another() {
+        let sheet = |w: f64, d: f64| vec![P2(0.0, 0.0), P2(w, 0.0), P2(w, d), P2(0.0, d)];
+        let ell = vec![P2(0.0, 0.0), P2(9000.0, 0.0), P2(9000.0, 4000.0), P2(4000.0, 4000.0), P2(4000.0, 9000.0), P2(0.0, 9000.0)];
+        let turned = |at: P2, r: f64, sides: usize, by: f64| -> Vec<P2> {
+            let corner = |i: usize| (by + std::f64::consts::TAU * i as f64 / sides as f64).sin_cos();
+            (0..sides).map(corner).map(|(s, c)| P2(at.0 + r * c, at.1 + r * s)).collect()
+        };
+        // Quads in a grid, some running over the next one and over the sheet's edge; a star, which is concave; one of nothing.
+        let mut holes: Vec<Vec<P2>> = (0..225)
+            .map(|i| {
+                let (x, y) = ((i % 15) as f64, (i / 15) as f64);
+                turned(P2(x * 640.0 + 200.0, y * 610.0 + 180.0), 200.0 + 23.0 * (i % 9) as f64, 3 + i % 5, 0.37 * i as f64)
+            })
+            .collect();
+        let star = (0..10).map(|i| turned(P2(5000.0, 2000.0), if i % 2 == 0 { 900.0 } else { 300.0 }, 10, 0.1)[i]).collect();
+        holes.extend([star, vec![P2(10.0, 10.0)], turned(P2(40_000.0, 40_000.0), 500.0, 4, 0.0)]);
+        for rings in [vec![sheet(9600.0, 9200.0)], vec![ell.clone()], vec![ell.iter().rev().copied().collect(), sheet(200.0, 90.0)], vec![]]
+        {
+            SPLITS.with(|n| n.set(0));
+            let after = holes.iter().fold(rings.clone(), |left, hole| minus(&left, hole));
+            let one_by_one = SPLITS.with(|n| n.replace(0));
+            assert_eq!(minus_each(rings.clone(), &holes), after);
+            assert_eq!(SPLITS.with(std::cell::Cell::get), one_by_one);
+            assert_eq!(minus_each(rings.clone(), &[]), rings, "no holes");
+        }
     }
 
     #[test]

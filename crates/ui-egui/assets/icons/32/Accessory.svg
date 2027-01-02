@@ -1,12 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
 <title>Accessory</title>
 <g transform="translate(0.11 1.62) scale(1.3131)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M2.7 12.1 9 15l-6.3 3Z" fill="#dededc"/>
-<path d="M15.3 15l6.2-2.9v5.8Z" fill="#b3b3b1"/>
-<path d="M9 15l3-1.4 3.3 1.4-3.3 1.7Z" fill="#f4f4f2"/>
-<path d="M12 14V7" fill="none"/>
-<ellipse cx="12" cy="6" rx="5.2" ry="2.1" fill="#f4f4f2"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.7 12.1 9 15l-6.3 3Z" fill="#546782" stroke="#1F2021" stroke-width="0.8"/>
+<path d="M15.3 15l6.2-2.9v5.8Z" fill="#6D81A2" stroke="#1F2021" stroke-width="0.8"/>
+<path d="M9 15l3-1.4 3.3 1.4-3.3 1.7Z" fill="#8DA3C3" stroke="#1F2021" stroke-width="0.8"/>
+<path d="M12 14V7" fill="none" stroke="#1F2021" stroke-width="2.21"/>
+<path d="M12 14V7" fill="none" stroke="#3A88EE" stroke-width="1.07"/>
+<ellipse cx="12" cy="6" rx="5.2" ry="2.1" fill="#3A88EE" stroke="#1F2021" stroke-width="0.8"/>
 </g>
 </g>
 </svg>

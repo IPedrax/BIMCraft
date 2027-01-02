@@ -142,7 +142,14 @@ pub fn ray_hit(p: P2, dir: P2, edges: impl Iterator<Item = (P2, P2)>) -> Option<
 
 /// Signed area of a ring (counter-clockwise positive).
 pub fn area(ring: &[P2]) -> f64 {
-    ring_edges(ring).map(|(a, b)| a.cross(b)).sum::<f64>() / 2.0
+    let Some((&origin, rest)) = ring.split_first() else { return 0.0 };
+    // Keep the usual rounding near the origin. Once a product of coordinates can lose
+    // a 0.01 mm square, fan the ring about its first corner, as for the centroid below.
+    let distance = origin.0.abs().max(origin.1.abs());
+    if distance * distance * f64::EPSILON < 0.01 * 0.01 {
+        return ring_edges(ring).map(|(a, b)| a.cross(b)).sum::<f64>() / 2.0;
+    }
+    rest.windows(2).map(|edge| (edge[0] - origin).cross(edge[1] - origin)).sum::<f64>() / 2.0
 }
 
 /// The centre of a ring's area; its corners' average when it has none.
@@ -389,6 +396,9 @@ fn convex_sides(hole: &[P2]) -> Vec<(P2, P2)> {
 /// and inside those before it): none when the hole covers it, itself when the hole misses it.
 pub fn subtract_convex(ring: &[P2], hole: &[P2]) -> Vec<Vec<P2>> {
     let sides = convex_sides(hole);
+    if sides.is_empty() {
+        return vec![ring.to_vec()];
+    }
     let mut pieces = Vec::new();
     // What lies inside the sides before this one, narrowing as the sides go.
     let mut inside = ring.to_vec();
@@ -1260,6 +1270,12 @@ mod tests {
     }
 
     #[test]
+    fn subtracting_an_empty_hole_leaves_the_ring_whole() {
+        let ring = vec![P2(0., 0.), P2(4., 0.), P2(4., 4.), P2(0., 4.)];
+        assert_eq!(subtract_convex(&ring, &[]), vec![ring]);
+    }
+
+    #[test]
     fn a_convex_hole_is_cut_out_of_a_ring_in_pieces_that_never_overlap_it() {
         let square = |lo: f64, hi: f64| vec![P2(lo, lo), P2(hi, lo), P2(hi, hi), P2(lo, hi)];
         let (ring, hole) = (square(0.0, 4.0), square(1.0, 3.0));
@@ -1280,6 +1296,23 @@ mod tests {
         // Half over the edge: what is left is the other half.
         let edge = vec![P2(2.0, -1.0), P2(6.0, -1.0), P2(6.0, 5.0), P2(2.0, 5.0)];
         assert!((subtract_convex(&ring, &edge).iter().map(|p| area(p)).sum::<f64>() - 8.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn drawing_queries_treat_an_edge_and_a_strict_crossing_differently() {
+        let tri = [(0., 0., 10.), (4., 0., 14.), (0., 4., 18.)];
+        assert_eq!(depth_at(tri, (1., 1.)), Some(13.));
+        assert_eq!(depth_at(tri, (2., 2.)), Some(16.));
+        assert_eq!(depth_at([tri[2], tri[1], tri[0]], (2., 2.)), Some(16.));
+        assert_eq!(depth_at(tri, (3., 3.)), None);
+        assert_eq!(depth_at([tri[0]; 3], (0., 0.)), None);
+        let across = |x| crossing(P2(0., 0.), P2(4., 0.), P2(x, -1.), P2(x, 1.));
+        assert_eq!(across(1.), Some(0.25));
+        assert_eq!(across(0.), None);
+        assert_eq!(across(4.), None);
+        // A T junction touches the interior of the first segment at an end of the second.
+        assert_eq!(crossing(P2(0., 0.), P2(4., 0.), P2(1., 0.), P2(1., 1.)), None);
+        assert_eq!(crossing(P2(0., 0.), P2(4., 0.), P2(1., 0.), P2(3., 0.)), None);
     }
 
     #[test]
@@ -1321,6 +1354,22 @@ mod tests {
         let mut a: Vec<f64> = faces(segs, 1.0).iter().map(|f| area(f)).collect();
         a.sort_by(f64::total_cmp);
         a
+    }
+
+    #[test]
+    fn distant_takeoff_preserves_ring_area_winding_and_centroid() {
+        let origin = P2(800_000_000.0, 800_000_000.0);
+        let mut ring = [P2(0.0, 0.0), P2(6.0, 0.0), P2(6.0, 3.0), P2(0.0, 1.0)].map(|p| p + origin);
+        let centre = origin + P2(3.5, 13.0 / 12.0);
+        assert_eq!(area(&ring), 12.0);
+        assert_eq!(centroid(&ring), centre);
+        ring.reverse();
+        assert_eq!(area(&ring), -12.0);
+        assert_eq!(centroid(&ring), centre);
+        assert_eq!(area(&ring[..2]), 0.0);
+        assert_eq!(area(&[]), 0.0);
+        let a = 80_000_000.0;
+        assert_eq!(area(&[P2(a, a), P2(a + 2.5, a), P2(a, a + 3.0)]), 3.75);
     }
 
     #[test]

@@ -281,6 +281,8 @@ struct Flight {
     standing: bool,
     /// How low its stringers go at its foot.
     floor: f64,
+    /// Whether it goes on below its foot, down to that floor by its first step at least.
+    extended: bool,
 }
 
 /// A cut stringer's side: flat under each tread, upright behind each riser, its underside `deep` from the notches' outside
@@ -290,15 +292,27 @@ fn notched(run: &Run, t: &StairType, at: &Flight, deep: f64) -> Vec<(f64, f64)> 
     let under = |k: u32| run.z.0 + f64::from(k) * at.each - t.tread_cover.max(0.0) - t.tread();
     let slope = at.each / at.going;
     let deep = upright_depth(deep, at.each, at.going);
-    let low = |x: f64| (under(1) - deep + slope * (x - rt)).max(at.floor);
+    let line = |x: f64| under(1) - deep + slope * (x - rt);
+    let low = |x: f64| line(x).max(at.floor);
     // Off a landing it starts at the riser's face, under the riser, against what carries the landing.
     let (foot, head) = (if at.standing { rt } else { 0.0 }, run.length);
-    let mut side = vec![(foot, low(foot))];
     let bend = rt + (at.floor - under(1) + deep) / slope;
-    if bend > foot + 1e-6 && bend < head - 1e-6 {
-        side.push((bend, at.floor));
-    }
-    side.push((head, low(head)));
+    let step = at.going.min(head);
+    let mut side = if at.extended && bend < step {
+        // Its underside is over that floor by its first step: that step goes down to it alone.
+        let mut foot = vec![(foot, at.floor), (step, at.floor)];
+        if step < head - 1e-6 {
+            foot.extend([(step, line(step)), (head, line(head))]);
+        }
+        foot
+    } else {
+        let mut side = vec![(foot, low(foot))];
+        if bend > foot + 1e-6 && bend < head - 1e-6 {
+            side.push((bend, at.floor));
+        }
+        side.push((head, low(head)));
+        side
+    };
     for k in (1..run.risers).rev() {
         let (a, b) = (f64::from(k - 1) * at.going + rt, (f64::from(k) * at.going + rt).min(head));
         side.push((b, under(k)));
@@ -445,7 +459,8 @@ fn build(m: &Model, st: &Stair, t: &StairType) -> Vec<Solid> {
             continue;
         }
         let standing = floors.iter().any(|z| (run.z.0 - z).abs() < 1e-6);
-        let at = Flight { each, going, standing, floor: if standing { run.z.0 } else { run.z.0 - t.tread() - fin } };
+        let floor = run.z.0 - if standing { st.extend_below } else { t.tread() + fin };
+        let at = Flight { each, going, standing, floor, extended: standing && st.extend_below > 0.0 };
         let ends = edges(t, sides(t, st), run.width);
         if ends[0].to + ends[1].to <= 1e-6 {
             continue;

@@ -301,6 +301,75 @@ fn tag_all_by_category_skips_what_a_wall_hides() {
     assert_eq!(run(&mut s, "tag", json!({"view": mid, "category": "column"}))["ids"].as_array().map(Vec::len), Some(1));
 }
 
+/// Where new tag of element `id` with no offset points in `view`: along its line, and up.
+fn pointed(s: &mut Session, view: u64, id: u64) -> (u64, [f64; 2]) {
+    let t = run(s, "tag", json!({"view": view, "ids": [id], "offset": [0, 0]}))["ids"][0].as_u64().unwrap();
+    let at = element(s, t)["at"].clone();
+    (t, [at[0].as_f64().unwrap(), at[1].as_f64().unwrap()])
+}
+
+fn near(a: [f64; 2], b: [f64; 2]) -> bool {
+    (a[0] - b[0]).abs() < 1.0 && (a[1] - b[1]).abs() < 1.0
+}
+
+/// Issue 1414: a wall could be tagged in a section only where the section had the middle of the whole wall.
+#[test]
+fn a_wall_is_tagged_where_a_section_cuts_it_with_its_middle_out_of_the_view() {
+    let mut s = Session::new();
+    let wall = run(&mut s, "wall", json!({"points": [[2000, -1000], [2000, 6000]], "height": 3000}))["ids"][0].as_u64().unwrap();
+    // One that passes beside the view, through the box round it, and one that ends short of its line.
+    let beside = run(&mut s, "wall", json!({"points": [[3000, -3000], [9000, 3000]]}))["ids"][0].as_u64().unwrap();
+    let short = run(&mut s, "wall", json!({"points": [[1000, -3000], [1000, -500]]}))["ids"][0].as_u64().unwrap();
+    for (depth, top, up) in [(50, 2500, 1500.0), (2600, 2500, 1500.0), (2600, 1200, 600.0), (50, 1200, 600.0)] {
+        let view = run(&mut s, "section", json!({"start": [0, 0], "end": [4000, 0], "depth": depth}))["id"].as_u64().unwrap();
+        run(&mut s, "crop", json!({"view": view, "region": [[0, 0], [4000, top]]}));
+        let (tag, at) = pointed(&mut s, view, wall);
+        assert!(near(at, [2000.0, up]), "depth {depth}, crop {top}: {at:?}");
+        assert!(drawn_in(&s, view, tag).0.is_some(), "depth {depth}, crop {top}: drawn");
+        for out in [beside, short] {
+            let e = s.execute("tag", &json!({"view": view, "ids": [out]})).unwrap_err();
+            assert!(e.contains("doesn't see"), "{e}");
+        }
+        // Tag All takes it too, and no other.
+        run(&mut s, "delete", json!({"ids": [tag]}));
+        let all = run(&mut s, "tag", json!({"view": view, "category": "wall"}))["ids"].clone();
+        assert_eq!(all.as_array().map(Vec::len), Some(1), "depth {depth}, crop {top}: {all}");
+        let Some(Element::Tag(t)) = s.model.elements.get(all[0].as_u64().unwrap()) else { panic!("{all}") };
+        assert_eq!(t.host, s.model.guid(wall));
+    }
+}
+
+#[test]
+fn a_tag_points_at_the_middle_of_the_part_a_view_has() {
+    let mut s = Session::new();
+    // A 12 m wall along an elevation of its first 3 m; a slab, a beam, a column and a pipe riser that run out of a section.
+    let wall = run(&mut s, "wall", json!({"points": [[0, 8000], [12000, 8000]], "height": 3000}))["ids"][0].as_u64().unwrap();
+    let slab = json!({"boundary": [[-9000, -9000], [3000, -9000], [3000, 6000], [-9000, 6000]], "offset": -300});
+    let slab = run(&mut s, "floor", slab)["id"].as_u64().unwrap();
+    let beam = run(&mut s, "beam", json!({"points": [[3500, -500], [3500, 7500]]}))["ids"][0].as_u64().unwrap();
+    let column = run(&mut s, "column", json!({"at": [500, 100], "height": 9000}))["id"].as_u64().unwrap();
+    let elevation = run(&mut s, "elevation", json!({"start": [0, 7000], "end": [3000, 7000]}))["id"].as_u64().unwrap();
+    let section = run(&mut s, "section", json!({"start": [0, 0], "end": [4000, 0], "depth": 300}))["id"].as_u64().unwrap();
+    run(&mut s, "crop", json!({"view": section, "region": [[0, -1000], [4000, 4000]]}));
+    let (_, at) = pointed(&mut s, elevation, wall);
+    assert!(near(at, [1500.0, 1500.0]), "the wall: {at:?}");
+    let thick = s.model.types.floor.values().map(|t| t.thickness).fold(0.0, f64::max);
+    let (_, at) = pointed(&mut s, section, slab);
+    assert!((at[0] - 1500.0).abs() < 1.0 && at[1] < -300.0 && at[1] > -300.0 - thick, "the slab: {at:?}");
+    let (_, at) = pointed(&mut s, section, beam);
+    let middle = s.model.tag_point(beam).unwrap()[2];
+    assert!(near(at, [3500.0, middle]), "the beam, at the height it has all along: {at:?}");
+    let (tag, at) = pointed(&mut s, section, column);
+    assert!(near(at, [500.0, 2000.0]), "the column, half way up what shows: {at:?}");
+    // The crop taken higher, the tag stays with what shows; off the column, it waits; off it all, it is at the middle as ever.
+    run(&mut s, "crop", json!({"view": section, "region": [[0, 6000], [4000, 8000]]}));
+    assert_eq!(element(&mut s, tag)["at"], json!([500.0, 7000.0]));
+    run(&mut s, "crop", json!({"view": section, "region": [[0, 9500], [4000, 9900]]}));
+    assert!(!s.model.tag_seen_in(section, column));
+    run(&mut s, "crop", json!({"view": section, "region": null}));
+    assert_eq!(element(&mut s, tag)["at"], json!([500.0, 4500.0]));
+}
+
 /// A tag type for windows that says its mark, put where `position` says, 2 mm on paper clear.
 fn typed(s: &mut Session, name: &str, position: &str) {
     run(

@@ -170,7 +170,9 @@ impl Plan {
     /// Whether anything tags element `id` in it.
     fn tags(&self, m: &Model, id: Id) -> bool {
         let Some(g) = m.elements.guid(id) else { return false };
-        let is = |t: &Tag| !m.tags_note(t) && t.view == self.view && t.ceiling == self.ceiling;
+        // One that names the level's own plan, its element come to the level since, is in it too.
+        let here = |t: &Tag| t.view == self.view || (self.view.is_none() && t.view == Some(self.level));
+        let is = |t: &Tag| !m.tags_note(t) && here(t) && t.ceiling == self.ceiling;
         let lookup = m.lookup();
         let on = |g: Guid, of: &dyn Fn(&Tag) -> bool| {
             lookup.referrers(&g).any(|t| matches!(m.elements.get(t), Some(Element::Tag(t)) if t.host == g && is(t) && of(t)))

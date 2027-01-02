@@ -5,7 +5,7 @@
 //! beyond, and the 3D view's, go in as images. A schedule is a ruled table under its title, the
 //! size its lettering makes it. Text notes go on the paper itself.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::Arc;
 
 use bimcraft_i18n::msg;
@@ -17,6 +17,7 @@ use crate::ids::Changed;
 use crate::language::Language;
 use crate::model::{Element, Guid, Id, Key, Model, Schedule, TitleAlign, Viewport};
 use crate::pen::Pen;
+use crate::render::revision_clouds;
 use crate::render::{self, Drawing, PAPER, Part, Prim, Rgb, View};
 use crate::text::TextType;
 use crate::viewport::TitleSource;
@@ -112,7 +113,7 @@ fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64, on: Option<Id>
             return Some(View { angle: 0.0, scale: k, cx: 0.0, cy: 0.0, width, height });
         }
         Element::View3D(v) => {
-            let cam = view3d::camera_of(m, v, k, ROOM * DENSITY, &Look::of(m, view));
+            let cam = revision_view_camera(m, view, v, k, &Look::of(m, view));
             return Some(View { angle: 0.0, scale: k, cx: 0.0, cy: 0.0, width: cam.width, height: cam.height });
         }
         _ => {}
@@ -121,7 +122,7 @@ fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64, on: Option<Id>
     let shown = match render::section_crop_on_paper(m, view, k) {
         Some(crop) => Some(crop),
         None => {
-            let shown = kept::shown(m, work, view)?;
+            let shown = revision_clouds::fit_around(m, view, angle, kept::shown(m, work, view)?);
             let heads = m.section_geometry(view).map(|_| render::HeadRoom::of(m, view));
             shown.map(|bare| heads.map_or(bare, |h| h.round(bare, 1.0 / k)))
         }
@@ -132,12 +133,20 @@ fn framing_in(m: &Model, work: &Work, view: impl Key, scale: f64, on: Option<Id>
     Some(View { angle, scale: k, cx: c.0, cy: c.1, width: side(hi.0 - lo.0), height: side(hi.1 - lo.1) })
 }
 
-/// The box of its frame `view`, px, that section, elevation or detail of one `id` is cropped to, out to whole pixels: what it
-/// paints its paper and its picture over, so a cropped view hides nothing beside it. None for a view not cropped, or another.
+/// The box of its frame `view`, px, that section, elevation, detail of one or drafting view `id` is cropped to, out to whole
+/// pixels: what its paper lies under and what it paints its picture over, so a cropped view hides nothing beside it and is picked
+/// over its crop alone. None for a view not cropped, or another.
 fn crop_box(m: &Model, id: impl Key, view: &View) -> Option<[(f32, f32); 2]> {
-    let v = m.section_geometry(id)?;
-    let [bottom, top] = v.crop?;
-    let (a, b) = (view.px(P2(0.0, top)), view.px(P2(v.start.dist(v.end), bottom)));
+    let id = m.guid(id);
+    let [lo, hi] = match m.elements.get(id)? {
+        Element::DraftingView(v) => v.crop?,
+        _ => {
+            let v = m.section_geometry(id)?;
+            let [bottom, top] = v.crop?;
+            [P2(0.0, bottom), P2(v.start.dist(v.end), top)]
+        }
+    };
+    let (a, b) = (view.px(P2(lo.0, hi.1)), view.px(P2(hi.0, lo.1)));
     let (w, h) = (view.width as f32, view.height as f32);
     Some([(a.0.floor().clamp(0.0, w), a.1.floor().clamp(0.0, h)), (b.0.ceil().clamp(0.0, w), b.1.ceil().clamp(0.0, h))])
 }
@@ -255,7 +264,7 @@ pub fn title_frame(m: &Model, sheet: impl Key) -> Option<[P2; 2]> {
     let (_, a) = m.title_block_on(sheet)?;
     let f = m.families.get(&a.family)?;
     let values = crate::family::title_block::values_on(m, a, f).ok()?;
-    crate::family::annotation::bounds(f, &values).ok().flatten()
+    crate::family::annotation::bounds(m, f, &values).ok().flatten()
 }
 
 /// The ends and corners of the lines of the title block on sheet `sheet`, on paper in mm: what a dragged schedule's corner
@@ -823,6 +832,11 @@ fn title_parameter_list(m: &Model, view: impl Key, scale: f64, angle: f64, detai
             }
             push("Parent View", m.view_name(d.parent).unwrap_or_default().to_string());
         }
+        Element::DraftingView(v) => {
+            if !v.number.trim().is_empty() {
+                push("Number", v.number.clone());
+            }
+        }
         Element::View3D(v) => {
             push("Azimuth", format!("{}°", title_number(v.azimuth)));
             push("Elevation", format!("{}°", title_number(v.elevation)));
@@ -873,7 +887,7 @@ fn fill_title_template(template: &str, values: &BTreeMap<String, String>) -> Str
 }
 
 /// `template` with every `{Parameter}` the view has filled with its value, one line; a `{…}` no parameter names stays
-/// as written. A section viewport's detail number keeps its old place before the default template (`{View Name}`).
+/// as written. A viewport's detail number keeps its old place before the default template (`{View Name}`).
 pub fn title_text_resolved(m: &Model, view: impl Key, scale: f64, angle: f64, detail_number: Option<u64>, template: &str) -> String {
     let values: BTreeMap<String, String> =
         title_parameter_list(m, view, scale, angle, detail_number).into_iter().map(|(n, v)| (n.to_lowercase(), v)).collect();
@@ -979,7 +993,7 @@ fn title_plan(
         let hf = style.family.as_ref()?;
         let family = m.families.get(&hf.family).filter(|f| f.is_annotation())?;
         let values = title_family_values(m, hf, family, view, scale, angle, detail_number).ok()?;
-        let [lo, hi] = crate::family::annotation::bounds(family, &values).ok()??;
+        let [lo, hi] = crate::family::annotation::bounds(m, family, &values).ok()??;
         let at = P2(x + hf.offset[0], y0 + hf.offset[1]);
         return Some(TitlePlan {
             name: String::new(),
@@ -3079,10 +3093,11 @@ fn view_into(
         }
         Some(Element::View3D(v)) => {
             let look = Look::of(m, id);
+            let targets = revision_clouds::targets(m, id);
             let shown = match busy {
-                None => Arc::new(draw_3d(m, scene, (id, v), view, &look, None)),
-                Some(busy) => busy.drawn(m, id, view).unwrap_or_else(|| {
-                    let shown = Arc::new(draw_3d(m, scene, (id, v), view, &look, Some(&mut *busy)));
+                None => Arc::new(draw_3d(m, scene, (id, v), view, &look, None, &targets)),
+                Some(busy) => busy.drawn(m, id, view, &targets).unwrap_or_else(|| {
+                    let shown = Arc::new(draw_3d(m, scene, (id, v), view, &look, Some(&mut *busy), &targets));
                     busy.keep(m, id, view, Arc::clone(&shown));
                     shown
                 }),
@@ -3098,11 +3113,13 @@ fn view_into(
             }
             let cam = &shown.cam;
             let mut inner = Drawing::new(view);
+            inner.weights = m.line_weights().at(DENSITY / view.scale);
             // Its dimensions, over it: lines of the sheet's, at paper size.
             for mk in crate::dims3d::marks(m, id, cam, &look, DENSITY) {
                 inner.own(Some(mk.owner));
                 inner.push(Prim::Line { pts: mk.pts, width: mk.width, color: mk.color, dash: None, closed: false });
             }
+            revision_clouds::append_3d(&mut inner, m, id, &shown.cloud_bounds, cam, look.section_box());
             inner
         }
         _ => return None,
@@ -3112,7 +3129,8 @@ fn view_into(
             d.notes.push(note);
         }
     }
-    // Its own title, owned by no element, gives way to the viewport's. A tag with nothing to say, a question mark in its view, is blank.
+    // All of it, what no element owns too: a hidden door's opening, and what fills a demolished one's. A tag with nothing to say,
+    // a question mark in its view, is blank.
     let mut silent: std::collections::BTreeMap<Id, bool> = std::collections::BTreeMap::new();
     for ((prim, owner), part) in inner.prims.into_iter().zip(inner.owners).zip(inner.parts) {
         if let Some(owner) = owner {
@@ -3120,10 +3138,21 @@ fn view_into(
             if (part == render::Part::Text || matches!(prim, Prim::Text { .. })) && blank() {
                 continue;
             }
-            drawn.push((d.prims.len(), owner));
+            let at = d.prims.len();
+            drawn.push((at, owner));
             d.part(part);
             d.push(prim.moved(ox, oy));
+            if part == Part::Revision && m.project_cloud(owner).is_some() {
+                d.owners[at] = Some(owner);
+                // The paper under a viewport is itself pickable; its fill cannot cover the cloud's outline.
+                if !d.on_top.contains(&owner) {
+                    d.on_top.push(owner);
+                }
+            }
+            continue;
         }
+        d.part(part);
+        d.push(prim.moved(ox, oy));
     }
     Some(true)
 }
@@ -3223,6 +3252,8 @@ struct Drawn3D {
     cam: view3d::Camera,
     picture: Option<Prim>,
     lines: Drawing,
+    cloud_targets: HashSet<Id>,
+    cloud_bounds: revision_clouds::Bounds,
 }
 
 /// Whether all that changed from `before` to `after` is what stands on sheets and in 2D views, which no 3D view shows.
@@ -3258,8 +3289,11 @@ impl Busy {
     }
 
     /// What 3D view `view` of `m` draws in `frame`, if it was drawn there and nothing it shows has changed since.
-    fn drawn(&self, m: &Model, view: Guid, frame: View) -> Option<Arc<Drawn3D>> {
-        self.kept.iter().find(|k| k.view == view && k.frame == frame && same_in_3d(&k.of, m)).map(|k| Arc::clone(&k.drawn))
+    fn drawn(&self, m: &Model, view: Guid, frame: View, targets: &HashSet<Id>) -> Option<Arc<Drawn3D>> {
+        self.kept
+            .iter()
+            .find(|k| k.view == view && k.frame == frame && &k.drawn.cloud_targets == targets && same_in_3d(&k.of, m))
+            .map(|k| Arc::clone(&k.drawn))
     }
 
     /// One that lets a sheet's 3D views have no more than `most` lines.
@@ -3315,8 +3349,9 @@ fn draw_3d(
     view: View,
     look: &Look,
     busy: Option<&mut Busy>,
+    targets: &HashSet<Id>,
 ) -> Drawn3D {
-    let cam = view3d::camera_of(m, v, view.scale, ROOM * DENSITY, look);
+    let cam = revision_view_camera(m, id, v, view.scale, look);
     let plants = v.graphics.plants;
     if scene.as_ref().is_some_and(|(drawn, _)| *drawn != plants) {
         *scene = None;
@@ -3336,13 +3371,31 @@ fn draw_3d(
     };
     if let Some(busy) = busy.filter(|b| view3d::view_lines::lined(look) && !b.holds(id, view)) {
         match scene.view_lines(&cam, look, &caps, busy.most) {
-            Ok((tones, lines)) => return Drawn3D { cam, picture: tones.map(picture), lines: view_lines(m, view, look, lines) },
+            Ok((tones, lines)) => {
+                let lines = view_lines(m, view, look, lines);
+                let mut cloud_bounds = tones.as_ref().map_or_else(BTreeMap::new, |img| img.visible_bounds(targets));
+                if !targets.is_empty() {
+                    revision_clouds::drawn(&mut cloud_bounds, &lines, Some(revision_clouds::frame(view)), |id| targets.contains(&id));
+                }
+                return Drawn3D { cam, picture: tones.map(picture), lines, cloud_targets: targets.clone(), cloud_bounds };
+            }
             Err(_) => busy.add(id, view),
         }
     }
     let mut img = scene.render_in(&cam, &[], look);
     img.capped(&cam, &caps, &[], look);
-    Drawn3D { cam, picture: Some(picture(img)), lines: Drawing::new(view) }
+    let cloud_bounds = img.visible_bounds(targets);
+    Drawn3D { cam, picture: Some(picture(img)), lines: Drawing::new(view), cloud_targets: targets.clone(), cloud_bounds }
+}
+
+pub(crate) fn revision_view_camera(m: &Model, key: Guid, view: &crate::model::View3D, scale: f64, look: &Look) -> view3d::Camera {
+    let extra = revision_clouds::revision_points_3d(m, key, look.section_box());
+    view3d::camera_with_points(m, view, scale, ROOM * DENSITY, look, &extra)
+}
+
+/// Model owners visible in a 3D viewport framed for paper. This pass does not draw tags or read revision numbers.
+pub(crate) fn element_cloud_hosts_3d(m: &Model, key: Guid, v: &crate::model::View3D, view: View, targets: &HashSet<Id>) -> BTreeSet<Id> {
+    draw_3d(m, &mut None, (key, v), view, &Look::of(m, key), None, targets).cloud_bounds.into_keys().collect()
 }
 
 /// `lines` of a 3D view in its frame `view`: the edges in their categories' projection pens, or the weight and pattern `look`
@@ -3419,19 +3472,37 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, mut edges: Edges<'_>
     let mut drawn = Vec::new();
     let work = Work::new();
     split::note_lost(&mut d, m, guid);
-    for (vid, vp) in views {
-        let Some((view, (ox, oy))) = frame_in(m, &work, vid) else { continue };
+    let views: Vec<_> = views
+        .into_iter()
+        .filter_map(|(vid, vp)| {
+            let (view, (ox, oy)) = frame_in(m, &work, vid)?;
+            Some((vid, vp, view, (ox, oy), (ox + view.width as f32 / 2.0, oy + view.height as f32 / 2.0)))
+        })
+        .collect();
+    // Paper under a view, its own: a click anywhere over it (a cropped one, over its crop) picks it.
+    let paper_under = |d: &mut Drawing, vp: &Viewport, view: &View, (ox, oy): (f32, f32)| {
+        let [(x0, y0), (x1, y1)] = crop_box(m, vp.view, view).unwrap_or([(0.0, 0.0), (view.width as f32, view.height as f32)]);
+        let ring = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| (ox + x, oy + y)).to_vec();
+        d.push(Prim::Fill { rings: vec![ring], color: PAPER });
+    };
+    // The views' papers go down before any of them is drawn: the room round what a view shows, and all it leaves blank, hides
+    // nothing of the view beside it. A table has no such room, and is read over its paper.
+    let tabled = |vp: &Viewport| !has_view_title(m, vp.view);
+    for (vid, vp, view, at, middle) in views.iter().filter(|(_, vp, ..)| !tabled(vp)) {
+        d.own(Some(*vid));
+        let start = d.prims.len();
+        paper_under(&mut d, vp, view, *at);
+        d.rotate_from(start, *middle, vp.angle);
+    }
+    for (vid, vp, view, (ox, oy), middle) in views {
         d.own(Some(vid));
-        // Paper under it, its own: a click anywhere over a view (a cropped section, over its crop) picks it.
-        let (w, h) = (view.width as f32, view.height as f32);
-        let middle = (ox + w / 2.0, oy + h / 2.0);
         // Its frame, from the framing just made: a front end's border asks for no other.
         let size = P2(f64::from(view.width) / DENSITY, f64::from(view.height) / DENSITY);
         d.frames.push(Frame { id: vid, corners: corners_of(m, vp, size), title: None });
         let start = d.prims.len();
-        let [(x0, y0), (x1, y1)] = crop_box(m, vp.view, &view).unwrap_or([(0.0, 0.0), (w, h)]);
-        let paper = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| (ox + x, oy + y)).to_vec();
-        d.push(Prim::Fill { rings: vec![paper], color: PAPER });
+        if tabled(vp) {
+            paper_under(&mut d, vp, &view, (ox, oy));
+        }
         // A schedule's title is its first row; it has no view title under it.
         let titled = if split::draw(&mut d, m, vp, (ox, oy)) {
             Some(false)
@@ -3529,7 +3600,7 @@ pub(crate) fn draw_with_projection(m: &Model, id: impl Key, mut edges: Edges<'_>
             && r.view == guid
         {
             d.own(Some(nid));
-            render::detail_members(&mut d, m, &r.members(m));
+            render::detail_members(&mut d, m, &r.members(m), true);
         }
         if let Element::Text(n) = e
             && n.view == guid
@@ -3594,6 +3665,45 @@ mod tests {
         let id = run(s, "sheet", json!({"name": "Views", "title_block": "none"}))["id"].as_u64().unwrap();
         let vp = run(s, "place", json!({"sheet": "A101", "view": view, "at": [210, 145], "scale": 50}))["id"].as_u64().unwrap();
         (id, vp)
+    }
+
+    #[test]
+    fn a_sheet_shows_a_hidden_doors_opening_and_a_demolished_ones_infill_as_its_plan_does() {
+        let mut s = Session::new();
+        run(&mut s, "wall", json!({"points": [[0, 0], [10000, 0], [10000, 5000], [0, 5000]], "closed": true}));
+        let gone = run(&mut s, "door", json!({"at": [2600, 0]}))["id"].as_u64().unwrap();
+        run(&mut s, "door", json!({"at": [7400, 0]}));
+        run(&mut s, "modify", json!({"id": gone, "params": {"Phase Demolished": "New Construction"}}));
+        let shown = json!({"view": "Level 1", "phase": "New Construction", "phase_filter": "Show Previous + New", "hide": ["door"]});
+        run(&mut s, "graphics", shown);
+        let plan = s.model.levels()[0].0;
+        let view = framing_alone(&s.model, plan, 50.0).unwrap();
+        let own = png(&render::draw_at(&s.model, plan, view, 1.0)).unwrap();
+        let sheeted = png(&draw_view(&s.model, plan, 50.0).unwrap()).unwrap();
+        let at = |png: &[u8], x: f64| pixel(png, view.px(P2(x, 0.0)));
+        let paper = pixel(&own, view.px(P2(5000.0, 2500.0)));
+        assert_eq!(at(&own, 7400.0), paper, "the plan leaves the hidden door's opening");
+        for x in [2600.0, 5000.0, 7400.0] {
+            assert_eq!(at(&sheeted, x), at(&own, x), "{x}");
+        }
+        // The jambs of the infill and of the opening too: the wall's whole length, a hair inside its face.
+        let row = |png: &[u8]| {
+            let (a, b) = (view.px(P2(-200.0, 40.0)), view.px(P2(10200.0, 40.0)));
+            (a.0 as u32..b.0 as u32).map(|x| pixel(png, (x as f32, a.1))).collect::<Vec<_>>()
+        };
+        assert_eq!(row(&sheeted), row(&own));
+    }
+
+    #[test]
+    fn a_section_on_a_sheet_has_the_viewports_title_and_not_its_own_too() {
+        let mut s = Session::new();
+        run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]]}));
+        let id = run(&mut s, "section", json!({"start": [-500, -1000], "end": [4500, -1000], "name": "Long One"}))["id"].as_u64().unwrap();
+        let view = framing_alone(&s.model, id, 50.0).unwrap();
+        let own = render::section(&s.model, id, view);
+        let sheeted = render::section_at(&s.model, id, view, 1.0);
+        let named = |d: &Drawing| d.owners.iter().zip(&d.parts).any(|(o, part)| o.is_none() && *part == Part::Text);
+        assert_eq!((named(&own), named(&sheeted)), (true, false));
     }
 
     #[test]

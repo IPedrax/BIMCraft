@@ -91,16 +91,28 @@ impl Index {
         for (_, e) in m.elements.iter() {
             match e {
                 // A steel column's outline is not convex, and a beam is not cut by it as it is by concrete.
-                Element::Column(_) | Element::StructuralColumn(_) if m.column_type(e).is_some_and(|t| t.profile.is_none()) => {
-                    let ring = m.column_outline(e);
-                    if ring.len() >= 3 {
-                        columns.push(Member { reach: reach(&ring), span: m.column_span(e), ring });
+                // Each segment of a stacked one, where it stands.
+                Element::Column(_) | Element::StructuralColumn(_) => {
+                    // shortcut: one that leans takes nothing off what it meets.
+                    for part in m.member_parts(e).into_iter().filter(|p| !m.is_shaped(p)) {
+                        if m.column_type(&part).is_none_or(|t| t.profile.is_some() || t.family.is_some()) {
+                            continue;
+                        }
+                        let ring = m.column_outline(&part);
+                        if ring.len() >= 3 {
+                            columns.push(Member { reach: reach(&ring), span: m.column_span(&part), ring });
+                        }
                     }
                 }
-                Element::Beam(_) if m.run_type(e).is_some_and(|t| !is_steel(m, t)) => {
-                    if let Some(g) = m.run_geom(e) {
-                        let ring = g.footprint();
-                        beams.push(Member { reach: reach(&ring), span: g.z_span(), ring });
+                Element::Beam(_) => {
+                    for part in m.member_parts(e).into_iter().filter(|p| !m.is_shaped(p)) {
+                        if m.run_type(&part).is_none_or(|t| is_steel(m, t) || t.family.is_some()) {
+                            continue;
+                        }
+                        if let Some(g) = m.run_geom(&part) {
+                            let ring = g.footprint();
+                            beams.push(Member { reach: reach(&ring), span: g.z_span(), ring });
+                        }
                     }
                 }
                 Element::Floor(f) if f.structural => {
@@ -143,8 +155,8 @@ fn section(width: f64, depth: f64, round: bool, profile: Option<&Profile>) -> (f
 /// covers). Its rebar weight is that of the bars that name it as their host.
 pub fn take(m: &Model, ix: &Index, bars: &Bars, id: Id, e: &Element) -> Option<Take> {
     let mut t = match e {
-        Element::Beam(_) | Element::StripFooting(_) => run_take(m, ix, e),
-        Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => column_take(m, ix, e),
+        Element::Beam(_) | Element::StripFooting(_) => by_part(m, e, |part| run_take(m, ix, part)),
+        Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => by_part(m, e, |part| column_take(m, ix, part)),
         Element::Floor(f) => Some(floor_take(m, ix, f)),
         _ => None,
     }?;
@@ -156,9 +168,9 @@ pub fn take(m: &Model, ix: &Index, bars: &Bars, id: Id, e: &Element) -> Option<T
     }
     // Its finishes, in the last phase as a consumer with no view reads them: each band's own
     // volume, cut or grown by what stronger and weaker materials hold where priorities are on.
-    if matches!(e, Element::StructuralColumn(_) | Element::Beam(_)) {
+    if matches!(e, Element::Column(_) | Element::StructuralColumn(_) | Element::Beam(_)) {
         for band in m.member_bands(id, None) {
-            let mut volume = band.volume(m, e);
+            let mut volume = band.volume();
             // A demolished layer is no skin for the priorities to cut; it stands whole in
             // its phase and is counted as its own item, marked demolished.
             if !band.layer.demolished
@@ -186,6 +198,15 @@ pub fn take(m: &Model, ix: &Index, bars: &Bars, id: Id, e: &Element) -> Option<T
     .then_some(t)
 }
 
+/// What `of` takes off the segments of member `e`, summed: of what is concrete among them, none where nothing is.
+fn by_part(m: &Model, e: &Element, of: impl Fn(&Element) -> Option<Take>) -> Option<Take> {
+    m.member_parts(e).iter().filter_map(|part| of(part)).reduce(|a, b| Take {
+        volume_m3: a.volume_m3 + b.volume_m3,
+        formwork_m2: a.formwork_m2 + b.formwork_m2,
+        ..a
+    })
+}
+
 /// The concrete of a member where elements cut each other by material (m³): the whole of its core, less what it loses to what
 /// is stronger. Of a column or a beam only the core's change counts here: a finish layer's is its own item's. That says who holds the concrete where
 /// members meet, in place of the rules below; the formwork keeps them.
@@ -193,19 +214,31 @@ fn whole(m: &Model, e: &Element, changes: &std::collections::BTreeMap<Option<usi
     let own = match e {
         Element::Floor(f) => m.floor_volume(f),
         Element::Beam(_) | Element::StripFooting(_) => {
-            let (t, g) = (m.run_type(e)?, m.run_geom(e)?);
-            section(g.width, g.depth, g.round, t.profile.as_ref()).0 * g.length()
+            let of = |e: &Element| {
+                let (t, g) = (m.run_type(e).filter(|t| !is_steel(m, t))?, m.run_geom(e)?);
+                Some(section(g.width, g.depth, g.round, t.profile.as_ref()).0 * m.member_length(e))
+            };
+            m.member_parts(e).iter().filter_map(|p| of(p)).sum()
         }
         _ => {
-            let (t, (bottom, top)) = (m.column_type(e)?, m.column_span(e));
-            section(t.width, t.depth, t.round, t.profile.as_ref()).0 * (top - bottom)
+            let of = |e: &Element| {
+                let t = m.column_type(e).filter(|t| t.profile.is_none())?;
+                Some(section(t.width, t.depth, t.round, None).0 * member_height(m, e))
+            };
+            m.member_parts(e).iter().filter_map(|p| of(p)).sum()
         }
     };
     let change = match e {
-        Element::StructuralColumn(_) | Element::Beam(_) => changes.get(&None).copied().unwrap_or(0.0),
+        Element::Column(_) | Element::StructuralColumn(_) | Element::Beam(_) => changes.get(&None).copied().unwrap_or(0.0),
         _ => changes.values().sum(),
     };
     Some((own + change).max(0.0) / 1e9)
+}
+
+/// How long a column (or a footing) is along its line, mm.
+fn member_height(m: &Model, e: &Element) -> f64 {
+    let (bottom, top) = m.column_span(e);
+    (top - bottom) * e.column().map_or(1.0, |c| c.lean().length().hypot(1.0))
 }
 
 /// A beam's or a strip footing's section by its length. A rectangular beam is formed on its bottom and its two sides, a strip
@@ -215,11 +248,17 @@ fn whole(m: &Model, e: &Element, changes: &std::collections::BTreeMap<Option<usi
 /// that concrete and rests on that side. A strip footing is counted along its whole axis.
 fn run_take(m: &Model, ix: &Index, e: &Element) -> Option<Take> {
     let (t, g) = (m.run_type(e)?, m.run_geom(e)?);
-    if is_steel(m, t) {
+    if is_steel(m, t) || t.family.is_some() {
         return None;
     }
     let (area, perimeter) = section(g.width, g.depth, g.round, t.profile.as_ref());
     let rect = !g.round && t.profile.is_none();
+    if m.is_shaped(e) {
+        // Along its own line, whole: what it meets takes nothing off one that bows or is cut its own way.
+        let length = m.member_length(e);
+        let formed = if rect { g.width + 2.0 * g.depth } else { perimeter };
+        return Some(Take { volume_m3: area * length / 1e9, formwork_m2: formed * length / 1e6, ..Take::default() });
+    }
     let counted = matches!(e, Element::Beam(_)) && !g.vertical();
     let parts = if counted { clear_parts(&g, ix) } else { Vec::new() };
     let slope = if g.vertical() { 1.0 } else { g.length() / g.plan_length() };
@@ -306,7 +345,7 @@ fn inside(a: P2, b: P2, ring: &[P2]) -> Vec<(f64, f64)> {
 // shortcut: the beams that meet a column's head are not taken off its forms, which leaves a few percent over.
 fn column_take(m: &Model, ix: &Index, e: &Element) -> Option<Take> {
     let t = m.column_type(e)?;
-    if t.profile.is_some() {
+    if t.profile.is_some() || t.family.is_some() {
         return None;
     }
     let (bottom, top) = m.column_span(e);
@@ -314,7 +353,9 @@ fn column_take(m: &Model, ix: &Index, e: &Element) -> Option<Take> {
         Element::Footing(_) => 0.0,
         _ => e.column().map_or(0.0, |col| held_by_floors(ix, col.at, bottom, top)),
     };
-    let height = (top - bottom - held).max(0.0);
+    // One that leans is as long as its line: cut level or square through its middle it holds its section by that.
+    let slope = e.column().map_or(1.0, |c| c.lean().length().hypot(1.0));
+    let height = (top - bottom - held).max(0.0) * slope;
     let (area, perimeter) = section(t.width, t.depth, t.round, None);
     Some(Take { volume_m3: area * height / 1e9, formwork_m2: perimeter * height / 1e6, ..Take::default() })
 }

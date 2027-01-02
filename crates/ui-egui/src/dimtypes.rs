@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use crate::BimApp;
 use crate::lang::{t, tf};
+use crate::settings::{Precision, precision_label};
 use crate::typeprops::{self, Head, Naming, Table};
 
 /// Dimension Type Properties: one dimension type's values, and the dimensions it opened for, which OK puts on the type shown.
@@ -65,6 +66,23 @@ fn choice<T: Copy + PartialEq>(tb: &mut Table, label: &str, value: &mut T, optio
     tb.pick(label, &mut now, &labels);
     if let Some((v, _)) = labels.iter().position(|l| *l == now).and_then(|i| options.get(i)) {
         *value = *v;
+    }
+}
+
+/// A row choosing how many places lengths in `units` show; in inches and feet and inches, the fraction of an inch they round
+/// to, where nothing is finer than a sixteenth.
+pub(crate) fn places_row(tb: &mut Table, label: &str, places: &mut Option<u8>, units: Units) {
+    let fractions = matches!(units, Units::Inches | Units::FeetInches);
+    let most = if fractions { 4 } else { 6 };
+    let name = |n: u8| if fractions { precision_label(units, true, Precision::After(n)) } else { n.to_string() };
+    let mut names: Vec<(Option<u8>, String)> = vec![(None, t("As the units show").to_string())];
+    names.extend((0..=most).map(|n| (Some(n), name(n))));
+    let options: Vec<(Option<u8>, &str)> = names.iter().map(|(v, l)| (*v, l.as_str())).collect();
+    let mut now = places.map(|n| n.min(most));
+    let shown = now;
+    choice(tb, label, &mut now, &options);
+    if now != shown {
+        *places = now;
     }
 }
 
@@ -195,10 +213,7 @@ impl BimApp {
                         let mut units: Vec<(Option<Units>, &str)> = vec![(None, msg!("Use Project Settings"))];
                         units.extend(Units::ALL.iter().map(|u| (Some(*u), u.label())));
                         choice(tb, t("Units Format"), &mut d.t.units, &units);
-                        let mut places: Vec<(Option<u8>, String)> = vec![(None, t("As the units show").to_string())];
-                        places.extend((0..=6u8).map(|n| (Some(n), n.to_string())));
-                        let options: Vec<(Option<u8>, &str)> = places.iter().map(|(v, l)| (*v, l.as_str())).collect();
-                        choice(tb, t("Decimal Places"), &mut d.t.decimals, &options);
+                        places_row(tb, t("Decimal Places"), &mut d.t.decimals, d.t.units.unwrap_or(model.units));
                         tb.text(t("Radius Symbol"), &mut d.t.radius_symbol, "R");
                         tb.text(t("Diameter Symbol"), &mut d.t.diameter_symbol, "Ø");
                         tb.text(t("Equality Text"), &mut d.t.equality_text, "EQ");
