@@ -11096,7 +11096,7 @@ msgstr ""
 msgid "Department"
 msgstr ""
 
-#: crates/core/src/commands.rs:31168
+#: crates/core/src/commands.rs:31178
 msgid "Dependent"
 msgstr "Phụ thuộc"
 
@@ -11229,7 +11229,7 @@ msgstr "Tách đỉnh/chân"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:30760
+#: crates/core/src/commands.rs:30770
 #: crates/ui-egui/src/draw.rs:959
 #: crates/ui-egui/src/editor/document.rs:1020
 #: crates/ui-egui/src/editor/document.rs:1711
@@ -11822,7 +11822,7 @@ msgid "Done."
 msgstr ""
 
 #: crates/core/src/commands.rs:819
-#: crates/core/src/commands.rs:25435
+#: crates/core/src/commands.rs:25436
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:906
 #: crates/ui-egui/src/curtain.rs:719
@@ -11984,7 +11984,7 @@ msgstr ""
 msgid "Downward"
 msgstr ""
 
-#: crates/core/src/commands.rs:30831
+#: crates/core/src/commands.rs:30841
 #: crates/ui-egui/src/fillpatterns.rs:593
 msgid "Drafting"
 msgstr "Bản vẽ"
@@ -16585,9 +16585,9 @@ msgstr ""
 msgid "Grand totals"
 msgstr ""
 
-#: crates/core/src/commands.rs:25299
-#: crates/core/src/commands.rs:25324
-#: crates/core/src/commands.rs:25327
+#: crates/core/src/commands.rs:25300
+#: crates/core/src/commands.rs:25325
+#: crates/core/src/commands.rs:25328
 #: crates/core/src/table.rs:584
 msgid "Graphic"
 msgstr ""
@@ -16609,7 +16609,7 @@ msgid "Graphic Overrides"
 msgstr "Ghi đè đồ họa"
 
 #: crates/core/src/commands.rs:3353
-#: crates/core/src/commands.rs:25436
+#: crates/core/src/commands.rs:25437
 #: crates/ui-egui/src/browser.rs:2577
 #: crates/ui-egui/src/lib.rs:9322
 #: crates/ui-egui/src/schedgrid/ribbon.rs:88
@@ -26812,7 +26812,7 @@ msgstr ""
 msgid "Paste: click where the copies go; Esc cancels."
 msgstr ""
 
-#: crates/core/src/commands.rs:17527
+#: crates/core/src/commands.rs:17528
 msgid "Pasted picture"
 msgstr "Ảnh đã dán"
 
@@ -29449,7 +29449,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1314
-#: crates/core/src/commands.rs:18256
+#: crates/core/src/commands.rs:18257
 #: crates/core/src/tag_types.rs:921
 #: crates/ui-egui/src/site/toposolid.rs:120
 msgid "Property Line"
@@ -40756,7 +40756,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1371
-#: crates/core/src/commands.rs:18536
+#: crates/core/src/commands.rs:18537
 #: crates/core/src/site/graded.rs:100
 #: crates/core/src/site/import.rs:425
 #: crates/core/src/site/split.rs:396
@@ -41916,7 +41916,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr ""
 
-#: crates/core/src/commands.rs:31793
+#: crates/core/src/commands.rs:31803
 msgid "Unnamed"
 msgstr "Chưa đặt tên"
 
@@ -43808,7 +43808,7 @@ msgid "Winders:"
 msgstr ""
 
 #: crates/core/src/commands.rs:838
-#: crates/core/src/commands.rs:25435
+#: crates/core/src/commands.rs:25436
 #: crates/core/src/table.rs:1207
 #: crates/core/src/tag_types.rs:907
 #: crates/ui-egui/src/curtain.rs:719
