@@ -941,21 +941,59 @@ impl Reader<'_> {
     }
 }
 
-/// `body` less `tool`, each the faces of a closed solid: the triangles left, each a face. None where either isn't closed,
-/// which leaves `body` whole; an error, which does too, where the cut is past what [`crate::csg`] takes, or what `item`, the
-/// budget of every cut of its item, has left.
-pub(super) fn cut(body: &[Vec<P3>], tool: &[Vec<P3>], item: &mut crate::csg::Meter) -> Result<Option<Vec<Vec<P3>>>, String> {
-    let closed = |faces: &[Vec<P3>]| -> Option<Vec<[P3; 3]>> {
-        let mut tris: Vec<[P3; 3]> = faces.iter().flat_map(|f| super::triangles(f)).collect();
-        // Turned out, whichever way the file wound its faces.
-        if crate::project_geometry::occupied(&tris)? < 0.0 {
-            tris.iter_mut().for_each(|t| t.swap(1, 2));
+/// The faces of a body to cut or to cut with, and whether they are known to be a closed solid's, turned out. That is looked
+/// at once: what a cut leaves of closed solids is closed, though its edges, split again by each cut, may no longer match
+/// each other to the last digit as [`crate::project_geometry::occupied`] has them do.
+#[derive(Default)]
+pub(super) struct Body {
+    pub(super) faces: Vec<Vec<P3>>,
+    closed: bool,
+}
+
+impl From<Vec<Vec<P3>>> for Body {
+    fn from(faces: Vec<Vec<P3>>) -> Body {
+        Body { faces, closed: false }
+    }
+}
+
+impl Body {
+    /// Whether it is a closed solid: if so, in triangles turned out, whichever way the file wound its faces.
+    fn is_closed(&mut self) -> bool {
+        if !self.closed {
+            let mut tris: Vec<[P3; 3]> = self.faces.iter().flat_map(|f| super::triangles(f)).collect();
+            let Some(volume) = crate::project_geometry::occupied(&tris) else { return false };
+            if volume < 0.0 {
+                tris.iter_mut().for_each(|t| t.swap(1, 2));
+            }
+            *self = Body { faces: tris.into_iter().map(|t| t.to_vec()).collect(), closed: true };
         }
-        Some(tris)
-    };
-    let (Some(body), Some(tool)) = (closed(body), closed(tool)) else { return Ok(None) };
-    let left = crate::csg::Meter::default().together(item, |budget| crate::csg::subtract(&body, &tool, budget))?;
-    Ok(Some(left.into_iter().map(|t| t.to_vec()).collect()))
+        true
+    }
+
+    fn triangles(&self) -> Vec<[P3; 3]> {
+        self.faces.iter().filter_map(|f| f.as_slice().try_into().ok()).collect()
+    }
+
+    /// This and `other`, one body.
+    pub(super) fn join(&mut self, mut other: Body) {
+        // One that was cut is known to be closed: the other is looked at on its own, not the two together.
+        let closed = (self.closed || other.closed) && self.is_closed() && other.is_closed();
+        self.faces.append(&mut other.faces);
+        self.closed = closed;
+    }
+}
+
+/// Takes `tool` from `body`. Whether it did: where either isn't a closed solid `body` stays as it is, and so it does at an
+/// error, where the cut is past what [`crate::csg`] takes, or what `item`, the budget of every cut of its item, has left.
+pub(super) fn cut(body: &mut Body, tool: &mut Body, item: &mut crate::csg::Meter) -> Result<bool, String> {
+    if !(tool.is_closed() && body.is_closed()) {
+        return Ok(false);
+    }
+    let (solid, void) = (body.triangles(), tool.triangles());
+    // Near the tool alone: a body cut in many places isn't split all over by each of them.
+    let (left, _) = crate::csg::Meter::default().together(item, |budget| crate::csg::subtract_near(&solid, &[], &void, &[], budget))?;
+    body.faces = left.into_iter().map(|t| t.to_vec()).collect();
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -969,11 +1007,14 @@ mod tests {
             super::super::prism(&mut out, vec![[x, x, x], [x + w, x, x], [x + w, x + w, x], [x, x + w, x]], [0.0, 0.0, w]);
             out
         };
-        let (body, tool) = (block(0.0, 100.0), block(50.0, 100.0));
-        let mut item = crate::csg::Meter::of(1);
-        assert!(cut(&body, &tool, &mut item).unwrap().is_some_and(|left| left.len() > body.len()));
-        assert_eq!(cut(&body, &tool[1..], &mut item), Ok(None));
-        assert!(cut(&body, &tool, &mut crate::csg::Meter::poor(3)).is_err());
+        let (body, tool) = (|| Body::from(block(0.0, 100.0)), || Body::from(block(50.0, 100.0)));
+        let (mut left, mut item) = (body(), crate::csg::Meter::of(1));
+        assert_eq!(cut(&mut left, &mut tool(), &mut item), Ok(true));
+        assert!(left.closed && left.faces.len() > 12);
+        let mut open = tool();
+        open.faces.remove(0);
+        assert_eq!(cut(&mut body(), &mut open, &mut item), Ok(false));
+        assert!(cut(&mut body(), &mut tool(), &mut crate::csg::Meter::poor(3)).is_err());
     }
 
     #[test]

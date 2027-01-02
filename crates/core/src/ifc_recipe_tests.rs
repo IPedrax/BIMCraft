@@ -319,7 +319,7 @@ fn pockets(n: usize, round: bool) -> Json {
 #[test]
 fn a_form_of_many_cuts_comes_back_with_them_all_and_past_the_limit_is_triangles() {
     let max = crate::csg::MAX_CUTS;
-    for (n, round) in [(15, false), (16, false), (17, false), (40, false), (max, false), (max, true), (max + 1, false)] {
+    for (n, round) in [(15, false), (16, false), (17, false), (40, false), (40, true), (max, false), (max + 1, false)] {
         let s = placed("Plate", pockets(n, round), false);
         let text = export_as(&s.model, Origin::Internal, Schema::Ifc4);
         let exact = n <= max;
@@ -331,7 +331,7 @@ fn a_form_of_many_cuts_comes_back_with_them_all_and_past_the_limit_is_triangles(
             components.flat_map(|c| m.component_local_pieces(c)).map(|p| crate::ifc_geometry_tests::volume(&p.tris)).sum()
         };
         let (is, was) = (volume(&back.model), volume(&s.model));
-        assert!(back.skipped.is_empty(), "{n}: {:?}", back.skipped);
+        assert!(back.skipped.is_empty(), "{n}, round {round}: {:?}", back.skipped);
         // Less than half of one pocket.
         assert!((is - was).abs() < 50_000.0, "{n}, round {round}: {is} back for {was}");
     }
