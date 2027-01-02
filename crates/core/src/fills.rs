@@ -176,8 +176,78 @@ impl FillPattern {
     }
 }
 
+/// The lines of ready-made pattern `p`, as a plan hatches them on a surface: a model pattern, its courses and tiles their size in the
+/// building. None of one that isn't lines that repeat: a solid one, concrete's dots, insulation's zigzag.
+pub fn ready_made(p: crate::model::Pattern) -> Option<&'static FillPattern> {
+    use crate::model::Pattern;
+    static LINES: std::sync::LazyLock<BTreeMap<Pattern, FillPattern>> = std::sync::LazyLock::new(|| {
+        let (s, gap) = (HatchLine::simple, crate::render::MODULE);
+        // Joints two and a half courses apart, half that along from one course to the next.
+        let joints = HatchLine { shift: gap, dashes: vec![gap, -gap], ..s(90.0, gap * 1.25) };
+        [
+            (Pattern::Diagonal, vec![s(45.0, gap)]),
+            (Pattern::Crosshatch, vec![s(45.0, gap * 1.4), s(-45.0, gap * 1.4)]),
+            (Pattern::Horizontal, vec![s(0.0, gap)]),
+            (Pattern::Vertical, vec![s(90.0, gap)]),
+            (Pattern::Grid, vec![s(0.0, gap * 2.0), s(90.0, gap * 2.0)]),
+            (Pattern::Brick, vec![s(0.0, gap), joints]),
+        ]
+        .into_iter()
+        .map(|(p, lines)| (p, FillPattern { target: Target::Model, lines, drawn: None }))
+        .collect()
+    });
+    LINES.get(&p)
+}
+
 /// How short a dot draws, in the pattern's lengths.
 const DOT: f64 = 0.15;
+
+/// How many times as big as it is made a pattern, and the picture that shares its start, is drawn on a face: 1 where nobody says.
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Scale(pub f64);
+
+impl Default for Scale {
+    fn default() -> Scale {
+        Scale(1.0)
+    }
+}
+
+impl Scale {
+    pub const LEAST: f64 = 0.01;
+    pub const MOST: f64 = 100.0;
+
+    pub fn is_one(&self) -> bool {
+        self.0 == 1.0
+    }
+
+    pub(crate) fn check(self, who: &str, what: &str) -> Result<(), String> {
+        if (Scale::LEAST..=Scale::MOST).contains(&self.0) {
+            return Ok(());
+        }
+        Err(format!("{who}: `{what}` is how many times as big its patterns are, between {} and {}", Scale::LEAST, Scale::MOST))
+    }
+}
+
+/// Where a pattern starts on what it fills, how far it is turned there (degrees counter-clockwise) and how many times as big it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Placed {
+    pub at: P2,
+    pub angle: f64,
+    pub scale: f64,
+}
+
+impl From<(P2, f64)> for Placed {
+    fn from((at, angle): (P2, f64)) -> Placed {
+        Placed { at, angle, scale: 1.0 }
+    }
+}
+
+impl From<(P2, f64, Scale)> for Placed {
+    fn from((at, angle, Scale(scale)): (P2, f64, Scale)) -> Placed {
+        Placed { at, angle, scale }
+    }
+}
 
 /// As [`strokes`], the pattern started at `origin` and turned `angle` degrees counter-clockwise.
 pub fn strokes_placed(

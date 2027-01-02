@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
 <title>RepeatingDetail</title>
 <g transform="translate(0.08 -1.64) scale(1.3265)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M2.7 18.2h18.6" fill="none"/>
-<rect x="3.1" y="8.4" width="4.1" height="7" rx="0.6" fill="#dededc"/>
-<rect x="10" y="8.4" width="4.1" height="7" rx="0.6" fill="#dededc"/>
-<rect x="16.9" y="8.4" width="4.1" height="7" rx="0.6" fill="#dededc"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.7 18.2h18.6" fill="none" stroke="#8C95A3" stroke-width="1.06"/>
+<rect x="3.1" y="8.4" width="4.1" height="7" rx="0.6" fill="#8DA3C3" stroke="#1F2021" stroke-width="0.792"/>
+<rect x="10" y="8.4" width="4.1" height="7" rx="0.6" fill="#3A88EE" stroke="#1F2021" stroke-width="0.792"/>
+<rect x="16.9" y="8.4" width="4.1" height="7" rx="0.6" fill="#3A88EE" stroke="#1F2021" stroke-width="0.792"/>
 </g>
 </g>
 </svg>

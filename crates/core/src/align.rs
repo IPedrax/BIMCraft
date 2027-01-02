@@ -44,9 +44,9 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         // Its sides lie on its walls' faces, which are aligned to instead.
         Element::DormerCut(_) => Vec::new(),
         Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => {
-            let Some(t) = m.column_type(e) else { return Vec::new() };
-            let mut out = if t.round { Vec::new() } else { path(&m.column_finished_outline(e, None), true) };
-            out.extend(axes(c.at, c.angle, t.width.max(t.depth) / 2.0));
+            let Some((width, depth, round)) = m.column_size(e) else { return Vec::new() };
+            let mut out = if round { Vec::new() } else { path(&m.column_finished_outline(e, None), true) };
+            out.extend(axes(c.at, c.angle, width.max(depth) / 2.0));
             out
         }
         Element::Curb(crate::model::Run { curb: Some(_), .. }) => crate::site::curb::Swept::of(m, e).map_or_else(Vec::new, |b| {
@@ -60,13 +60,17 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
                     axes(r.start, 0.0, g.width / 2.0)
                 } else if matches!(e, Element::Beam(_)) && m.member_clad(e, None) {
                     path(&m.beam_finished_footprint(e, None), true)
+                } else if r.curve.bow.is_some_and(|b| !b.upright) {
+                    // Bowed in plan, it has no straight side to line up with: only its ends' line.
+                    Vec::new()
                 } else {
-                    path(&g.footprint(), true)
+                    path(&m.run_footprint(e), true)
                 }
             });
             out.push((r.start, r.end));
             out
         }
+        Element::Truss(t) => vec![(t.start, t.end)],
         Element::FramingMember(mb) => vec![(P2(mb.start[0], mb.start[1]), P2(mb.end[0], mb.end[1]))],
         Element::FramingSystem(sys) => sys.path.map(|[a, b]| (a, b)).into_iter().collect(),
         // Its place along its gutter.
@@ -105,7 +109,9 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         Element::PropertyLine(pl) => geom::ring_edges(&pl.points).collect(),
         Element::PlantingArea(a) => geom::ring_edges(&a.boundary).collect(),
         Element::Hedge(h) => path(&h.line, false),
+        Element::Creeper(x) => x.plan(m).iter().flat_map(|r| path(r, true)).collect(),
         // Its outline's edges, which another element lines up with and which line up with another.
+        Element::RevisionCloud(_) => vec![],
         Element::ScopeBox(b) => geom::ring_edges(&b.outline).collect(),
         Element::Section(s) | Element::Elevation(s) => vec![(s.start, s.end)],
         Element::Text(n) => axes(n.at, n.angle, m.text_types.get(&n.type_name).map_or(crate::model::NOTE_SIZE, |t| t.size)),
@@ -155,6 +161,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         | Element::Spot(_)
         | Element::Tag(_)
         | Element::Rebar(_)
+        | Element::Part(_)
         | Element::Circuit(_)
         | Element::Annotation(_)
         | Element::NorthArrow(_) => Vec::new(),

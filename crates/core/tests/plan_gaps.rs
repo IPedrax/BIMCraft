@@ -246,4 +246,124 @@ mod tests {
             }
         }
     }
+
+    /// A wall of the storey above with a door at x 2000 and a window at x 5000, in a plan that looks down to the storey below and
+    /// shows hidden lines.
+    fn over_a_storey() -> (Session, Id, Id) {
+        let mut s = Session::new();
+        run(&mut s, "type", json!({"category": "wall", "name": "Thick", "thickness": 400}));
+        run(&mut s, "type", json!({"category": "wall", "name": "Thin", "thickness": 200}));
+        run(&mut s, "type", json!({"category": "structuralcolumn", "name": "Post", "width": 300, "depth": 300}));
+        run(&mut s, "wall", json!({"points": [[0, 0], [8_000, 0]], "level": "Level 2", "type": "Thick"}));
+        run(&mut s, "door", json!({"at": [2_000, 0], "level": "Level 2"}));
+        let window = id_of(&run(&mut s, "window", json!({"at": [5_000, 0], "level": "Level 2"})));
+        let upper = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Level(l) if l.name == "Level 2")).map(|(id, _)| *id);
+        let upper = upper.expect("Level 2");
+        run(&mut s, "modify", json!({"id": upper, "view_range": {"cut": 1200, "bottom": -600, "depth": -600}}));
+        run(&mut s, "graphics", json!({"view": upper, "show_hidden_lines": "all"}));
+        (s, upper, window)
+    }
+
+    const ABOVE: View = View { angle: 0.0, scale: 0.15, cx: 4_000.0, cy: 0.0, width: 1400, height: 600 };
+
+    /// How much of `id`'s lines along `y` from `x0` to `x1` is drawn, mm: in whole lines, and in dashed ones.
+    fn along(d: &Drawing, id: Id, y: f64, (x0, x1): (f64, f64)) -> [f64; 2] {
+        let mut long = [0.0; 2];
+        for (p, _) in d.prims.iter().zip(&d.owners).filter(|(_, o)| **o == Some(id)) {
+            let Prim::Line { pts, dash, closed, .. } = p else { continue };
+            let ends = pts.iter().zip(pts.iter().skip(1).chain(pts.first().filter(|_| *closed)));
+            for (a, b) in ends.map(|(a, b)| (d.view.mm(*a), d.view.mm(*b))).filter(|(a, b)| (a.1 - y).abs() < 2.0 && (b.1 - y).abs() < 2.0)
+            {
+                long[usize::from(dash.is_some())] += (a.0.max(b.0).min(x1) - a.0.min(b.0).max(x0)).max(0.0);
+            }
+        }
+        long
+    }
+
+    fn near(a: [f64; 2], b: [f64; 2]) -> bool {
+        a.iter().zip(b).all(|(a, b)| (a - b).abs() < 10.0)
+    }
+
+    /// The wall hides what is under it, and a window's sill does; a doorway doesn't, and what is seen there isn't dashed as well.
+    #[test]
+    fn a_post_under_a_window_is_hidden_and_one_under_a_doorway_is_seen() {
+        let (mut s, upper, window) = over_a_storey();
+        let mut post =
+            |x: i32| id_of(&run(&mut s, "structural_column", json!({"at": [x, 0], "level": "Level 1", "height": 2_600, "type": "Post"})));
+        let (door, sill, wall) = (post(2_000), post(5_000), post(6_500));
+        let (d, kept) = render::draw_near_kept(&s.model, upper, ABOVE, false, None);
+        let side = |d: &Drawing, id: Id, x: f64| along(d, id, 150.0, (x - 150.0, x + 150.0));
+        assert!(near(side(&d, door, 2_000.0), [300.0, 0.0]), "{:?}", side(&d, door, 2_000.0));
+        // Its own line, which the cut or the sill is over, and the dashed one over that.
+        for (id, x) in [(sill, 5_000.0), (wall, 6_500.0)] {
+            assert!(near(side(&d, id, x), [300.0, 300.0]), "{x}: {:?}", side(&d, id, x));
+        }
+        // The window made a doorway's height to the floor, in the plan drawn again.
+        run(&mut s, "modify", json!({"id": window, "sill": 0}));
+        let (again, _) = render::draw_near_kept(&s.model, upper, ABOVE, false, Some(kept));
+        assert!(near(side(&again, sill, 5_000.0), [300.0, 0.0]), "{:?}", side(&again, sill, 5_000.0));
+        let whole = render::draw_near_kept(&s.model, upper, ABOVE, false, None).0;
+        assert!(render::png(&again).expect("a picture") == render::png(&whole).expect("a picture"));
+    }
+
+    /// A foundation's lines run dashed under its wall, and under the floor of a doorway in it, without a break.
+    #[test]
+    fn a_foundation_under_a_doorway_stays_hidden() {
+        let (mut s, upper, _) = over_a_storey();
+        let wall = run(&mut s, "wall", json!({"points": [[0, 0], [8_000, 0]], "level": "Level 1", "type": "Thin", "height": 2_600}));
+        let wall = wall["ids"][0].as_u64().expect("a wall") as Id;
+        for floor in [false, true] {
+            if floor {
+                let boundary = json!([[-500, -500], [8_500, -500], [8_500, 500], [-500, 500]]);
+                run(&mut s, "floor", json!({"level": "Level 2", "boundary": boundary}));
+            }
+            let d = render::draw(&s.model, upper, ABOVE);
+            for (what, span) in [("doorway", (1_700.0, 2_300.0)), ("window", (4_700.0, 5_300.0))] {
+                let is = along(&d, wall, 100.0, span);
+                assert!(near(is, [0.0, 600.0]), "the {what}, a floor {floor}: {is:?}");
+            }
+            run(&mut s, "graphics", json!({"view": upper, "show_hidden_lines": "none"}));
+            let d = render::draw(&s.model, upper, ABOVE);
+            assert!(near(along(&d, wall, 100.0, (1_700.0, 2_300.0)), [0.0, 0.0]), "not shown");
+            run(&mut s, "graphics", json!({"view": upper, "show_hidden_lines": "all"}));
+        }
+    }
+
+    /// A beam drawn as one line goes under a doorway's floor as it goes under the room's, and is seen in both where there is none.
+    #[test]
+    fn a_beam_drawn_as_one_line_is_hidden_by_a_doorways_floor() {
+        let (mut s, upper, _) = over_a_storey();
+        run(&mut s, "graphics", json!({"view": upper, "show_hidden_lines": "none", "detail_level": "coarse"}));
+        run(&mut s, "type", json!({"category": "beam", "name": "Joist", "width": 100, "depth": 200}));
+        let beam =
+            run(&mut s, "beam", json!({"points": [[2_000, -1_500], [2_000, 1_500]], "level": "Level 2", "offset": -300, "type": "Joist"}));
+        let beam = beam["ids"][0].as_u64().expect("a beam") as Id;
+        let drawn = |s: &Session| {
+            let d = render::draw(&s.model, upper, ABOVE);
+            let lines = d.prims.iter().zip(&d.owners).filter(|(_, o)| **o == Some(beam));
+            let lines = lines.filter_map(|(p, _)| if let Prim::Line { pts, .. } = p { Some(pts.clone()) } else { None });
+            let all: Vec<_> = lines.flatten().map(|q| d.view.mm(q).1).collect();
+            [all.iter().copied().fold(f64::INFINITY, f64::min), all.iter().copied().fold(f64::NEG_INFINITY, f64::max)]
+        };
+        assert!(near(drawn(&s), [-1_500.0, 1_500.0]), "{:?}", drawn(&s));
+        run(&mut s, "floor", json!({"level": "Level 2", "boundary": [[-500, -1_000], [8_500, -1_000], [8_500, 2_000], [-500, 2_000]]}));
+        assert!(near(drawn(&s), [-1_500.0, -1_000.0]), "{:?}", drawn(&s));
+    }
+
+    /// Flooring the view sees through is as clear in a doorway as beside it.
+    #[test]
+    fn flooring_seen_through_is_the_same_in_a_doorway() {
+        let mut s = house();
+        let solid = json!({"pattern": "Solid fill", "color": [30, 180, 50]});
+        run(&mut s, "floor", json!({"boundary": [[-100, -100], [10_100, -100], [10_100, 8_100], [-100, 8_100]]}));
+        run(&mut s, "graphics", json!({"categories": {"floor": {"projection": {"background": solid}, "transparency": 50}}}));
+        let d = draw(&s, LEVEL);
+        let at = colours(&d);
+        let room = at(3_000.0, 6_000.0);
+        assert!(room != FLOORING && room != PAPER, "{room:?}");
+        for x in [4_880.0, 5_000.0, 5_120.0] {
+            assert_eq!(at(x, 3_950.0), room, "the doorway at {x}");
+        }
+        assert_eq!(at(7_300.0, 70.0), PAPER, "the sill still hides it");
+    }
 }

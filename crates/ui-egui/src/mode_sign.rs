@@ -31,7 +31,8 @@ pub(crate) fn muted(base: Color32, green: Color32, dark: bool) -> Color32 {
 impl BimApp {
     /// The name of the mode that is open and has to be finished or cancelled, as its green tab says it after "Modify | ".
     pub(crate) fn mode_sign(&self) -> Option<String> {
-        let mode = self.sketch.is_some() || matches!(self.tool, Tool::ToposolidPoints { .. } | Tool::CeilingSlopes(_) | Tool::DormerCut);
+        let mode = self.sketch.is_some()
+            || matches!(self.tool, Tool::ToposolidPoints { .. } | Tool::CeilingSlopes(_) | Tool::DormerCut | Tool::AlignMaterial);
         if !mode {
             return None;
         }

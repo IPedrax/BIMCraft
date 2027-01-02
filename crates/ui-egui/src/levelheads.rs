@@ -16,7 +16,7 @@ use crate::style::canvas_pal;
 use crate::{BimApp, Sheet, Tool};
 
 /// The side of a control's square, points.
-const BOX: f32 = 16.0;
+pub(crate) const BOX: f32 = 16.0;
 /// A jog dragged back within this of its line, mm on paper, is taken away.
 const FLAT: f64 = 1.0;
 
@@ -158,20 +158,7 @@ impl BimApp {
         };
         r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, mark.on, label.clone()));
         let over = r.hovered();
-        // An empty box is grey, as every tick box of the app: blue and hollow is a grip. Under the pointer, the tick to come.
-        let ink = match (mark.on, over) {
-            (_, true) => canvas_pal().hover,
-            (true, false) => canvas_pal().accent,
-            (false, false) => canvas_pal().muted,
-        };
-        let square = Rect::from_center_size(at, vec2(12.0, 12.0));
-        shapes.push(Shape::rect_filled(square, 2.0, if mark.on { ink } else { canvas_pal().surface }));
-        shapes.push(Shape::rect_stroke(square, 2.0, Stroke::new(if mark.on { 1.5 } else { 1.0 }, ink), StrokeKind::Middle));
-        if mark.on || over {
-            let tick = [vec2(-3.5, 0.0), vec2(-1.0, 2.8), vec2(3.5, -3.0)].map(|d| at + d);
-            let ink = if mark.on { canvas_pal().surface } else { ink.gamma_multiply(0.6) };
-            shapes.push(Shape::line(tick.to_vec(), Stroke::new(1.8, ink)));
-        }
+        shapes.extend(tick_box(at, mark.on, over));
         let r = r.on_hover_text(t(msg!(
             "Shows or hides the level's head at this end, in this view only. Set as the level's type has it, it follows the type again."
         )));
@@ -335,6 +322,27 @@ impl BimApp {
             self.run("level_head", json!({"view": view, "levels": levels, "end": end.name(), "on": on}));
         }
     }
+}
+
+/// The tick box at the end of a datum's line, centred at `at`: ticked where it has its head, `over` while the pointer is on it.
+/// An empty box is grey, as every tick box of the app: blue and hollow is a grip. Under the pointer, the tick to come.
+pub(crate) fn tick_box(at: Pos2, on: bool, over: bool) -> Vec<Shape> {
+    let ink = match (on, over) {
+        (_, true) => canvas_pal().hover,
+        (true, false) => canvas_pal().accent,
+        (false, false) => canvas_pal().muted,
+    };
+    let square = Rect::from_center_size(at, vec2(12.0, 12.0));
+    let mut shapes = vec![
+        Shape::rect_filled(square, 2.0, if on { ink } else { canvas_pal().surface }),
+        Shape::rect_stroke(square, 2.0, Stroke::new(if on { 1.5 } else { 1.0 }, ink), StrokeKind::Middle),
+    ];
+    if on || over {
+        let tick = [vec2(-3.5, 0.0), vec2(-1.0, 2.8), vec2(3.5, -3.0)].map(|d| at + d);
+        let ink = if on { canvas_pal().surface } else { ink.gamma_multiply(0.6) };
+        shapes.push(Shape::line(tick.to_vec(), Stroke::new(1.8, ink)));
+    }
+    shapes
 }
 
 /// `at`, or the first place clear of the controls `taken`, a step at a time along `out` and, at the edge of `room`, back the

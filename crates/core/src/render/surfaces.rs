@@ -36,16 +36,48 @@ const MAX_LINES: usize = 50_000;
 /// face's edge is a pixel's rounding off its pixels.
 const BRIDGE: usize = 2;
 
+/// A pattern of lines a surface draws, what it is called, and whether it is a ready-made one.
+#[derive(Clone, Copy)]
+pub(super) struct Named<'a> {
+    pub name: &'a str,
+    pub p: &'a FillPattern,
+    made: bool,
+}
+
+impl Named<'_> {
+    /// How near one another, in pixels, its lines come before they are left out: a ready-made one's as near as a plan's.
+    pub fn least(&self) -> f64 {
+        if self.made { GAP / 2.0 } else { 1.0 }
+    }
+}
+
+/// The lines of fill pattern `fill` of the project, or of ready-made `pattern` where a surface names none: none where neither is of lines.
+pub(super) fn of_lines<'a>(m: &'a Model, fill: Option<&str>, pattern: Pattern) -> Option<Named<'a>> {
+    match fill.and_then(|n| m.fill_patterns.get_key_value(n)) {
+        Some((name, p)) => (!p.is_solid()).then_some(Named { name, p, made: false }),
+        None => crate::fills::ready_made(pattern).map(|p| Named { name: pattern.name(), p, made: true }),
+    }
+}
+
+/// The pattern of lines in front on material `x`'s surface.
+pub(super) fn front<'a>(m: &'a Model, x: &Material) -> Option<Named<'a>> {
+    of_lines(m, x.surface_pattern.as_deref(), x.surface)
+}
+
+/// The pattern of lines of a surface's background `b`.
+pub(super) fn behind<'a>(m: &'a Model, b: &crate::model::PatternLayer) -> Option<Named<'a>> {
+    of_lines(m, b.fill.as_deref(), b.pattern)
+}
+
 /// Whether material `x` draws a pattern of lines on its surface, in front or behind.
 pub(super) fn patterned(m: &Model, x: &Material) -> bool {
-    let back = x.surface_background.as_ref().and_then(|b| b.fill.as_ref());
-    x.surface_image.is_none() && x.surface_pattern.iter().chain(back).any(|n| m.fill_patterns.get(n).is_some_and(|p| !p.is_solid()))
+    x.surface_image.is_none() && (front(m, x).is_some() || x.surface_background.as_ref().is_some_and(|b| behind(m, b).is_some()))
 }
 
 /// The material element `e`'s face `face` shows: what it is painted, else its outermost layer there. None for a face that shows
 /// no pattern: an end, a slab's edge, an opening's side; one inside where the face has no material, which a view may yet give a
 /// pattern.
-pub(super) fn material_of<'a>(m: &'a Model, id: Id, e: &'a Element, face: &str, phase: Option<&str>) -> Option<Option<Cow<'a, str>>> {
+pub(crate) fn material_of<'a>(m: &'a Model, id: Id, e: &'a Element, face: &str, phase: Option<&str>) -> Option<Option<Cow<'a, str>>> {
     let layers = match e {
         Element::Wall(w) if matches!(face, "exterior" | "interior") => {
             // A curtain wall's parts and an imported shape are in materials of their own.
@@ -79,6 +111,8 @@ struct Finder<'a> {
     overridden: std::collections::BTreeSet<Id>,
     /// The place of the material each element's face shows, found once.
     found: HashMap<(Id, &'static str), Option<u32>>,
+    /// The last of those asked for: an element's triangles follow one another, a face's too.
+    last: Option<((Id, &'static str), Option<u32>)>,
 }
 
 impl<'a> Finder<'a> {
@@ -95,12 +129,22 @@ impl<'a> Finder<'a> {
             return None;
         }
         let place = m.materials.keys().enumerate().map(|(i, k)| (k.as_str(), i as u32)).collect();
-        Some(Finder { m, look, back, patterned, place, overridden, found: HashMap::new() })
+        Some(Finder { m, look, back, patterned, place, overridden, found: HashMap::new(), last: None })
     }
 
     /// The material triangle `i` of `scene` shows a pattern of, by its place in the library.
     fn of(&mut self, scene: &Scene, i: u32) -> Option<(Id, u32, u32)> {
         let f = scene.face_of(i)?;
+        // What it is made of first: most of a model shows no pattern, and is done with here.
+        let material = match f.paint {
+            // A wall's sweep, a roof's fascia and a framing member are in materials of their own.
+            0 if f.trim => return None,
+            0 => self.material((f.owner, f.face))?,
+            paint => paint - 1,
+        };
+        if self.patterned.get(material as usize) != Some(&true) && !self.overridden.contains(&f.owner) {
+            return None;
+        }
         if f.curved && !(matches!(f.face, "exterior" | "interior") && self.m.wall(f.owner).is_some_and(|w| w.arc != 0.0 && w.slant == 0.0))
         {
             return None;
@@ -111,29 +155,26 @@ impl<'a> Finder<'a> {
         if !(len > 1e-9 && dot(n, self.back) >= if f.curved { 1e-6 } else { FACING } * len) {
             return None;
         }
-        let material = if f.paint != 0 {
-            f.paint - 1
-        } else {
-            let (m, look) = (self.m, self.look);
-            let place = &self.place;
-            let found = self.found.entry((f.owner, f.face)).or_insert_with(|| {
-                let e = m.elements.get(f.owner)?;
-                // Where the view hides some of its layers, what shows isn't its outermost.
-                if hides_layers_of(m, look, f.owner) {
-                    return None;
-                }
-                material_of(m, f.owner, e, f.face, look.phase())
-                    .map(|name| name.and_then(|n| place.get(&*n).copied()).unwrap_or(NO_MATERIAL))
-            });
-            // A wall's sweep, a roof's fascia and a framing member are in materials of their own.
-            if f.trim {
+        let plane = if f.curved { self.sheet(f.owner, f.corners[0], f.face)? } else { f.plane };
+        Some((f.owner, plane, material))
+    }
+
+    /// The place of the material a face of an element shows, found once.
+    fn material(&mut self, of: (Id, &'static str)) -> Option<u32> {
+        if let Some((_, found)) = self.last.filter(|(last, _)| *last == of) {
+            return found;
+        }
+        let (m, look, place) = (self.m, self.look, &self.place);
+        let found = *self.found.entry(of).or_insert_with(|| {
+            let e = m.elements.get(of.0)?;
+            // Where the view hides some of its layers, what shows isn't its outermost.
+            if hides_layers_of(m, look, of.0) {
                 return None;
             }
-            (*found)?
-        };
-        let shows = self.patterned.get(material as usize) == Some(&true) || self.overridden.contains(&f.owner);
-        let plane = if f.curved { self.sheet(f.owner, f.corners[0], f.face)? } else { f.plane };
-        shows.then_some((f.owner, plane, material))
+            material_of(m, of.0, e, of.1, look.phase()).map(|name| name.and_then(|n| place.get(&*n).copied()).unwrap_or(NO_MATERIAL))
+        });
+        self.last = Some((of, found));
+        found
     }
 
     /// The number of the curved face through `p` on side `face` of wall `id`, all its facets one. Each layer has such a side, so it is by
@@ -216,17 +257,19 @@ struct Frame {
     /// Where across is measured from.
     side: f64,
     off: f64,
-    /// How far its pattern is turned about where it starts, degrees.
+    /// How far its pattern is turned about where it starts, degrees, and how many times as big it is.
     angle: f64,
+    scale: f64,
 }
 
-/// What a wall or a roof says of the pattern on a face of it: the point in plan and the height it starts at, either or neither, and how far
-/// it is turned, degrees.
+/// What a wall or a roof says of the pattern on a face of it: the point in plan and the height it starts at, either or neither, how far
+/// it is turned, degrees, and how many times as big it is.
 #[derive(Default)]
 struct Told {
     at: Option<P2>,
     up: Option<f64>,
     angle: f64,
+    scale: crate::fills::Scale,
 }
 
 /// What wall `w` says of the pattern on its face of `tris`.
@@ -239,7 +282,12 @@ fn told(m: &Model, w: &Wall, tris: &[[P3; 3]]) -> Told {
     // Its exterior is to its left.
     let side = if along.cross(P2(n[0], n[1])) > 0.0 { Side::Exterior } else { Side::Interior };
     let is = w.surface_patterns.of(side);
-    Told { at: is.start.0.map(|a| w.start + along * a), up: is.start.1.map(|up| crate::fills::side::height(m, w, up)), angle: is.angle }
+    Told {
+        at: is.start.0.map(|a| w.start + along * a),
+        up: is.start.1.map(|up| crate::fills::side::height(m, w, up)),
+        angle: is.angle,
+        scale: is.scale,
+    }
 }
 
 /// What a roof of slopes `slopes` says of the pattern on its face of `tris`, one of their tops: where it starts on that slope and up
@@ -249,14 +297,13 @@ fn told_slope(slopes: &[crate::fills::slope::Slope], tris: &[[P3; 3]]) -> Told {
     let on = |s: &&crate::fills::slope::Slope| tri.is_some_and(|t| t.iter().all(|p| (s.top.at(P2(p[0], p[1])) - p[2]).abs() < 0.5));
     let Some(slope) = slopes.iter().find(on) else { return Told::default() };
     let [x, y, z] = slope.starts();
-    Told { at: Some(P2(x, y)), up: Some(z), angle: slope.is.angle }
+    Told { at: Some(P2(x, y)), up: Some(z), angle: slope.is.angle, scale: slope.is.scale }
 }
 
 /// The fill pattern of lines wall `id` shows on `side`, the one in front where there are two.
 pub(crate) fn surface_pattern(m: &Model, id: Id, side: Side) -> Option<&str> {
     let x = m.materials.get(&*material_of(m, id, m.elements.get(id)?, side.name(), None)??).filter(|x| x.surface_image.is_none())?;
-    let back = x.surface_background.as_ref().and_then(|b| b.fill.as_ref());
-    x.surface_pattern.iter().chain(back).find(|n| m.fill_patterns.get(*n).is_some_and(|p| !p.is_solid())).map(String::as_str)
+    front(m, x).or_else(|| behind(m, x.surface_background.as_ref()?)).map(|named| named.name)
 }
 
 impl Frame {
@@ -278,7 +325,16 @@ impl Frame {
         let zero = if roof { tris.iter().flatten().map(|p| p[2]).fold(f64::INFINITY, f64::min) } else { 0.0 };
         let (at, zero) = (told.at.unwrap_or(P2(0.0, 0.0)), told.up.unwrap_or(zero));
         let from = dot(up, tri[0]) - (tri[0][2] - zero) / up[2];
-        let f = Frame { across, up, normal, from, side: across[0] * at.0 + across[1] * at.1, off: dot(normal, tri[0]), angle: told.angle };
+        let f = Frame {
+            across,
+            up,
+            normal,
+            from,
+            side: across[0] * at.0 + across[1] * at.1,
+            off: dot(normal, tri[0]),
+            angle: told.angle,
+            scale: told.scale.0,
+        };
         [f.from, f.side, f.off].iter().all(|v| v.is_finite()).then_some(f)
     }
 
@@ -314,6 +370,7 @@ struct Bent {
     round: Round,
     lies: P2,
     angle: f64,
+    scale: f64,
     step: f64,
     least: f64,
     back: P2,
@@ -328,8 +385,16 @@ impl Bent {
         // Its exterior is to its left.
         let side = if walls::Axis::of(w).tangent(s).cross(P2(n[0], n[1])) > 0.0 { Side::Exterior } else { Side::Interior };
         let round = Round::of(m, w, side)?;
-        let angle = w.surface_patterns.of(side).angle;
-        Some(Bent { round, lies: side::lies(m, w, side), angle, step: 0.1, least: 0.0, back: P2(back[0], back[1]) })
+        let is = w.surface_patterns.of(side);
+        Some(Bent {
+            round,
+            lies: side::lies(m, w, side),
+            angle: is.angle,
+            scale: is.scale.0,
+            step: 0.1,
+            least: 0.0,
+            back: P2(back[0], back[1]),
+        })
     }
 
     /// The part of the side that `cam` shows, rolled out: that of the triangles in the picture, and the heights that are.
@@ -553,15 +618,16 @@ fn lines(d: &Drawing, m: &Model, id: Id, img: &Image) -> Option<Drawing> {
         let x = materials.get(s.material as usize);
         let style = d.pattern_styles.get(&s.owner).map(|[projection, _]| projection);
         let colour = |c: Option<[u8; 3]>| c.map_or(FAINT, |[r, g, b]| Rgb(r, g, b));
+        let named = |n: Option<&str>| of_lines(m, n, Pattern::None);
         // Behind, then in front, each the view's own where it overrides it.
         let layers = [
             match style.and_then(|s| s.background.as_ref()) {
-                Some(l) => l.pattern.as_ref().map(|p| (p, colour(Some(l.color)))),
-                None => x.and_then(|x| x.surface_background.as_ref()).and_then(|b| Some((b.fill.as_ref()?, colour(b.color)))),
+                Some(l) => named(l.pattern.as_deref()).map(|p| (p, colour(Some(l.color)))),
+                None => x.and_then(|x| x.surface_background.as_ref()).and_then(|b| Some((behind(m, b)?, colour(b.color)))),
             },
             match style.and_then(|s| s.foreground.as_ref()) {
-                Some(l) => l.pattern.as_ref().map(|p| (p, colour(Some(l.color)))),
-                None => x.and_then(|x| Some((x.surface_pattern.as_ref()?, colour(x.surface_color)))),
+                Some(l) => named(l.pattern.as_deref()).map(|p| (p, colour(Some(l.color)))),
+                None => x.and_then(|x| Some((front(m, x)?, colour(x.surface_color)))),
             },
         ];
         let tris: Vec<[P2; 3]> = s.tris.iter().map(|t| t.map(|p| laid.flat(p))).collect();
@@ -570,15 +636,18 @@ fn lines(d: &Drawing, m: &Model, id: Id, img: &Image) -> Option<Drawing> {
             Laid::Flat(frame) => dot(frame.normal, back),
             Laid::Round(_) => 1.0,
         };
-        for (pattern, color) in layers.into_iter().flatten() {
-            let Some(p) = m.fill_patterns.get(pattern).filter(|p| !p.is_solid()) else { continue };
+        for (named, color) in layers.into_iter().flatten() {
+            let Named { name: pattern, p, .. } = named;
             let k = match p.target {
                 crate::fills::Target::Drafting => sheet::DENSITY * f64::from(d.paper) / d.view.scale,
-                crate::fills::Target::Model => 1.0,
+                crate::fills::Target::Model => match &laid {
+                    Laid::Flat(frame) => frame.scale,
+                    Laid::Round(bent) => bent.scale,
+                },
             };
             // As close as they show, foreshortened: under a pixel apart they can't be read.
             let apart = p.lines.iter().map(|l| l.spacing).fold(f64::INFINITY, f64::min) * k * d.view.scale;
-            if apart * square < 1.0 {
+            if apart * square < 1.0 || apart < named.least() {
                 continue;
             }
             let mut laid = laid;

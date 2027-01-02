@@ -400,6 +400,142 @@ fn a_notes_side_and_foot_are_dragged_to_its_columns_width_and_height() {
     assert_eq!(kept(&h), was);
 }
 
+/// A selected note shows two points on its leader, whichever way that runs: one at its tip, one at its elbow. Each is dragged
+/// with the mouse alone, and the text dragged leaves the tip where it points.
+#[test]
+fn a_leaders_tip_and_elbow_are_dragged_whichever_way_it_runs() {
+    use crate::notes::Handle;
+    use bimcraft_core::model::LeaderKind;
+
+    for kind in [LeaderKind::Straight, LeaderKind::TwoSegment, LeaderKind::Curved] {
+        let script = format!(
+            r#"drafting_view {{"name":"Example","scale":100,"crop":[[0,0],[8000,6000]]}}
+text {{"view":"Example","text":"Seal","at":[3000,3800],"leader":[6000,1300],"leader_kind":"{}"}}"#,
+            kind.name()
+        );
+        let mut h = app_at(&script, 0.05);
+        let view = ids(&h, "drafting")[0];
+        let id = ids(&h, "text")[0];
+        h.state_mut().open_sheet(Sheet::Drafting(view));
+        h.run();
+        click(&mut h, P2(3100.0, 3700.0));
+        assert_eq!(h.state().selection, [id], "{kind:?}: {}", h.state().status.text);
+        let handle = |h: &Harness<BimApp>, handle: Handle| {
+            let found = h.state().note_grips_at.iter().find(|(g, _)| *g == handle);
+            found.unwrap_or_else(|| panic!("{kind:?}: no {handle:?}")).1
+        };
+        let pull = |h: &mut Harness<BimApp>, from: Handle, to: P2| {
+            h.run();
+            let (from, to) = (handle(h, from), h.state().screen(to));
+            drag_screen(h, from, to, PointerButton::Primary);
+        };
+        let steps = h.state().session.history().len();
+        // The text dragged on its own: the tip stays.
+        drag(&mut h, P2(3100.0, 3700.0), P2(3600.0, 4200.0));
+        let n = note(&h, id);
+        assert!(n.at.dist(P2(3000.0, 3800.0)) > 400.0, "{kind:?}: {:?}", n.at);
+        let on = n.at + P2(100.0, -100.0);
+        assert_eq!(n.leaders().map(|l| l.end()).collect::<Vec<_>>(), [P2(6000.0, 1300.0)], "{kind:?}");
+        // The elbow, then the tip: each leaves the other where it is.
+        pull(&mut h, Handle::Elbow(0), P2(5600.0, 3700.0));
+        let n = note(&h, id);
+        assert_eq!((n.leaders.len(), n.leader, n.leader_kind), (1, None, kind));
+        let elbow = n.leaders[0].elbow().unwrap();
+        assert!(elbow.dist(P2(5600.0, 3700.0)) < 1.0, "{kind:?}: {elbow:?}");
+        assert_eq!(n.leaders[0].end(), P2(6000.0, 1300.0), "{kind:?}");
+        pull(&mut h, Handle::End(0), P2(6500.0, 2000.0));
+        let n = note(&h, id);
+        assert!(n.leaders[0].end().dist(P2(6500.0, 2000.0)) < 1.0, "{kind:?}: {:?}", n.leaders);
+        assert_eq!(n.leaders[0].elbow(), Some(elbow), "{kind:?}");
+        assert_eq!(h.state().session.history().len(), steps + 3, "{kind:?}: one step each");
+        // The text again: both points stay.
+        drag(&mut h, on, on + P2(-400.0, 300.0));
+        assert_eq!(note(&h, id).leaders, n.leaders, "{kind:?}");
+        assert_ne!(note(&h, id).at, n.at, "{kind:?}");
+    }
+}
+
+/// An elbow dropped back on the line between a straight leader's ends goes, and the leader is straight again.
+#[test]
+fn an_elbow_dropped_on_the_line_straightens_a_straight_leader() {
+    use crate::notes::Handle;
+
+    let script = r#"drafting_view {"name":"Example","scale":100,"crop":[[0,0],[8000,6000]]}
+text {"view":"Example","text":"Seal","at":[3000,3800],"leader":[6000,1300]}"#;
+    let mut h = app_at(script, 0.05);
+    let view = ids(&h, "drafting")[0];
+    let id = ids(&h, "text")[0];
+    h.state_mut().open_sheet(Sheet::Drafting(view));
+    h.run();
+    h.state_mut().selection = vec![id];
+    h.run();
+    let elbow = |h: &Harness<BimApp>| h.state().note_grips_at.iter().find(|(g, _)| *g == Handle::Elbow(0)).unwrap().1;
+    let middle = elbow(&h);
+    let away = h.state().screen(P2(5600.0, 3400.0));
+    drag_screen(&mut h, middle, away, PointerButton::Primary);
+    assert!(note(&h, id).leaders[0].elbow().is_some(), "{}", h.state().status.text);
+    h.run();
+    let from = elbow(&h);
+    drag_screen(&mut h, from, middle, PointerButton::Primary);
+    let n = note(&h, id);
+    assert_eq!((n.leaders[0].elbow(), n.leaders[0].end()), (None, P2(6000.0, 1300.0)));
+    h.run();
+    assert!(elbow(&h).distance(middle) < 1.0);
+}
+
+#[test]
+fn add_drag_and_remove_leaders_on_the_same_note() {
+    use crate::notes::Handle;
+
+    let script = r#"drafting_view {"name":"Example","scale":100,"crop":[[0,0],[8000,6000]]}
+text {"view":"Example","text":"Seal","at":[3000,3800],"leader":[1200,1300],"leader_kind":"two_segment"}"#;
+    let mut h = app_at(script, 0.05);
+    let view = ids(&h, "drafting")[0];
+    let id = ids(&h, "text")[0];
+    h.state_mut().open_sheet(Sheet::Drafting(view));
+    h.run();
+    h.state_mut().selection = vec![id];
+    h.run();
+    let steps = h.state().session.history().len();
+    press(&mut h, "Add Leader");
+    click(&mut h, P2(5700.0, 1400.0));
+    assert_eq!(ids(&h, "text"), [id]);
+    assert_eq!(h.state().selection, [id], "{}", h.state().status.text);
+    let added = note(&h, id);
+    assert_eq!(added.leaders.len(), 2);
+    assert_eq!(added.leaders[0].end(), P2(1200.0, 1300.0));
+    assert!(added.leaders[1].end().dist(P2(5700.0, 1400.0)) < 20.0);
+    let drag = |h: &mut Harness<BimApp>, handle: Handle, to: P2| {
+        h.run();
+        let from = h.state().note_grips_at.iter().find(|(g, _)| *g == handle).unwrap().1;
+        let pos = h.state().screen(to);
+        drag_screen(h, from, pos, PointerButton::Primary);
+    };
+    drag(&mut h, Handle::Elbow(1), P2(4900.0, 3200.0));
+    let bent = note(&h, id);
+    assert!(bent.leaders[1].elbow().unwrap().dist(P2(4900.0, 3200.0)) < 1.0);
+    assert_eq!(bent.leaders[1].end(), added.leaders[1].end());
+    drag(&mut h, Handle::End(1), P2(6200.0, 2000.0));
+    let moved = note(&h, id);
+    assert_eq!(moved.leaders[0], added.leaders[0]);
+    assert_eq!(moved.leaders[1].elbow(), bent.leaders[1].elbow());
+    assert!(moved.leaders[1].end().dist(P2(6200.0, 2000.0)) < 1.0);
+    assert_eq!(h.state().session.history().len(), steps + 3);
+    press(&mut h, "Remove Leader");
+    let u = h.state().session.model.units;
+    press(&mut h, &format!("1   ({}, {})", u.length(1200.0), u.length(1300.0)));
+    assert_eq!(note(&h, id).leaders, [moved.leaders[1]]);
+    chord(&mut h, Modifiers::COMMAND, Key::Z);
+    assert_eq!(note(&h, id), moved);
+    double_click(&mut h, P2(3100.0, 3700.0));
+    assert!(h.state().note_edit.is_some());
+    typed(&mut h, "Seal both joints");
+    h.key_press(Key::Enter);
+    h.run();
+    assert_eq!(note(&h, id).text, "Seal both joints");
+    assert_eq!(note(&h, id).leaders, moved.leaders);
+}
+
 /// Continue in Another Note: a click places the note the rest goes in, both are written in as one text, and the caret goes over
 /// with what is typed.
 #[test]

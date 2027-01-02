@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
 <title>LoadIntoProjectClose</title>
 <g transform="translate(0.93 2.75) scale(1.2560)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M3 13.6h4l2.2 2.8h5.6l2.2-2.8h4v6.8H3Z" fill="#dededc"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 13.6h4l2.2 2.8h5.6l2.2-2.8h4v6.8H3Z" fill="#6D81A2" stroke="#1F2021" stroke-width="0.836"/>
 <g transform="translate(4 -1) scale(.48)">
-<path d="M12 3 21 7.5 13 11.5 4 7Z" fill="#f4f4f2"/>
-<path d="M4 7 13 11.5 13 21.5 4 17Z" fill="#b3b3b1"/>
-<path d="M13 11.5 21 7.5 21 17.5 13 21.5Z" fill="#dededc"/>
+<path d="M12 3 21 7.5 13 11.5 4 7Z" fill="#8DA3C3" stroke="#1F2021" stroke-width="0.99"/>
+<path d="M4 7 13 11.5 13 21.5 4 17Z" fill="#6D81A2" stroke="#1F2021" stroke-width="0.99"/>
+<path d="M13 11.5 21 7.5 21 17.5 13 21.5Z" fill="#546782" stroke="#1F2021" stroke-width="0.99"/>
 </g>
-<path d="M10 9.6v5.5 M7.8 12.9l2.2 2.2 2.2-2.2" fill="none"/>
-<path d="M16.6 3.4l4 4 M20.6 3.4l-4 4" fill="none"/>
+<path d="M10 9.6v5.5 M7.8 12.9l2.2 2.2 2.2-2.2" fill="none" stroke="#3A88EE" stroke-width="1.11"/>
+<path d="M16.6 3.4l4 4 M20.6 3.4l-4 4" fill="none" stroke="#3A88EE" stroke-width="1.11"/>
 </g>
 </g>
 </svg>

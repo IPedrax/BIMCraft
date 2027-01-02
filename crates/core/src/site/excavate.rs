@@ -52,6 +52,23 @@ fn ground<'m>(m: &'m Model, t: &'m Toposolid) -> &'m Toposolid {
     topo::host_of(m, t).unwrap_or(t)
 }
 
+/// How many flat slices a leaning column digs with.
+const SLICES: usize = 24;
+
+/// Leaning column `e` as flat slices, each what it covers at the slice's middle.
+fn leaning(m: &Model, e: &Element) -> Vec<Prism> {
+    let Some((low, high)) = m.member_heights(e).filter(|(low, high)| high > low) else { return Vec::new() };
+    let step = (high - low) / SLICES as f64;
+    let slice = |k: usize| {
+        let z = low + step * k as f64;
+        m.member_cut_at(e, z + step / 2.0, 0.0)
+            .into_iter()
+            .filter(|ring| ring.len() >= 3)
+            .map(move |ring| (ring, Plane::flat(z), Plane::flat(z + step)))
+    };
+    (0..SLICES).flat_map(slice).collect()
+}
+
 /// Element `id` as the prisms it cuts with: a floor's and a roof's slabs, a wall's solid (its openings left in, so the
 /// ground stays out of a door's hole only where the wall is), a strip footing's run, an isolated footing's and a structural
 /// column's outline from its base to its top, another toposolid's as it stands before anything cuts it (two that cut each
@@ -66,6 +83,9 @@ pub fn prisms(m: &Model, id: Id) -> Vec<Prism> {
             let attached = crate::walls::column_prisms(m, e);
             if !attached.is_empty() {
                 return attached.into_iter().map(|p| (p.ring, p.bottom, p.top)).collect();
+            }
+            if m.is_shaped(e) {
+                return leaning(m, e);
             }
             let (low, high) = m.column_span(e);
             let ring = m.column_outline(e);

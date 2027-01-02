@@ -1,12 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>Shaft</title>
-<g transform="translate(0.4 1.96) scale(1.3000)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M2.5 11.6 12 7l9.5 4.6v3L12 19.2l-9.5-4.6Z" fill="#b3b3b1"/>
-<path d="M2.5 11.6 12 7l9.5 4.6-9.5 4.7Z" fill="#f4f4f2"/>
-<path d="M12 16.3v2.8" fill="none" stroke-width="1"/>
-<path d="M7.1 11.7l5-2.5 4.5 2.2-5 2.5Z" fill="#858583"/>
-<path d="M12 7V2.6 M9.8 4.7 12 2.4l2.3 2.3" fill="none"/>
-</g>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M32.00 53.75 L3.00 39.25 L3.00 33.45 L32.00 47.95Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 53.75 L61.00 39.25 L61.00 33.45 L32.00 47.95Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 47.95 L61.00 33.45 L32.00 18.95 L3.00 33.45Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 40.22 L45.53 33.45 L32.00 26.68 L18.47 33.45Z" fill="#1F2021" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M45.53 33.45 L32.00 26.68 L26.20 29.58 L39.73 36.35Z" fill="#2D70CB" fill-rule="evenodd"/>
+<path d="M18.47 33.45 L32.00 26.68 L37.80 29.58 L24.27 36.35Z" fill="#3A88EE" fill-rule="evenodd"/>
+<path d="M32.00 26.68 L32.00 32.48 L37.80 29.58Z" fill="#2D70CB" fill-rule="evenodd"/>
+<path d="M32.00 40.22 L45.53 33.45 L32.00 26.68 L18.47 33.45Z" fill="none" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M30.16 35.38 L30.16 17.02 L26.59 17.02 L32.00 10.25 L37.41 17.02 L33.84 17.02 L33.84 35.38Z" fill="#62A5F5" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
 </g>
 </svg>

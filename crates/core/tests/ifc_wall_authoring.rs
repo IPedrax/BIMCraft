@@ -78,6 +78,32 @@ mod tests {
     }
 
     #[test]
+    fn wall_composition_keeps_both_faces_and_the_axis_through_ifc() {
+        for arc in [0, -45] {
+            for tile_outside in [false, true] {
+                let mut s = Session::new();
+                s.script(r#"type {"category":"wall","name":"Core","layers":[{"function":"structure","material":"Concrete block","thickness":200}]}"#).unwrap();
+                let id =
+                    s.execute("wall", &json!({"points":[[0,0],[6000,0]],"type":"Core","arc":arc})).unwrap()["ids"][0].as_u64().unwrap();
+                let mut layers = vec![json!({"function":"structure","material":"Concrete block","thickness":200})];
+                layers.insert(usize::from(!tile_outside), json!({"function":"finish","material":"Ceramic tile","thickness":60}));
+                s.execute("wall_composition", &json!({"id":id,"phase":"New Construction","layers":layers})).unwrap();
+                let (guid, drawn) = walls(&s).pop().unwrap();
+                let expected = bimcraft_core::walls::faces(&s.model, &drawn);
+                assert_eq!(expected, if tile_outside { (160., -100.) } else { (100., -160.) });
+                let mut read = reopen(&mut s, "ifc");
+                let Some(Element::Wall(w)) = read.model.elements.get(guid) else { panic!("missing wall") };
+                assert_eq!(w.location, drawn.location);
+                assert!(w.start.dist(drawn.start) < 0.002 && w.end.dist(drawn.end) < 0.002);
+                assert!((w.arc - drawn.arc).abs() < 0.00001);
+                let (left, right) = bimcraft_core::walls::faces(&read.model, w);
+                assert!((left - expected.0).abs() < 0.02 && (right - expected.1).abs() < 0.02, "{arc}: {left}, {right}");
+                assert_eq!(walls(&read), walls(&reopen(&mut read, "bimcraft")));
+            }
+        }
+    }
+
+    #[test]
     fn floor_attachments_keep_their_guids_after_ifc_and_native_reopen() {
         let mut s = Session::new();
         s.script(

@@ -598,3 +598,116 @@ fn a_curved_wall_split_keeps_its_pattern_where_it_was() {
         "{was:?} {now:?}"
     );
 }
+
+/// The library's `Brick` as it comes, its surface the ready-made brick, on a wall and, tiled, a roof and a floor.
+fn as_it_comes(surface: serde_json::Value) -> Session {
+    let mut s = Session::new();
+    run(&mut s, "material", json!({"name": "Brick", "surface": surface}));
+    for (category, name) in [("wall", "Clad"), ("roof", "Laid"), ("floor", "Paved")] {
+        let layers = json!([{"function": "structure", "material": "Brick", "thickness": 200}]);
+        run(&mut s, "type", json!({"category": category, "name": name, "layers": layers}));
+    }
+    s
+}
+
+#[test]
+fn a_wall_of_the_librarys_brick_shows_its_courses_and_joints_in_a_section() {
+    let mut s = as_it_comes(json!("brick"));
+    let id = wall(&mut s, [7000.0, 0.0], [1000.0, 0.0]);
+    let south = from_south(&mut s);
+    let all = lines(&drawn(&s, south), id);
+    let mut z: Vec<f64> = all.iter().filter(level).map(|l| l[0].1).collect();
+    z.sort_by(f64::total_cmp);
+    assert!(z.len() >= 29, "{z:?}");
+    assert!(z.windows(2).all(|w| (w[1] - w[0] - 100.0).abs() < 0.5), "courses 100 high: {z:?}");
+    // The joints of one course, 250 apart; the next course's stand half way between them.
+    let of = |from: f64| {
+        let mut x: Vec<f64> = (all.iter().filter(|l| !level(l) && (l[0].1.min(l[1].1) - from).abs() < 1.0)).map(|l| l[0].0).collect();
+        x.sort_by(f64::total_cmp);
+        x
+    };
+    let (one, next) = (of(1000.0), of(1100.0));
+    assert!(one.len() > 20 && next.len() > 20, "{one:?} {next:?}");
+    assert!(one.windows(2).all(|w| (w[1] - w[0] - 250.0).abs() < 0.5), "{one:?}");
+    assert!(next.iter().all(|x| one.iter().any(|y| ((x - y).abs() - 125.0).abs() < 0.5)), "{one:?} {next:?}");
+    assert_eq!(render::surface_pattern(&s.model, id, crate::fills::side::Side::Exterior), Some("brick"));
+}
+
+/// What a section draws of a ready-made pattern is what a plan does: the same lines from the same start.
+#[test]
+fn a_ready_made_patterns_lines_are_the_ones_a_plan_hatches() {
+    use crate::model::Pattern;
+    for pattern in Pattern::ALL {
+        let Some(made) = crate::fills::ready_made(pattern) else { continue };
+        let mut s = as_it_comes(json!(pattern));
+        let ring = [[330.0, 270.0], [3170.0, 270.0], [3170.0, 2930.0], [330.0, 2930.0]];
+        let id = run(&mut s, "floor", json!({"boundary": ring, "type": "Paved"}))["id"].as_u64().unwrap();
+        let view = View { angle: 0.0, scale: 0.2, cx: 1750.0, cy: 1600.0, width: 900, height: 900 };
+        let plan = lines(&render::draw(&s.model, s.model.levels()[0].0, view), id);
+        let ring: Vec<P2> = ring.iter().map(|q| P2(q[0], q[1])).collect();
+        let own = crate::fills::strokes(made, &[ring], 1.0, (P2(0.0, 0.0), P2(4000.0, 4000.0)), 10_000).unwrap();
+        let long = |all: &[[P2; 2]]| all.iter().map(|l| l[0].dist(l[1])).sum::<f64>();
+        assert!(long(&plan) > 10_000.0, "{pattern:?}");
+        assert!((long(&plan) / long(&own) - 1.0).abs() < 0.01, "{pattern:?}: {} in plan, {} here", long(&plan), long(&own));
+        for l in &own {
+            let middle = (l[0] + l[1]) * 0.5;
+            assert!(
+                plan.iter().any(|on| crate::geom::dist_to_segment(middle, on[0], on[1]) < 5.0),
+                "{pattern:?}: {middle:?} is on no line of the plan's"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_pattern_that_isnt_lines_shows_in_no_section_and_says_so() {
+    let shows = |s: &Session, p: &str| render::pattern_shows_in_section(&s.model, serde_json::from_value(json!(p)).unwrap(), None);
+    for (p, drawn_there) in
+        [("solid", false), ("concrete", false), ("insulation", false), ("grid", true), ("horizontal", true), ("none", false)]
+    {
+        let mut s = as_it_comes(json!(p));
+        let id = wall(&mut s, [7000.0, 0.0], [1000.0, 0.0]);
+        let south = from_south(&mut s);
+        assert_eq!(!lines(&drawn(&s, south), id).is_empty(), drawn_there, "{p}");
+        assert_eq!(shows(&s, p), drawn_there || p == "none", "{p}");
+    }
+    let s = Session::new();
+    assert!(render::pattern_shows_in_section(&s.model, Default::default(), Some("Tile 300")));
+    assert!(!render::pattern_shows_in_section(&s.model, Default::default(), Some(crate::fills::SOLID_FILL)));
+}
+
+/// A pitched roof's courses are the same ones in the plan, foreshortened, as in the elevation: ready-made ones too.
+#[test]
+fn a_roof_of_ready_made_courses_shows_them_in_an_elevation_and_in_a_plan() {
+    let mut s = as_it_comes(json!("horizontal"));
+    let boundary = json!([[1000, 0], [7000, 0], [7000, 4000], [1000, 4000]]);
+    let roof = run(&mut s, "roof", json!({"boundary": boundary, "type": "Laid", "slope": 30, "overhang": 0, "level": 100001}))["id"]
+        .as_u64()
+        .unwrap();
+    let south = from_south(&mut s);
+    let view = View { angle: 0.0, scale: 0.1, cx: 4000.0, cy: 2000.0, width: 900, height: 700 };
+    let apart = |all: Vec<[P2; 2]>, k: f64| {
+        let mut at: Vec<f64> = all.iter().filter(level).map(|l| l[0].1).filter(|y| *y > k).collect();
+        at.sort_by(f64::total_cmp);
+        at.dedup_by(|a, b| (*a - *b).abs() < 0.5);
+        at.windows(2).map(|w| w[1] - w[0]).fold((f64::MAX, 0.0_f64), |(lo, hi), d| (lo.min(d), hi.max(d)))
+    };
+    let (lo, hi) = apart(lines(&drawn(&s, south), roof), 0.0);
+    assert!((lo - 50.0).abs() < 0.5 && (hi - 50.0).abs() < 0.5, "100 up a slope of 30 degrees is 50 in height: {lo} {hi}");
+    let plan = lines(&render::draw(&s.model, 100001, view), roof);
+    assert!(plan.len() > 20, "{} lines in the plan", plan.len());
+}
+
+/// A ready-made pattern goes where a plan leaves it out too, its lines under 3 px apart, and says nothing: nobody can space them wider.
+#[test]
+fn a_ready_made_pattern_too_fine_to_read_is_left_out_quietly() {
+    let mut s = as_it_comes(json!("brick"));
+    let id = wall(&mut s, [7000.0, 0.0], [1000.0, 0.0]);
+    let south = from_south(&mut s);
+    for (scale, some) in [(0.031, true), (0.029, false)] {
+        let view = View { scale, ..VIEW };
+        let d = render::section_picture_and_over(&s.model, south, view, view, &[]).1;
+        assert_eq!(!lines(&d, id).is_empty(), some, "{scale}");
+        assert!(d.notes.is_empty(), "{:?}", d.notes);
+    }
+}

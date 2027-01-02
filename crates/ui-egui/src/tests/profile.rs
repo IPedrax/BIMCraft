@@ -170,14 +170,12 @@ fn revs_properties_are_the_clean_rows_and_apply_comes_after_them() {
 }
 
 #[test]
-fn the_buttons_of_a_layered_element_stay_inside_the_palette() {
+fn edit_type_of_a_layered_element_stays_inside_the_palette() {
     let mut h = app(BOX);
     click(&mut h, P2(0.0, 3000.0));
     let head = h.get_by_label("Close Properties").rect();
-    for label in ["Edit Type", "Edit Instance Composition…"] {
-        let r = h.get_by_label(label).rect();
-        assert!(r.left() >= 16.0 && r.right() <= head.right() + 4.0, "{label}: {r:?} {head:?}");
-    }
+    let r = h.get_by_label("Edit Type").rect();
+    assert!(r.left() >= 16.0 && r.right() <= head.right() + 4.0, "{r:?} {head:?}");
 }
 
 /// The docked cards of a side from `from` to `to` across, as the frame painted them: tall, in the panels' colour.

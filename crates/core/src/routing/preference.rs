@@ -365,7 +365,7 @@ impl Model {
 
     /// The largest section a run of type `t` may have: how far a search for its neighbours reaches round it.
     pub fn run_type_reach(&self, t: &RunType) -> f64 {
-        let own = t.width.abs().max(t.depth.abs());
+        let own = t.segments.iter().chain([t]).map(|t| t.width.abs().max(t.depth.abs())).fold(0.0, f64::max);
         let Some(p) = &t.routing else { return own };
         let segments = self.segments(p.carrier);
         p.segments.iter().filter_map(|r| segments.get(&r.segment)).map(Segment::largest).fold(own, f64::max)

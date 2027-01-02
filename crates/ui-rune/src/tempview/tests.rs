@@ -1,3 +1,4 @@
+use bimcraft_core::model::Element;
 use serde_json::json;
 
 use super::*;

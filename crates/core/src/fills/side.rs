@@ -7,6 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::Scale;
 use super::lock::PatternLock;
 use super::round::Round;
 use crate::commands::micron;
@@ -57,6 +58,9 @@ pub struct SidePattern {
     pub start: Start,
     #[serde(skip_serializing_if = "is_default")]
     pub angle: f64,
+    /// How many times as big it is there, with the material's picture.
+    #[serde(skip_serializing_if = "is_default")]
+    pub scale: Scale,
     /// What it is locked to, and follows.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lock: Option<PatternLock>,
@@ -147,6 +151,7 @@ impl SidePatterns {
             if !(s.angle.is_finite() && s.angle.abs() <= 360.0) {
                 return Err(format!("{who}: a side's `angle` in `surface_patterns` is degrees between -360 and 360"));
             }
+            s.scale.check(who, "scale")?;
             s.lock.map_or(Ok(()), |l| l.check(who))?;
         }
         Ok(())
@@ -172,7 +177,7 @@ pub(super) fn plane_of(m: &Model, w: &Wall, side: Side) -> ([f64; 3], [f64; 3], 
 }
 
 /// How far wall `w` leans from upright, radians.
-fn lean(w: &Wall) -> f64 {
+pub(crate) fn lean(w: &Wall) -> f64 {
     if w.slant.is_finite() { w.slant.clamp(-walls::MAX_SLANT, walls::MAX_SLANT).to_radians() } else { 0.0 }
 }
 
@@ -190,7 +195,7 @@ pub(super) fn way(m: &Model, w: &Wall, side: Side) -> f64 {
 
 /// Where a pattern starts on wall `w` unless told, as a [`Start`] measures it: at the project's zero; along a curved wall, which has no
 /// joints to share with one in line, at its middle, so a bay's are the same to either side.
-pub(super) fn unset(m: &Model, w: &Wall) -> P2 {
+pub(crate) fn unset(m: &Model, w: &Wall) -> P2 {
     if w.arc != 0.0 {
         return P2(walls::Axis::of(w).length() / 2.0, -m.own_base(w));
     }

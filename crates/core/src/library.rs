@@ -20,7 +20,7 @@ use crate::ids::{Guid, Id};
 
 /// Where the library's ids start, counting down.
 pub const LAST_ID: Id = 999_999;
-use crate::model::{Element, Model, Wall};
+use crate::model::{Element, Layer, Model, Wall};
 use serde_json::Value;
 
 /// What a library entry is.
@@ -368,6 +368,12 @@ impl HasPart for crate::family::ModelLine {
     }
 }
 
+impl HasPart for crate::family::truss::Web {
+    fn ident(&mut self) -> (&mut Id, &mut Guid) {
+        (&mut self.id, &mut self.guid)
+    }
+}
+
 impl HasPart for crate::family::FamilyDimension {
     fn ident(&mut self) -> (&mut Id, &mut Guid) {
         (&mut self.id, &mut self.guid)
@@ -519,6 +525,19 @@ fn in_order(n: usize, m: usize, weigh: impl Fn(usize, usize) -> Option<u32>) -> 
         }
     }
     pairs
+}
+
+/// The layers of `old` found again in `new`, a list that takes its place, both in order: `(place in old, place in new)`. A layer
+/// is the one of the same GUID, else one that does the same in the same material, of the same thickness rather than another.
+pub(crate) fn same_layers(old: &[Layer], new: &[Layer]) -> Vec<(usize, usize)> {
+    let named = |l: &Layer| !l.guid.is_nil() && old.iter().any(|o| o.guid == l.guid) && new.iter().any(|n| n.guid == l.guid);
+    in_order(old.len(), new.len(), |i, j| {
+        let (o, n) = (old.get(i)?, new.get(j)?);
+        if named(o) || named(n) {
+            return (o.guid == n.guid).then_some(1000);
+        }
+        (o.function == n.function && o.material == n.material).then(|| 4 + u32::from(o.thickness == n.thickness))
+    })
 }
 
 /// [`keep_parts`] for a type's layers: each of `new` without an id of its own takes those of the layer of `old` it is, by what it does and is
@@ -986,8 +1005,10 @@ impl Model {
                 "fascia" => self.types.fascia.remove(name).is_some(),
                 "gutter" => self.types.gutter.remove(name).is_some(),
                 "downspout" => self.types.downspout.remove(name).is_some(),
+                "creeper" => self.types.creeper.remove(name).is_some(),
                 "framing" => self.types.framing.remove(name).is_some(),
                 "framingsystem" => self.types.framing_system.remove(name).is_some(),
+                "truss" => self.types.truss.remove(name).is_some(),
                 "structuralcolumn" => self.types.structural_column.remove(name).is_some(),
                 "footing" => self.types.footing.remove(name).is_some(),
                 "toposolid" => self.types.toposolid.remove(name).is_some(),
@@ -1046,8 +1067,10 @@ impl Model {
                 "fascia" => mv(&mut self.types.fascia, from, to),
                 "gutter" => mv(&mut self.types.gutter, from, to),
                 "downspout" => mv(&mut self.types.downspout, from, to),
+                "creeper" => mv(&mut self.types.creeper, from, to),
                 "framing" => mv(&mut self.types.framing, from, to),
                 "framingsystem" => mv(&mut self.types.framing_system, from, to),
+                "truss" => mv(&mut self.types.truss, from, to),
                 "structuralcolumn" => mv(&mut self.types.structural_column, from, to),
                 "footing" => mv(&mut self.types.footing, from, to),
                 "toposolid" => mv(&mut self.types.toposolid, from, to),
@@ -1174,8 +1197,10 @@ impl Model {
         add(Kind::Type("fascia".into()), &mut t.fascia.keys());
         add(Kind::Type("gutter".into()), &mut t.gutter.keys());
         add(Kind::Type("downspout".into()), &mut t.downspout.keys());
+        add(Kind::Type("creeper".into()), &mut t.creeper.keys());
         add(Kind::Type("framing".into()), &mut t.framing.keys());
         add(Kind::Type("framingsystem".into()), &mut t.framing_system.keys());
+        add(Kind::Type("truss".into()), &mut t.truss.keys());
         add(Kind::Type("structuralcolumn".into()), &mut t.structural_column.keys());
         add(Kind::Type("footing".into()), &mut t.footing.keys());
         for (cat, types) in &t.runs {
@@ -1373,6 +1398,7 @@ impl Model {
             add(&mut out, "path leg", "family", n, f.forms.iter().flat_map(|x| x.legs()).map(|l| (l.id, l.guid)));
             add(&mut out, "symbol", "family", n, f.symbols.iter().map(|x| (x.id, x.guid)));
             add(&mut out, "model line", "family", n, f.model_lines.iter().map(|x| (x.id, x.guid)));
+            add(&mut out, "web", "family", n, f.webs.iter().map(|x| (x.id, x.guid)));
             add(&mut out, "connector", "family", n, f.connectors.iter().map(|x| (x.id, x.guid)));
             // A family's datums hold the GUIDs every family's do, and are no parts of the library.
             add(&mut out, "plane", "family", n, f.planes.iter().filter(|x| !x.datum()).map(|x| (x.id, x.guid)));
@@ -1749,6 +1775,7 @@ impl Model {
             f.connectors.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             // Dimensions name model lines by GUID. Forms and lines also name their host planes and reference lines by GUID.
             f.model_lines.iter_mut().for_each(|x| x.id = 0);
+            f.webs.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             f.planes.iter_mut().filter(|x| !x.datum()).for_each(|x| x.id = 0);
             f.lines.iter_mut().for_each(|x| x.id = 0);
             f.dimensions.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
@@ -2128,6 +2155,7 @@ impl crate::model::Element {
             Element::Toposolid(x) => f(&Kind::Type(category), &mut x.type_name),
             Element::Soffit(x) => f(&Kind::Type(category), &mut x.type_name),
             Element::Downspout(x) => f(&Kind::Type(category), &mut x.type_name),
+            Element::Truss(x) => f(&Kind::Type(category), &mut x.type_name),
             Element::Railing(x) => {
                 f(&Kind::Type(category), &mut x.type_name);
                 for material in x.parts.iter_mut().filter_map(|p| p.material.as_mut()).filter(|m| !m.is_empty()) {
@@ -2173,6 +2201,7 @@ impl crate::model::Element {
             }
             Element::Annotation(a) => family_and_type(&mut a.family, &mut a.type_name, f),
             Element::Hedge(h) => family_and_type(&mut h.family, &mut h.type_name, f),
+            Element::Creeper(x) => f(&Kind::Type(category), &mut x.type_name),
             Element::PlantingArea(a) => {
                 for s in &mut a.mix {
                     family_and_type(&mut s.family, &mut s.type_name, f);
@@ -2240,6 +2269,11 @@ impl crate::model::Element {
                 }
             }
             Element::Schedule(sc) => schedule_refs(sc, f),
+            Element::Part(p) => {
+                if let Some(material) = &mut p.material {
+                    f(&Kind::Material, material);
+                }
+            }
             Element::GraphicLegend(g) => g.names_mut(f),
             // A stair, a ramp, a system or a sheet of no type, and what names nothing but what follows. No `_`: a new kind of
             // element says here whether it does. (A nested instance's names follow its host's, and a legend may list types the
@@ -2266,6 +2300,7 @@ impl crate::model::Element {
             | Element::PanelSchedule(_)
             | Element::RebarDetail(_)
             | Element::ProjectInfo(_)
+            | Element::RevisionCloud(_)
             | Element::ScopeBox(_)
             | Element::DormerCut(_) => {}
         }
@@ -2503,6 +2538,7 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
     f.symbols.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
     let model_lines_were: Vec<Guid> = f.model_lines.iter().map(|l| l.guid).collect();
     f.model_lines.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
+    f.webs.iter_mut().for_each(|w| give(&mut w.id, &mut w.guid));
     f.connectors.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
     // A plane or a line given another GUID (a copy's) takes what is drawn on it along.
     let was: (Vec<Guid>, Vec<Guid>) = (f.planes.iter().map(|x| x.guid).collect(), f.lines.iter().map(|x| x.guid).collect());

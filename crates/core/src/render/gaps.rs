@@ -7,12 +7,34 @@ use std::collections::BTreeMap;
 
 use super::*;
 
-/// The gaps in each cut wall, convex and a little past its faces, where its outline's outer half is.
-pub(super) type Gaps = BTreeMap<Id, Vec<Vec<P2>>>;
+/// A gap in a cut wall: convex, and a little past its faces, where its outline's outer half is.
+#[derive(Clone)]
+pub(crate) struct Gap {
+    pub(super) ring: Vec<P2>,
+    /// The height it starts at.
+    bottom: f64,
+}
+
+/// The gaps in each cut wall.
+pub(super) type Gaps = BTreeMap<Id, Vec<Gap>>;
 
 /// Wall `id`'s gaps, as what is drawn of it is cut by them.
 pub(super) fn of(gaps: &Gaps, id: Id) -> Vec<&[P2]> {
-    gaps.get(&id).into_iter().flatten().map(Vec::as_slice).collect()
+    gaps.get(&id).into_iter().flatten().map(|g| g.ring.as_slice()).collect()
+}
+
+/// Of each wall, the gaps the plan sees down through: those the wall doesn't go on under ([`goes_on_under`]), on a level `floor` high.
+pub(super) fn through<'a>(m: &Model, gaps: &'a Gaps, floor: f64) -> BTreeMap<Id, Vec<&'a [P2]>> {
+    let of = |(id, all): (&Id, &'a Vec<Gap>)| {
+        let base = m.elements.get(*id).map_or(floor, |e| if let Element::Wall(w) = e { m.own_base(w) } else { floor });
+        (*id, all.iter().filter(|g| !goes_on_under(g.bottom, base, floor)).map(|g| g.ring.as_slice()).collect())
+    };
+    gaps.iter().map(of).collect()
+}
+
+/// Whether a wall from `base` up goes on under a gap from `bottom` up, over a floor `floor` high.
+fn goes_on_under(bottom: f64, base: f64, floor: f64) -> bool {
+    bottom > base.max(floor) + TOL
 }
 
 /// What of a cut wall is clear at height `cut`: for each wall `mine` says, the gaps its doors, its windows, the voids of what is on
@@ -29,7 +51,7 @@ pub(super) fn cut_out(
     mine: &(dyn Fn(Id) -> bool + Sync),
 ) -> Gaps {
     use rayon::prelude::*;
-    let found: Vec<(Id, Vec<Vec<P2>>)> = elements
+    let found: Vec<(Id, Vec<Gap>)> = elements
         .par_iter()
         .filter(|(id, _)| !omitted.contains(id))
         .filter_map(|&(id, e)| {
@@ -52,30 +74,43 @@ pub(super) fn cut_out(
         .collect();
     let mut gaps = Gaps::new();
     for (host, pieces) in found {
-        gaps.entry(host).or_default().extend(pieces.into_iter().filter(|p| p.len() >= 3));
+        gaps.entry(host).or_default().extend(pieces.into_iter().filter(|p| p.ring.len() >= 3));
     }
     gaps
 }
 
 /// The gap door or window `e` leaves in its wall at height `cut`, `past` beyond its faces, in convex pieces: none where the cut
 /// misses either.
-fn of_opening(m: &Model, e: &Element, phase: Option<&str>, cut: f64, past: f64) -> Vec<Vec<P2>> {
+fn of_opening(m: &Model, e: &Element, phase: Option<&str>, cut: f64, past: f64) -> Vec<Gap> {
     let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
     let Some(w) = m.wall(o.host).filter(|w| m.spans(w, cut)) else { return Vec::new() };
     let Some(h) = walls::hole_in_phase(m, w, e, o, phase).filter(|h| h.bottom <= cut && cut < h.top) else { return Vec::new() };
     let voids = if o.family.is_some() { m.opening_voids_in_phase(e, phase) } else { Vec::new() };
     if voids.is_empty() {
         let faces = walls::faces_at_in_phase(m, w, Some(cut), phase);
-        return walls::convex_pieces(&opening_gap(&Axis::of(w), (h.s0, h.s1), faces, past));
+        let pieces = walls::convex_pieces(&opening_gap(&Axis::of(w), (h.s0, h.s1), faces, past));
+        return pieces.into_iter().map(|ring| Gap { ring, bottom: h.bottom }).collect();
     }
     of_voids(m, w, &voids, phase, cut, past)
 }
 
+/// The height void `v` starts at.
+pub(super) fn lowest(v: &[[view3d::P3; 3]]) -> f64 {
+    v.iter().flatten().map(|q| q[2]).fold(f64::INFINITY, f64::min)
+}
+
 /// The gaps `voids` leave in wall `w` at height `cut`, likewise.
-fn of_voids(m: &Model, w: &Wall, voids: &[Vec<[view3d::P3; 3]>], phase: Option<&str>, cut: f64, past: f64) -> Vec<Vec<P2>> {
+fn of_voids(m: &Model, w: &Wall, voids: &[Vec<[view3d::P3; 3]>], phase: Option<&str>, cut: f64, past: f64) -> Vec<Gap> {
     let (axis, faces) = (Axis::of(w), walls::faces_at_in_phase(m, w, Some(cut), phase));
-    let rings = voids.iter().flat_map(|v| view3d::level_slice(v, cut));
-    rings.flat_map(|ring| walls::convex_pieces(&void_gap(&axis, faces, past, &ring))).collect()
+    let of = |v: &Vec<[view3d::P3; 3]>| {
+        let bottom = lowest(v);
+        let rings = view3d::level_slice(v, cut).into_iter();
+        rings
+            .flat_map(|ring| walls::convex_pieces(&void_gap(&axis, faces, past, &ring)))
+            .map(|ring| Gap { ring, bottom })
+            .collect::<Vec<_>>()
+    };
+    voids.iter().flat_map(of).collect()
 }
 
 /// The gaps of the doors and windows that stand where `id`, taken down in phase `at`, comes down: what is drawn of it in its wall
@@ -100,7 +135,7 @@ pub(super) fn of_replacements(
     let others = elements.iter().filter(|(other, e)| {
         *other != id && host(e) == Some(wall) && !omitted.contains(other) && !crate::phasing::taken_down_in(m, *other, at)
     });
-    others.flat_map(|(_, e)| of_opening(m, e, phase, cut, past)).filter(|p| p.len() >= 3).collect()
+    others.flat_map(|(_, e)| of_opening(m, e, phase, cut, past)).map(|g| g.ring).filter(|p| p.len() >= 3).collect()
 }
 
 /// The elements of `boxes` the colour of a room may be laid over a sill of, where the room's box is among `rooms`: those a plan
@@ -157,7 +192,7 @@ pub(super) struct Sill<'a> {
 impl Sill<'_> {
     /// Whether a gap from `bottom` up has the wall, which starts at `base`, under it.
     fn under(&self, bottom: f64, base: f64) -> bool {
-        self.always || bottom > base.max(self.floor) + TOL
+        self.always || goes_on_under(bottom, base, self.floor)
     }
 
     /// The wall's top in the gap `ring`, which starts at `bottom`, where the wall goes on under it: paper, and the colours over it.

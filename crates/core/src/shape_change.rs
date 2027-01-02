@@ -283,6 +283,7 @@ fn patch(was: &Floor, held: &Floor, moved: &[P2], cut: Box2) -> Option<Patch> {
         exterior: held.exterior,
         pattern_origin: held.pattern_origin,
         pattern_angle: held.pattern_angle,
+        pattern_scale: Default::default(),
         pattern_lock: None,
         sketch: Vec::new(),
         framing: None,

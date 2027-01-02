@@ -1,9 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
 <title>RoomSeparator</title>
-<g transform="translate(-0.42 -1.11) scale(1.3684)">
-<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
-<path d="M3 19V6h4 M11 6h3 M18 6h3v5 M21 15v4" fill="none"/>
-<path d="M5 19h2 M11 19h3" fill="none"/>
-</g>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M32.00 54.92 L3.00 40.42 L3.00 37.61 L32.00 52.11Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 54.92 L61.00 40.42 L61.00 37.61 L32.00 52.11Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M32.00 52.11 L61.00 37.61 L32.00 23.11 L3.00 37.61Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M6.74 39.48 L3.00 37.61 L3.00 23.58 L6.74 25.45Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M6.74 39.48 L35.74 24.98 L35.74 10.95 L6.74 25.45Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M6.74 25.45 L35.74 10.95 L32.00 9.08 L3.00 23.58Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M57.26 39.48 L32.00 26.85 L32.00 12.82 L57.26 25.45Z" fill="#6D81A2" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M57.26 39.48 L61.00 37.61 L61.00 23.58 L57.26 25.45Z" fill="#546782" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M57.26 25.45 L61.00 23.58 L35.74 10.95 L32.00 12.82Z" fill="#8DA3C3" fill-rule="evenodd" stroke="#1F2021" stroke-width="2.0"/>
+<path d="M22.65 46.69 L28.82 43.60 L23.77 41.07 L17.59 44.16Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.5"/>
+<path d="M31.44 42.29 L37.61 39.20 L32.56 36.68 L26.39 39.76Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.5"/>
+<path d="M40.23 37.89 L46.41 34.81 L41.35 32.28 L35.18 35.37Z" fill="#3A88EE" fill-rule="evenodd" stroke="#1F2021" stroke-width="1.5"/>
 </g>
 </svg>
