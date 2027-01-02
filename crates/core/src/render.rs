@@ -2260,6 +2260,7 @@ fn plan_filter<'a>(
                 let (bottom, top) = g.z_span();
                 reaches(bottom, top)
             }),
+            Element::Connection(c) => crate::connection::heights(m, c).is_none_or(|(bottom, top)| reaches(bottom, top)),
             _ => true,
         })
         .collect()
@@ -8454,6 +8455,29 @@ fn plan_raw_with_shapes(
                 }
             } else {
                 d.line(&shape.plan(), BY_CATEGORY, INK, true);
+            }
+            continue;
+        }
+        // A connection: what the cut plane crosses of it in the cut pen; under the cut, each part as it is seen from above.
+        if let Element::Connection(c) = e {
+            let Ok(shape) = crate::connection::shape(m, c) else { continue };
+            d.drawing(Some(id));
+            d.owner = Some(id);
+            for solid in shape.parts.iter().flat_map(|p| &p.solids) {
+                let heights = solid.iter().flatten().map(|p| p[2]);
+                let (lo, hi) = heights.fold((f64::MAX, f64::MIN), |(lo, hi), z| (lo.min(z), hi.max(z)));
+                if hi <= range.depth - TOL || lo > range.cut {
+                    continue;
+                }
+                if hi > range.cut {
+                    for ring in crate::family::views::plan_cut_outlines(solid, range.cut) {
+                        d.line(&ring, Pen::CUT, INK, true);
+                    }
+                } else {
+                    for ring in crate::connection::seen_from_above(solid) {
+                        d.line(&ring, BY_CATEGORY, INK, true);
+                    }
+                }
             }
             continue;
         }

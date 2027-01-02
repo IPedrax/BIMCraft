@@ -3831,6 +3831,7 @@ impl BimApp {
         match self.tool {
             Tool::CutGeometry { uncut, target: Some(target) } if !held(target) => self.tool = Tool::CutGeometry { uncut, target: None },
             Tool::JoinGeometry { mode, first: Some(first) } if !held(first) => self.tool = Tool::JoinGeometry { mode, first: None },
+            Tool::Connection(Some(first)) if !model.elements.contains_key(first) => self.tool = Tool::Connection(None),
             _ => {}
         }
         // Cutters can be absent from the drawing. Keep their outlines until the model or the target changes.
@@ -4359,6 +4360,7 @@ impl BimApp {
             || self.tool == Tool::Modify
                 && local.is_some_and(|q| self.canvas.witnesses.on_grip(pos(rect.min, q)) || on_revision_grip(pos(rect.min, q)));
         let rehosting = self.rehosting_component();
+        let plates = self.connects_plates();
         let c = &mut self.canvas;
         // How near the cursor a dimension's reference line must be, mm.
         let near = 2.0 * f64::from(PICK) / view.scale;
@@ -4533,6 +4535,7 @@ impl BimApp {
                 Tool::Dormer => model.roof_at(level, view.mm(q)),
                 Tool::RoofEdge { .. } if !sketching => model.roof_edge(level, view.mm(q), f64::from(PICK) / view.scale).map(|(id, _)| id),
                 Tool::DormerCut => d.pick_all(q, PICK).into_iter().find(|id| dormer_sides && model.wall(*id).is_some()),
+                Tool::Connection(_) => d.pick_all(q, PICK).into_iter().find(|id| crate::connections::takes(&tool, plates, &model, *id)),
                 Tool::Railing(path) if path.is_empty() => {
                     d.pick_all(q, PICK).into_iter().find(|id| matches!(model.elements.get(id), Some(Element::Stair(_) | Element::Ramp(_))))
                 }
@@ -4980,7 +4983,8 @@ impl BimApp {
         if let Tool::Trim(Some((first, _)))
         | Tool::TrimTo { boundary: Some(first), .. }
         | Tool::CutGeometry { target: Some(first), .. }
-        | Tool::JoinGeometry { first: Some(first), .. } = self.tool
+        | Tool::JoinGeometry { first: Some(first), .. }
+        | Tool::Connection(Some(first)) = self.tool
         {
             marked.push(first);
         }
@@ -7099,6 +7103,7 @@ impl BimApp {
                 }
             }
             // On the roof's slope under the cursor, as the Options Bar says.
+            Tool::Connection(_) => self.connection_click(hovered),
             Tool::DormerCut => {
                 let on = hovered.is_some() || m.roof_at(level, v.mm(at)).is_some();
                 self.dormer_cut_click(on);

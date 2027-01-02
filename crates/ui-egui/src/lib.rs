@@ -36,6 +36,7 @@ mod clipboard;
 mod clouds;
 mod codes;
 mod colour;
+mod connections;
 mod connectors;
 mod context;
 mod contour;
@@ -572,6 +573,8 @@ pub enum Tool {
     DormerCut,
     /// Align Material: a face of the selection, then where its picture and pattern start on it (`align_material.rs`).
     AlignMaterial,
+    /// Structure > Connection: the beam picked, then what carries it; a column alone for its plate (`connections.rs`).
+    Connection(Option<Id>),
     /// Join Roofs: the selected roof runs into the roof clicked, ending where it meets that one's top.
     JoinRoofs,
     /// Attach the selected walls' tops (or, as the Options Bar says, their bases) to the roof or
@@ -1326,6 +1329,8 @@ pub struct BimApp {
     /// Dormer Cut's picks and Options Bar (`dormercut.rs`).
     dormer_cut: dormercut::DormerCutting,
     aligning: align_material::AligningMaterial,
+    /// The side of the beam's web Connection puts a shear tab on.
+    connection_side: bimcraft_core::connection::Side,
     /// Stairs and ramps made with a railing down each side; the Ramp tool's top, width and slope.
     railings: bool,
     /// The Railing tool's types down a side along a wall and up the middle of a wide stair, where they aren't the one picked.
@@ -3161,6 +3166,7 @@ impl BimApp {
             dormer_window: true,
             dormer_cut: Default::default(),
             aligning: Default::default(),
+            connection_side: Default::default(),
             railings: true,
             railing_wall: None,
             railing_middle: None,
@@ -3632,10 +3638,14 @@ impl BimApp {
                 // patterns it unlocked.
                 let notes = v["downspouts"].as_array().into_iter().flatten();
                 let notes = notes.filter_map(|d| Some(tf("Downspout {}: {}", &[&d["id"].as_u64()?.to_string(), d["note"].as_str()?])));
+                // And the steel connections it left without a joint.
+                let joints = v["connections"].as_array().into_iter().flatten();
+                let joints = joints.filter_map(|d| Some(tf("Connection {}: {}", &[&d["id"].as_u64()?.to_string(), d["note"].as_str()?])));
                 let text = said
                     .into_iter()
                     .chain(notes.take(4))
                     .chain(truss_ui::notes(&v).take(4))
+                    .chain(joints.take(4))
                     .chain(pattern_pick::unlocked(&self.session.model, &v))
                     .chain(self.annotation_hidden(id, &params, &v).then(|| t(ANNOTATION_HIDDEN).to_string()))
                     .collect::<Vec<_>>()
@@ -3902,6 +3912,7 @@ impl BimApp {
             Tool::Dormer => Some("Dormer"),
             Tool::DormerCut => Some(dormercut::CUT_TOOL),
             Tool::AlignMaterial => Some(align_material::TOOL),
+            Tool::Connection(_) => Some(msg!("Place Connection")),
             Tool::Floor => Some(msg!("Create Floor")),
             Tool::Ceiling => Some(msg!("Place Ceiling")),
             Tool::Shaft(_) => Some(msg!("Create Shaft Opening")),
@@ -3969,6 +3980,7 @@ impl BimApp {
         !matches!(
             tool,
             Tool::Downspout
+                | Tool::Connection(_)
                 | Tool::Room
                 | Tool::Area
                 | Tool::ScopeBox(_)
@@ -5569,6 +5581,7 @@ impl BimApp {
             Some(Element::Column(_)) => Tool::Column,
             Some(Element::StructuralColumn(_)) => Tool::Stand("structuralcolumn"),
             Some(Element::Footing(_)) => Tool::Stand("footing"),
+            Some(Element::Connection(_)) => Tool::Connection(None),
             Some(e) if e.run().is_some() => Tool::Run(e.category(), None),
             Some(Element::Component(c)) => self.pick_to_place(c.family.clone(), c.type_name.clone()),
             Some(Element::Stair(_)) => Tool::Stair(Vec::new()),
@@ -6676,6 +6689,7 @@ impl BimApp {
             Tool::Trim(Some(_)) => Tool::Trim(None),
             Tool::CutGeometry { uncut, target: Some(_) } => Tool::CutGeometry { uncut, target: None },
             Tool::JoinGeometry { mode, first: Some(_) } => Tool::JoinGeometry { mode, first: None },
+            Tool::Connection(Some(_)) => Tool::Connection(None),
             Tool::TrimTo { boundary: Some(_), many } => Tool::TrimTo { boundary: None, many },
             Tool::Dimension(mode, refs) if !refs.is_empty() => Tool::Dimension(mode, Vec::new()),
             Tool::Angular(refs) if !refs.is_empty() => Tool::Angular(Vec::new()),
@@ -11066,6 +11080,7 @@ impl BimApp {
                 }
                 Tool::DormerCut => self.dormer_cut_options(ui),
                 Tool::AlignMaterial => self.align_material_options(ui),
+                Tool::Connection(_) => self.connection_options(ui),
                 Tool::Level => self.level_options(ui),
                 Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Mirror { .. } => self.transform_options(ui),
                 Tool::Align(_) => {
@@ -11722,6 +11737,7 @@ impl BimApp {
             }
             (Sheet::View3D, Tool::DormerCut) => return self.dormer_cut_prompt(),
             (_, Tool::AlignMaterial) => return self.align_material_prompt(),
+            (Sheet::View3D, Tool::Connection(_)) => return self.connection_prompt(),
             (Sheet::View3D | Sheet::Section(_), Tool::Gutter) => {
                 return msg!(
                     "Point to a roof's eave edge or a fascia's edge: it lights where the gutter will hang. Click to add it, click one that has it to take it off; Esc ends."
@@ -12111,6 +12127,7 @@ impl BimApp {
             Tool::ExtrusionRoof(_) => msg!("Click how far across the roof is swept, to either side of the line. Esc cancels."),
             Tool::DormerCut => self.dormer_cut_prompt(),
             Tool::AlignMaterial => self.align_material_prompt(),
+            Tool::Connection(_) => self.connection_prompt(),
             Tool::Dormer => msg!("Click a roof's slope where the dormer's front wall goes, across the slope."),
             Tool::RoofEdge { slopes: true } => msg!("Click an edge of a roof's footprint: it raises a slope again."),
             Tool::RoofEdge { slopes: false } => {

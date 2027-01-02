@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
+<title>Connection</title>
+<g fill="none" stroke="#353535" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 5 H11 V59 H6 Z" fill="#b3b3b1"/>
+<path d="M11 5 H17 V59 H11 Z" fill="#dededc"/>
+<path d="M26 14 H59 V20 H26 Z" fill="#f4f4f2"/>
+<path d="M26 20 H59 V44 H26 Z" fill="#dededc"/>
+<path d="M26 44 H59 V50 H26 Z" fill="#f4f4f2"/>
+<path d="M17 23 H44 V41 H17 Z" fill="#a9a9a7"/>
+<circle cx="35" cy="28" r="2.6" fill="#f4f4f2"/>
+<circle cx="35" cy="36" r="2.6" fill="#f4f4f2"/>
+</g>
+</svg>

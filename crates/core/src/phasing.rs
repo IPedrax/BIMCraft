@@ -221,6 +221,16 @@ pub fn value<'a>(m: &'a Model, e: &'a Element, key: &str) -> Option<&'a str> {
     own.or_else(|| match e {
         Element::Door(o) | Element::Window(o) => m.wall(o.host)?.params.get(key)?.as_str(),
         Element::Part(p) => m.part_inherited_value(p, key),
+        // A connection is there while both of what it joins are: from the later one's phase to the first to come down.
+        Element::Connection(c) => {
+            let of = |g: Guid| m.elements.get(g).and_then(|e| e.params()?.get(key)?.as_str());
+            let both = [Some(c.member), c.support].into_iter().flatten().filter_map(of);
+            match key {
+                CREATED => both.max_by_key(|n| index(m, n)),
+                DEMOLISHED => both.min_by_key(|n| index(m, n).unwrap_or(usize::MAX)),
+                _ => both.into_iter().next(),
+            }
+        }
         _ => None,
     })
 }
@@ -455,8 +465,11 @@ pub(crate) fn check_value(m: &Model, who: &str, key: &str, v: &Value) -> Option<
 
 /// Whether the elements' phases are in order: nothing taken down before it was made.
 pub(crate) fn check_order(m: &Model, who: &str, e: &Element) -> Result<(), String> {
-    let created = value(m, e, CREATED).and_then(|n| index(m, n)).unwrap_or(0);
-    if let Some(d) = value(m, e, DEMOLISHED).and_then(|n| index(m, n))
+    // A connection between two that are never there at once is never there either, which is no fault of theirs: only its own count.
+    let own = matches!(e, Element::Connection(_));
+    let of = |key: &str| if own { e.params().and_then(|p| p.get(key)).and_then(Value::as_str) } else { value(m, e, key) };
+    let created = of(CREATED).and_then(|n| index(m, n)).unwrap_or(0);
+    if let Some(d) = of(DEMOLISHED).and_then(|n| index(m, n))
         && d < created
     {
         return Err(format!("{who}: it can't be demolished in a phase before the one it was made in"));

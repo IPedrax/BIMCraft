@@ -4214,10 +4214,29 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         });
         own.or(of_type).is_none_or(|k| FRAMING.contains(&k)) && alone
     };
+    // BIMCraft's own steel connections, each an assembly whose set says its type: its parts are its, not beams or components.
+    let joints: Vec<(u64, crate::connection::ConnectionType)> = {
+        let sets = PropertySets::read(&r, &named(&["IFCRELDEFINESBYPROPERTIES"]), &[crate::ifc::CONNECTION]);
+        let of_type = |id: u64| {
+            let mut t: crate::connection::ConnectionType =
+                text(sets.said(id, "Type").and_then(|p| p.args.get(2))).and_then(|j| serde_json::from_str(j).ok())?;
+            if !m.materials.contains_key(&t.material) {
+                t.material.clear();
+            }
+            crate::connection::check_type("it", &t).ok().map(|()| (id, t))
+        };
+        named(&["IFCELEMENTASSEMBLY"]).into_iter().filter(|id| sets.has(*id)).filter_map(of_type).collect()
+    };
+    let jointed: HashSet<u64> = joints.iter().map(|(id, _)| *id).collect();
+    seen.extend(l.whole.iter().filter(|(_, whole)| jointed.contains(whole)).map(|(part, _)| *part));
+    seen.extend(&jointed);
     let classes: Vec<&str> =
         crate::runs::IFC.iter().map(|(_, class, _)| *class).chain(["IFCBEAMSTANDARDCASE", "IFCMEMBER", "IFCMEMBERSTANDARDCASE"]).collect();
-    let products: Vec<u64> =
-        named(&classes).into_iter().filter(|id| e(*id).is_some_and(|x| x.name != "IFCFOOTING") || strip(*id)).collect();
+    let products: Vec<u64> = named(&classes)
+        .into_iter()
+        .filter(|id| !l.whole.get(id).is_some_and(|w| jointed.contains(w)))
+        .filter(|id| e(*id).is_some_and(|x| x.name != "IFCFOOTING") || strip(*id))
+        .collect();
     stage(ui_msg!("Reading beams, pipes and ducts"), products.len());
     r.ahead(&products);
     // A pipe, a duct or a cable swept round a bent line is a run for each of its straights: a run is one straight.
@@ -4886,6 +4905,76 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     from.get(cid).cloned().unwrap_or_default()
                 ));
             }
+        }
+    }
+
+    // Steel connections, between the members whose GlobalIds their sets name.
+    if !joints.is_empty() {
+        let sets = PropertySets::read(&r, &named(&["IFCRELDEFINESBYPROPERTIES"]), &[crate::ifc::CONNECTION]);
+        let by_global: HashMap<&str, Id> =
+            origin.iter().filter_map(|(step, cid)| Some((text(e(*step)?.args.first())?, *cid))).filter(|(g, _)| g.len() == 22).collect();
+        // The next number of a type's name that is taken, and the ends that have their connection.
+        let mut numbered: HashMap<String, u32> = HashMap::new();
+        let mut ends = HashSet::new();
+        for (step, t) in joints {
+            let at = who(step);
+            let said = |name: &str| text(sets.said(step, name).and_then(|p| p.args.get(2)));
+            let member = said("Member").and_then(|g| by_global.get(g));
+            let support = said("Support").map(|g| by_global.get(g));
+            let (Some(member), false) = (member, support == Some(None)) else {
+                skipped.push(format!("{at}: the file has not both of the members it joins"));
+                continue;
+            };
+            let word = |name: &str| said(name).map(|x| serde_json::Value::String(x.to_string())).unwrap_or_default();
+            let Ok(end) = serde_json::from_value(word("End")) else {
+                skipped.push(format!("{at}: its set doesn't say which end of its member it is at"));
+                continue;
+            };
+            // A type of the name that is another keeps it; this one takes the next free.
+            let name = text(e(step).and_then(|x| x.args.get(2))).map(clip).filter(|n| !n.trim().is_empty());
+            let name = name.unwrap_or_else(|| t.kind.starter().to_string());
+            let mut free = name.clone();
+            let n = numbered.entry(name.clone()).or_insert(2);
+            while m.types.connection.get(&free).is_some_and(|had| *had != t) {
+                free = format!("{name} {n}");
+                *n += 1;
+            }
+            let mut made = crate::connection::Connection {
+                type_name: free.clone(),
+                member: Guid::of_id(*member),
+                end,
+                support: support.flatten().map(|id| Guid::of_id(*id)),
+                side: serde_json::from_value(word("Side")).unwrap_or_default(),
+                gap: real(sets.said(step, "Gap").and_then(|p| p.args.get(2))),
+                params: BTreeMap::new(),
+            };
+            let had = m.types.connection.insert(free.clone(), t);
+            let fits = crate::connection::check(&m, &made, &at).and_then(|()| {
+                // A beam read back may run the other way than it was drawn (`run_in`): the end is the one that meets the support.
+                if !crate::connection::meets(&m, &made) {
+                    made = made.turned();
+                    if !crate::connection::meets(&m, &made) {
+                        return Err(format!("{at}: what it joins doesn't meet in the file"));
+                    }
+                }
+                let first = ends.insert((*member, made.end));
+                first.then_some(()).ok_or_else(|| format!("{at}: another connection is already at that end of its member"))
+            });
+            if let Err(why) = fits {
+                if had.is_none() {
+                    m.types.connection.remove(&free);
+                }
+                skipped.push(why);
+                continue;
+            }
+            // The file has the beam's line, not how far its end was held off it.
+            if let Ok(Some((beam, to))) = crate::connection::extension(&m, &made) {
+                crate::connection::extend(&mut m, beam, made.end, to);
+            }
+            let cid = m.insert(Element::Connection(made));
+            elements_from.entry(step).or_default().push(cid);
+            from.insert(cid, at);
+            origin.entry(step).or_insert(cid);
         }
     }
 

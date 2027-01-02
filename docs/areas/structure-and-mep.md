@@ -1133,8 +1133,8 @@ Where a steel beam joins another run, each plate and fillet runs on and is cut b
 (`runs::joined_cap`, `Geom::swept`), so its flanges meet the other beam's on the outline the plan fills, as a rectangular
 beam's prism does; an end that joins nothing, and a sloped member, which never joins, stays upright. Fillets are circular
 arcs approximated by four chords per quarter in native drawings/meshes; circular hollow sections use 24 sides. RHS sections
-have sharp corners unless given a corner `radius`. This is geometric section support, not a steel connection, fabrication, structural sizing or
-code-compliance model.
+have sharp corners unless given a corner `radius`. This is geometric section support, not fabrication, structural sizing or a
+code-compliance model; what joins the members is a [steel connection](#steel-connections).
 
 Schedules expose `Profile`, `Section Area` (cm²), `Weight per Metre` (kg/m) and `Weight` (kg). Mass assumes steel density
 7850 kg/m³ for a profiled column and for a beam of steel or of no material; a beam of another material (a concrete T from IFC)
@@ -1148,6 +1148,58 @@ profiles keep their original plain sections. GUID references and prior migration
 Type Properties; one of plates of its own comes from the `type` command, and is kept there as Custom. IFC section recognition currently reads direct
 parameterized extruded Body representations; mapped or otherwise unsupported representations retain the existing import
 fallback. Columns retain steel metadata when IFC marks them load-bearing.
+
+## Steel connections
+
+`connection.rs`: `Element::Connection` is a plate or angles and their bolts at a joint. It holds what it joins by GUID (`member`,
+`support`), which `end` of the member it is at, the `side` of the web, its `gap` and its type, and never its shape:
+`connection::shape` works that out from the members as they are, for 3D, plans, picking, `elements`, schedules and IFC alike, so it
+follows a member moved, raised or given another section. Its level is its member's.
+
+`connection {kind, member, support?}` places one. Five kinds:
+
+| Kind | At | Parts |
+|---|---|---|
+| `shear_tab` | a beam's end, on a girder's web, a column's flange or its web | a plate on one `side` of the beam's web, bolted through it |
+| `clip_angles` | the same | an angle on each side of the web, bolted through it and to the support |
+| `seat` | the same | an angle under the bottom flange, bolted to it and to the support |
+| `cap_plate` | a column's top | a plate, bolted to the beam that rests there (found unless `support` says) |
+| `base_plate` | a column's foot | a plate and anchor bolts round its edge |
+
+The types (`types.connection`) hold the sizes. A project has none until its first connection, which makes one from the structural
+code's `steel_connections` section (practice, in `data/codes/structural/generic.json`). `rows`, `columns`, `width` and `depth` of 0
+are worked out: as many rows as the web is deep enough for, a plate its column's size and `overhang`.
+
+**The gap.** A beam already ends at a girder's flange, so a connection to a beam leaves its end alone. It runs on into a column, so
+a connection to a column has a `gap`, which sets the beam's `start_extension` or `end_extension` to stand that far clear, again after
+every command that changes either, and puts it back to 0 when the connection goes. An end held so is cut square
+(`runs::cap_with_ext`), whatever other beams meet at the node; one without a gap that is mitred with another is refused. An end
+extended by hand is left as it is unless `gap` is given. A beam copied without its connection is let go. A held beam is in no
+group, whose members change only together: grouping one, or a `gap` on a member of a group, is refused.
+
+**Following.** `connection::keep` runs after each command. A connection whose members no longer meet, or whose beam's end another
+beam now mitres, is deleted, and the reply says which and why in `connections`, `{id, note}`; a pinned one stays, not drawn. An edit of the connection or its type that can't be
+built is refused instead. It goes when a member is deleted, is copied when all it joins is, and stays out of groups. It is there
+from the later of its members' phases to the first to be demolished, unless it has phases of its own.
+
+**Stacked members.** A connection reads the segment at its joint: a beam's first or last, a girder's under the beam, a column's at
+the beam's height, its lowest for a base plate and its highest for a cap. Split by Segments hands each connection to the piece it
+is at (`connection::split`). It bears on one segment alone: a beam right where two of a girder's meet is refused, for want of a flat
+face, even where both are of one section.
+
+**Refused**, with what to fix: members that don't meet, a section with no web for a tab or angles, a sloped beam or one not square
+to its support, a column that leans, a beam that curves, either with an end cut its own way or of a custom family, a plate on a
+column's end cut to a slope, a second connection at an end, and bolts that don't fit.
+
+**IFC.** An `IfcElementAssembly` (`ACCESSORY_ASSEMBLY`) of an `IfcPlate`, `IfcMember`s for angles and an `IfcMechanicalFastener` for
+each bolt (`BOLT` or `ANCHORBOLT`, with its diameter and length). Its `BIMCraft_Connection` property set brings it back from our own
+files as a connection; another program's assembly comes in as before.
+
+On the desktop, Structure > Connection (`connections.rs`): click the beam, then what carries it, or a column alone for a plate, in a
+plan or the 3D view. The Options Bar has the type and a shear tab's side.
+
+Not done: holes and copes in the members (#891; a beam flush with its girder has an extended tab instead), braces (#901), end plates,
+splices, gussets, welds, and any check of strength.
 
 ## Check measured cable carrier fill
 

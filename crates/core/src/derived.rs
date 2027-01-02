@@ -202,6 +202,8 @@ pub const RARE: &[&str] = &[
     "floor",
     // Trusses: each command looks for the ones its roof left with no room.
     "truss",
+    // Steel connections: each command looks for the ones on what it changed.
+    "connection",
     "pointcloud",
     "cadimport",
     "image",

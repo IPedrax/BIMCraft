@@ -134,6 +134,7 @@ One line per module: what it owns. Read the module's file and, for the areas it 
 - `export/`: File > Export… with its page preview, printing and PDF settings, and exports written on a thread of their own with
   Cancel. `printsets.rs`: the Print Sets window, and a set named from the browser's pick. `revisions.rs`: the Revisions window and the pickers of a cloud's revision; `revisions/on_sheet.rs`: Revisions on Sheet; `revisions/add_to_sheets.rs`: Add to Sheet; `revisions/numbering.rs`: the Numbering dialog and the one of a sequence; `revisions/systems.rs`: revision systems switched, made and deleted ([revisions](../../docs/areas/revisions.md)). `starting_view.rs`: the browser's Make Starting View, and a project opening on its starting view. `publisher.rs`: the Publisher
   ([export](../../docs/areas/export.md)).
+- `connections.rs`: Structure > Connection, the steel connection tool ([steel connections](../../docs/areas/structure-and-mep.md#steel-connections)).
 - `connectors.rs`: the connectors of the component selected, or under the pointer of a run tool, marked in a plan, a section and the 3D view, and pressed to draw a run from ([routing](../../docs/areas/routing.md#connectors-of-a-component)).
 - `coordination.rs`: Manage > Inquiry > Coordination, for checking category pairs and opening BCF viewpoints ([export](../../docs/areas/export.md#coordination)).
 - `coordinates.rs`: Manage > Project Location, the Location window (sites, points, the map system and its world map, Manage's

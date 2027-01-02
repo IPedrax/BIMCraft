@@ -533,6 +533,15 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "volume_m3", "Volume", VolumeShown),
             ("Identity Data", "mark", "Mark", Text),
         ],
+        "connection" => &[
+            ("Constraints", "member", msg!("Member"), Link),
+            ("Constraints", "support", msg!("Support"), Link),
+            ("Constraints", "end", msg!("Member End"), Shown),
+            ("Constraints", "side", msg!("Side of Web"), Choice(&[("left", msg!("Left")), ("right", msg!("Right"))])),
+            ("Constraints", "gap", msg!("Gap"), Limit(msg!("None"))),
+            ("Quantities", "bolts", msg!("Bolts"), Shown),
+            ("Quantities", "weight_kg", msg!("Weight"), Weight),
+        ],
         "hardscape" => &[
             ("Constraints", "level", "Level", Level),
             ("Constraints", "host", msg!("Toposolid"), Shown),
@@ -1299,6 +1308,20 @@ fn type_rows(category: &str) -> &'static [(&'static str, &'static str, &'static 
         "column" | "structuralcolumn" | "footing" => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
         run if bimcraft_core::model::RUN_CATEGORIES.contains(&run) => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
         "downspout" => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
+        // Of a size a connection's kind has no use for, 0; of one it works out itself, 0 too.
+        "connection" => &[
+            (D, "thickness", msg!("Thickness")),
+            (D, "leg", msg!("Angle Leg")),
+            (D, "width", msg!("Width")),
+            (D, "depth", msg!("Depth")),
+            (D, "overhang", msg!("Overhang")),
+            (D, "bolt", msg!("Bolt Diameter")),
+            (D, "pitch", msg!("Bolt Spacing")),
+            (D, "edge", msg!("Edge Distance")),
+            (D, "rows", msg!("Bolt Rows")),
+            (D, "columns", msg!("Bolt Columns")),
+            (D, "embed", msg!("Embedment")),
+        ],
         "roof" => &[(C, "thickness", msg!("Thickness"))],
         "soffit" => &[(C, "thickness", msg!("Thickness"))],
         "ceiling" => &[(C, "thickness", msg!("Thickness")), (C, "grid", msg!("Tile Size"))],
@@ -1356,6 +1379,19 @@ const DETAIL_REFERENCE: &[Row] = &[
 const SECTION_REFERENCE: &[Row] =
     &[("Other", "label_offset", msg!("Label Offset"), PaperPoint), ("Other", "start", "Start", Point), ("Other", "end", "End", Point)];
 
+/// Whether a type's field is how many of something, not a length.
+fn is_count(key: &str) -> bool {
+    matches!(key, "rows" | "columns")
+}
+
+fn field_unit(key: &str, units: Units) -> &'static str {
+    match key {
+        "rotation" => "°",
+        _ if is_count(key) => "",
+        _ => units.name(),
+    }
+}
+
 pub(crate) fn icon(category: &str) -> Icon {
     match category {
         "wall" => Icon::Wall,
@@ -1381,6 +1417,7 @@ pub(crate) fn icon(category: &str) -> Icon {
         "gutter" => Icon::Gutter,
         "downspout" => Icon::Downspout,
         "truss" => Icon::Truss,
+        "connection" => Icon::Connection,
         "schedule" => Icon::Schedule,
         "3d view" => Icon::View3D,
         "column" | "structuralcolumn" => Icon::Column,
@@ -3080,6 +3117,7 @@ impl TypeDialog {
                 m.types.corner_mullion.get(&name).or_else(|| m.types.corner_mullion.values().next()).map(|t| (false, t.material.clone()))
             }
             "fascia" => Some((false, m.types.fascia.get(&name).map(|t| t.material.clone()).unwrap_or_default())),
+            "connection" => Some((false, m.types.connection.get(&name).map(|t| t.material.clone()).unwrap_or_default())),
             "downspout" => {
                 m.types.downspout.get(&name).or_else(|| m.types.downspout.values().next()).map(|t| (t.round, t.material.clone()))
             }
@@ -3222,6 +3260,9 @@ impl TypeDialog {
                 };
                 // A rotation is an angle, in degrees whatever the project's units, and none is 0.
                 let original = OriginalLength::new(m, value.as_f64().unwrap_or(0.0));
+                if is_count(k) {
+                    return (*g, *k, *l, original.value.to_string(), original);
+                }
                 if *k == "rotation" {
                     let text = if show_units { format!("{}°", original.value) } else { format!("{}", original.value) };
                     return (*g, *k, *l, text, original);
@@ -3333,6 +3374,11 @@ impl TypeDialog {
             {
                 continue;
             }
+            if is_count(key) {
+                let n = typed.trim().parse::<u32>().ok();
+                p[*key] = json!(n.ok_or_else(|| tf("{}: `{}` is not a whole number", &[t(label), typed.trim()]))?);
+                continue;
+            }
             if *key == "rotation" {
                 let angle = typed.trim().trim_end_matches('°').trim().parse::<f64>().ok().filter(|a| a.is_finite());
                 p[*key] = json!(angle.ok_or_else(|| tf("`{}` is not an angle", &[typed.trim()]))?);
@@ -3341,7 +3387,7 @@ impl TypeDialog {
             p[*key] = json!(original.parse(units, typed).ok_or_else(|| tf("{}: `{}` is not a length", &[t(label), typed]))?);
         }
         if let Some((round, material)) = &self.shape {
-            if !self.curtain_part() && self.curb_shape.is_none() && !matches!(self.category, "fascia" | "gutter") {
+            if !self.curtain_part() && self.curb_shape.is_none() && !matches!(self.category, "fascia" | "gutter" | "connection") {
                 p["round"] = json!(round);
             }
             p["material"] = json!(material);
@@ -3540,6 +3586,7 @@ impl BimApp {
             ([], Tool::Gutter, _) => Subject::New("gutter"),
             ([], Tool::Downspout, _) => Subject::New("downspout"),
             ([], Tool::Truss(_), _) => Subject::New("truss"),
+            ([], Tool::Connection(_), _) => Subject::New("connection"),
             ([], Tool::Dormer, _) => Subject::New("wall"),
             ([], Tool::Floor, _) => Subject::New("floor"),
             ([], Tool::Ceiling, _) => Subject::New("ceiling"),
@@ -8559,7 +8606,7 @@ impl BimApp {
                                             .labelled_by(l)
                                     });
                                 }
-                                None => original.edited |= tb.text_changed(label, typed, if *key == "rotation" { "°" } else { model.units.name() }, ""),
+                                None => original.edited |= tb.text_changed(label, typed, field_unit(key, model.units), ""),
                             }
                         }
                         // A mullion type's Profile, under Construction as Revit has it: Default (a rectangle) or a profile
@@ -8835,6 +8882,9 @@ impl BimApp {
                                 }
                             }
                         }
+                    }
+                    if d.category == "connection" {
+                        p["kind"] = from["kind"].clone();
                     }
                     if d.shape.is_none() && d.framing.is_none() && d.member.is_none() && d.creeper.is_none() {
                         for key in ["round", "material"] {

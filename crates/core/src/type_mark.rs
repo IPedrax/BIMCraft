@@ -277,7 +277,7 @@ pub static ALL: [&Given; 20] = [
 ];
 
 /// The categories whose types have a mark.
-pub const CATEGORIES: [&str; 27] = [
+pub const CATEGORIES: [&str; 28] = [
     "wall",
     "floor",
     "ceiling",
@@ -291,6 +291,7 @@ pub const CATEGORIES: [&str; 27] = [
     "structuralcolumn",
     "footing",
     "beam",
+    "connection",
     "stripfooting",
     "pipe",
     "duct",
@@ -309,7 +310,7 @@ pub const CATEGORIES: [&str; 27] = [
 
 /// The categories whose types hold what is said of them. A toposolid's type is no entry of the library, so nothing can be
 /// given to it yet; a hardscape's is a floor's.
-const TYPED: [&str; 26] = [
+const TYPED: [&str; 27] = [
     "wall",
     "floor",
     "ceiling",
@@ -322,6 +323,7 @@ const TYPED: [&str; 26] = [
     "structuralcolumn",
     "footing",
     "beam",
+    "connection",
     "stripfooting",
     "pipe",
     "duct",
@@ -339,7 +341,7 @@ const TYPED: [&str; 26] = [
 ];
 
 /// Those of them that may be of one maker's: not what is poured on site.
-const BOUGHT: [&str; 24] = [
+const BOUGHT: [&str; 25] = [
     "wall",
     "floor",
     "ceiling",
@@ -351,6 +353,7 @@ const BOUGHT: [&str; 24] = [
     "railing",
     "structuralcolumn",
     "beam",
+    "connection",
     "pipe",
     "duct",
     "conduit",
@@ -375,7 +378,7 @@ const SOUND_RATED: [&str; 6] = ["wall", "floor", "ceiling", "roof", "door", "win
 
 /// The categories whose elements have a Mark by this: every built one but rooms, which have a number, and those that hold
 /// one of their own.
-const MARKED: [&str; 27] = [
+const MARKED: [&str; 28] = [
     "wall",
     "floor",
     "hardscape",
@@ -391,6 +394,7 @@ const MARKED: [&str; 27] = [
     "structuralcolumn",
     "footing",
     "beam",
+    "connection",
     "stripfooting",
     "pipe",
     "duct",
@@ -406,7 +410,7 @@ const MARKED: [&str; 27] = [
 ];
 
 /// The categories whose elements have Comments: every built one, and rooms.
-const COMMENTED: [&str; 33] = [
+const COMMENTED: [&str; 34] = [
     "wall",
     "floor",
     "hardscape",
@@ -425,6 +429,7 @@ const COMMENTED: [&str; 33] = [
     "structuralcolumn",
     "footing",
     "beam",
+    "connection",
     "stripfooting",
     "pipe",
     "duct",

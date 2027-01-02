@@ -134,7 +134,7 @@ How do I bring in OpenStreetMap's buildings, elevation data or a LandXML survey?
 
 How do I model columns, beams, footings and framing?
 
-- Commands: `column`, `structural_column`, `beam`, `member_composition`, `footing`, `strip_footing`, `frame`, `framing`, `framing_system`, `framing_members`, `framing_member`, `unframe`, `timber_framing`, `truss`, `truss_split`, `column_schedule`, `load_points`
+- Commands: `column`, `structural_column`, `beam`, `connection`, `member_composition`, `footing`, `strip_footing`, `frame`, `framing`, `framing_system`, `framing_members`, `framing_member`, `unframe`, `timber_framing`, `truss`, `truss_split`, `column_schedule`, `load_points`
 - Docs: `docs/areas/structure-and-mep.md`
 
 ## reinforcement

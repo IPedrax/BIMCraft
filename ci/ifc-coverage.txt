@@ -150,3 +150,13 @@ roof {"boundary":[[0,80000],[8000,80000],[8000,86000],[0,86000]],"gables":[1,3],
 truss {"start":[4000,80000],"end":[4000,86000],"level":100000,"offset":2700}
 type {"category":"truss","name":"Howe 2x6","family":"Howe Truss","top_chord":{"width":38,"depth":140,"size":"2x6"}}
 truss {"start":[12000,80000],"end":[12000,92000],"level":100000,"offset":2700,"attach_top":null,"height":3000,"overhang_start":600,"overhang_end":600,"plies":3,"type":"Howe 2x6"}
+# Steel connections, one of each kind: assemblies of plates, angles and bolts.
+@post = structural_column {"at":[0,75000],"type":"HEA 200","height":3000}
+@girder = beam {"points":[[5000,73000],[5000,77000]],"type":"IPE 400","offset":3000}
+@joined = beam {"points":[[0,75000],[5000,75000]],"type":"IPE 300","offset":2900}
+@other = beam {"points":[[0,75000],[0,78000]],"type":"IPE 300","offset":2900}
+connection {"kind":"shear_tab","member":"@joined.ids.0","support":"@girder.ids.0"}
+connection {"kind":"seat","member":"@joined.ids.0","support":"@post"}
+connection {"kind":"clip_angles","member":"@other.ids.0","support":"@post"}
+connection {"kind":"cap_plate","member":"@post"}
+connection {"kind":"base_plate","member":"@post"}

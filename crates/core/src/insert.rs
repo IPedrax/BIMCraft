@@ -855,6 +855,7 @@ pub(crate) fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &
             "gutter" => one(&mut t.gutter, Some(&f.gutter), name),
             "downspout" => one(&mut t.downspout, Some(&f.downspout), name),
             "creeper" => one(&mut t.creeper, Some(&f.creeper), name),
+            "connection" => one(&mut t.connection, Some(&f.connection), name),
             "framing" => one(&mut t.framing, Some(&f.framing), name),
             "framingsystem" => one(&mut t.framing_system, Some(&f.framing_system), name),
             "truss" => one(&mut t.truss, Some(&f.truss), name),

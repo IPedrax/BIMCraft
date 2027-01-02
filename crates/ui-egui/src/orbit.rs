@@ -3073,6 +3073,7 @@ impl BimApp {
         let paste_plane = pasting.then(|| model.work_plane(active).resolve(&model).ok()).flatten();
         let paste_box = paste_plane.and_then(|_| self.paste_extent(&bimcraft_core::clipboard::Frame::ThreeD));
         let current_built = built_key(&model, active);
+        let (connecting, plates) = (matches!(self.tool, Tool::Connection(_)), self.connects_plates());
         let o = &mut self.orbit;
         o.detail_most = self.scan_points;
         (o.rect, o.ppp) = (rect, ppp);
@@ -3640,7 +3641,7 @@ impl BimApp {
         let hovered = hover
             .filter(|_| {
                 overlay.is_none()
-                    && (modify || demolish || paint || unpaint || attaching || joining.is_some() || trimming || digging.is_some())
+                    && (modify || connecting || demolish || paint || unpaint || attaching || joining.is_some() || trimming || digging.is_some())
                     && o.drag.is_none()
                     // Under a selection box nothing lies under the pointer: the box lights what it takes.
                     && o.select.is_none()
@@ -3657,7 +3658,8 @@ impl BimApp {
             .filter(|id| {
                 digging.is_none_or(|ground| bimcraft_core::site::excavate::refusal(&model, ground, model.guid(ground), *id).is_none())
             })
-            .filter(|id| !trimming || model.wall(*id).is_some());
+            .filter(|id| !trimming || model.wall(*id).is_some())
+            .filter(|id| !connecting || crate::connections::takes(&self.tool, plates, &model, *id));
         let hovered = overlay.or(hovered);
         // On the selected curtain wall under the cursor, Tab goes through its parts there; on the selected railing, through
         // its rails, posts, balusters and panels there.
@@ -4675,6 +4677,7 @@ impl BimApp {
             // `align_material.rs` takes its own clicks.
             Some(_) if self.tool == Tool::AlignMaterial => {}
             Some(on) if self.tool == Tool::DormerCut => self.dormer_cut_click(on.is_some()),
+            Some(on) if connecting => self.connection_click(on),
             Some(_) if by_camera::picks_by_camera(&self.tool) => self.camera_click(None),
             Some(_) if arraying => {}
             Some(_) if editing => self.edit_click(edit_point, edit_hit),

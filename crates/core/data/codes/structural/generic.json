@@ -10,12 +10,27 @@
     "EN"
    ],
    "sections": []
+  },
+  "steel_connections": {
+   "bolt_diameter": 20,
+   "bolt_pitch": 75,
+   "bolt_edge": 40,
+   "tab_thickness": 10,
+   "angle_leg": 90,
+   "angle_thickness": 10,
+   "plate_thickness": 20,
+   "plate_overhang": 80,
+   "anchor_diameter": 24,
+   "anchor_embedment": 300,
+   "beam_gap": 12
   }
  },
  "sources": {
-  "steel": "No code's choice: the European sections, until another region is picked"
+  "steel": "No code's choice: the European sections, until another region is picked",
+  "steel_connections": "Common practice: the sizes light steel connections are usually first drawn in, no standard's limits and no strength check; they are the project's to change"
  },
  "kinds": {
-  "steel": "forgiving"
+  "steel": "forgiving",
+  "steel_connections": "practice"
  }
 }

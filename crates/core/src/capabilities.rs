@@ -268,6 +268,7 @@ pub static ALL: &[Capability] = &[
             "column",
             "structural_column",
             "beam",
+            "connection",
             "member_composition",
             "footing",
             "strip_footing",

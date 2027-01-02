@@ -1803,6 +1803,14 @@ pub(crate) fn column_heights(m: &Model, e: &Element, col: &crate::model::Column)
     (lo, hi)
 }
 
+/// Whether column `e`'s top (or its base) is level: attached to nothing, or to what is flat all over its outline.
+pub(crate) fn column_end_level(m: &Model, e: &Element, col: &crate::model::Column, at_top: bool) -> bool {
+    let (base, top) = column_bounds(m, col);
+    let end = if at_top { top } else { base };
+    let own = end.at(col.at);
+    m.column_outline(e).into_iter().all(|q| (end.at(q) - own).abs() <= TOL)
+}
+
 /// An attached column's solid: its outline cut where what it stands on or follows changes plane, each part from the one to the
 /// other. None for one attached to nothing, which is a plain slab.
 pub fn column_prisms(m: &Model, e: &Element) -> Vec<Prism> {

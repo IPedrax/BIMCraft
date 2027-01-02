@@ -231,7 +231,7 @@ impl Shape {
 }
 
 /// The volume triangles close in, below 0 where they face in.
-fn volume(tris: &[[P3; 3]]) -> f64 {
+pub(crate) fn volume(tris: &[[P3; 3]]) -> f64 {
     let Some(o) = tris.first().map(|t| t[0]) else { return 0.0 };
     let from = |p: P3| [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
     tris.iter()

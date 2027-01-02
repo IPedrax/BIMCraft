@@ -714,6 +714,14 @@ pub fn sections() -> &'static [SectionDef] {
                 reference,
             ),
             s(
+                Structural,
+                "steel_connections",
+                ui_msg!("Steel Connections"),
+                ui_msg!("The sizes a project's first connection types have: bolts, their spacing and edges, plates, angles and anchors, and the gap at a column."),
+                &["connection", "type"],
+                check_as::<crate::connection::SteelConnections>,
+            ),
+            s(
                 Plumbing,
                 "fixtures",
                 ui_msg!("Fixtures"),
