@@ -16,6 +16,7 @@ use crate::areas::AreaLine;
 use crate::cad::{Cad, Colors};
 use crate::classification::{keynote_links, keynotes};
 use crate::cloud::{self, Cloud};
+use crate::duplicate::Include;
 use crate::engine::{Command, Files, Run, Session, same_file};
 use crate::favorites::{self, FamilyEntry, Favorites, MaterialEntry};
 use crate::fills::{FillPattern, FilledRegion, FilledRegionType, Target};
@@ -64,6 +65,7 @@ mod hanger;
 mod join_geometry;
 mod model_by_code;
 mod osm_plans;
+pub(crate) mod overrides;
 pub(crate) use osm_plans::floor_plans_bbox;
 mod pipe_layer;
 mod quantities;
@@ -4041,7 +4043,8 @@ pub static ALL: &[Command] = &[
         "duplicate_view",
         ui_msg!("Duplicate View"),
         &["DP"],
-        "{view, mode?: duplicate|detailing|dependent, name?, seen?} duplicates a plan (a level's own plan, or a plan view), a \
+        "{view, mode?: duplicate|detailing|dependent, name?, seen?, include?: {dimensions?, tags?, annotations?, overrides?, \
+         hidden?, settings?}} duplicates a plan (a level's own plan, or a plan view), a \
          section, an elevation, a 3D view or a schedule. Sections and elevations keep their cut or direction and view settings. \
          `detailing` copies their annotations. Dimensions measure the shared model or the new detail lines. \
          A 3D view (`{3D}` or `3D` for the default one, which needn't have been made) gives a new 3D view with the \
@@ -4050,6 +4053,12 @@ pub static ALL: &[Command] = &[
          than where it is stored: {eye: [x, y, z], target: [x, y, z]} in perspective, or {azimuth, elevation, target: [x, y, \
          z], height} for a parallel view (degrees; `height` is how many mm the picture shows top to bottom). \
          A schedule accepts only `duplicate` too: the same fields, filters, sorting, formulas and look, on no sheet. \
+         `include` says, true or false, what the copy takes along, over what `mode` does: the view's `dimensions`, its `tags`, \
+         its other `annotations` (notes, detail lines, filled regions, symbols, spots, pictures; a detail group whole), the \
+         graphic `overrides` of its elements one by one (and its Linework), the elements `hidden` one by one, and its view \
+         `settings` (template, categories, filters, phase, scale, detail level, view range, crop, underlay, section box, \
+         display): false, they are as a new view's. What measures or names annotation not copied stays behind, and the reply's \
+         `left_out` counts it. A dependent and a schedule take no `include`. \
          Sheets aren't duplicated yet. For plans, `duplicate` (the default) has \
          the same view range, crop and graphics and no annotation of its own; `detailing` copies the dimensions, tags, notes \
          and spot elevations in it too, as its own; `dependent` follows its parent's view range, graphics, scale and detail \
@@ -7038,6 +7047,30 @@ pub static ALL: &[Command] = &[
          frame and grips and keep the cut, `graphics {view, hide_elements: [the view's own id]}`. The reply's `hidden` says whether \
          they are",
         section_box,
+    ),
+    edit(
+        "match_overrides",
+        ui_msg!("Match Graphic Overrides"),
+        &[],
+        "{view?: a view's name or id, or {3D} (the lowest level's plan unless given), from: id | override: {…}, from_view?, to: [id, …]} \
+         gives elements `to` the graphic override element `from` has in the view (Revit's Override Graphics in View > By Element), \
+         in place of theirs: colours, patterns, weights, dashes, halftone and transparency. From an element with none they have \
+         none either. `from_view` reads it from another view; `override` is one itself, as `graphics` writes it under `elements`. \
+         A group in `to` is its members. Whether the view hides an element stays its own, a grid's `heads` go to grids alone and \
+         a scan's `scan` to scans. Returns how many were `matched` and how many `changed`",
+        overrides::match_overrides,
+    ),
+    edit(
+        "copy_view_overrides",
+        ui_msg!("Copy View Overrides"),
+        &[],
+        "{from: a view's name or id, or {3D}, to: [view, …], hidden?: true | false (false unless given)} gives views `to` the graphic \
+         overrides view `from` has of single elements (`graphics`' `elements`). Each replaces the one the other view has of that \
+         element; those of other elements stay. What the other view doesn't draw is left out: another view's dimensions, tags and \
+         notes. Elements hidden in `from` are hidden in the others only with `hidden: true`. Categories, filters, the template and \
+         the rest of Visibility/Graphics stay as they are; a grid's `heads` go only between views of one kind. Returns how many \
+         were `copied` to each of the `views`",
+        overrides::copy_view_overrides,
     ),
     edit(
         "orient_to_view",
@@ -31665,17 +31698,22 @@ fn own_to_set(c: &str, m: &Model, view: impl Key, group: Group, what: &str) -> R
     }
 }
 
+const SCHEDULE_INCLUDE: &str = "a schedule is duplicated whole: `include` is for plans, sections, elevations, drafting and 3D views";
 const SCHEDULE_MODE: &str = "schedules support only `mode: duplicate`; a schedule holds no annotation and has no dependent views";
 
 /// Revit's Duplicate View: a new plan view of the same level, or an independent section, elevation or schedule (see the catalog entry).
 fn duplicate_view(s: &mut Session, p: &Value) -> R {
     let c = "duplicate_view";
     let m = &s.model;
+    let given = p.get("include").filter(|v| !v.is_null());
     // A schedule every project has, by its name, unchanged so far and so no element yet.
     let builtin =
         p.get("view").and_then(Value::as_str).filter(|n| m.view_named(n).is_none()).and_then(|n| schedule::builtin(Some(n), None));
     let made = builtin.and_then(|(_, english)| schedule::named(m, english));
     if let Some((of, english)) = builtin.filter(|_| made.is_none()) {
+        if given.is_some() {
+            return Err(bad(c, SCHEDULE_INCLUDE));
+        }
         if string(c, p, "mode")?.is_some_and(|mode| mode != "duplicate") {
             return Err(bad(c, SCHEDULE_MODE));
         }
@@ -31692,14 +31730,22 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
     if !matches!(mode.as_str(), "duplicate" | "detailing" | "dependent") {
         return Err(bad(c, format!("`mode` is duplicate, detailing or dependent, not `{mode}`")));
     }
+    if given.is_some() && mode == "dependent" {
+        return Err(bad(c, "a dependent view follows its parent: `include` is for `mode: duplicate` and `mode: detailing`"));
+    }
+    let include = |annotated: bool| {
+        let plain = Include::plain(annotated);
+        given.map_or(Ok(plain), |v| plain.read(v)).map_err(|e| bad(c, e))
+    };
+    let take = include(mode == "detailing")?;
     // The default 3D view by its names, which is no element until something has made it.
     if matches!(p.get("view"), Some(Value::String(n)) if n.eq_ignore_ascii_case("{3D}") || n.eq_ignore_ascii_case("3D")) {
         let default = m.default_3d();
-        return duplicate_3d(s, p, default, &mode);
+        return duplicate_3d(s, p, default, &mode, take);
     }
     let view = made.map_or_else(|| view_param(c, m, p, false), Ok)?;
     if matches!(m.elements.get(view), Some(Element::View3D(_))) {
-        return duplicate_3d(s, p, Some(view), &mode);
+        return duplicate_3d(s, p, Some(view), &mode, take);
     }
     if !absent(p.get("seen")) {
         return Err(bad(c, format!("`seen` is for a 3D view, and {} isn't one", view_title(m, view))));
@@ -31719,6 +31765,9 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
     if matches!(m.elements.get(view), Some(Element::Schedule(_))) && mode != "duplicate" {
         return Err(bad(c, SCHEDULE_MODE));
     }
+    if matches!(m.elements.get(view), Some(Element::Schedule(_))) && given.is_some() {
+        return Err(bad(c, SCHEDULE_INCLUDE));
+    }
     let from = m.plan_view(view);
     if mode == "dependent" && from.is_some_and(|v| v.parent.is_some() && !v.primary) {
         return Err(bad(c, format!("{} is a dependent view, which has none of its own: make it of its parent", view_title(m, view))));
@@ -31733,20 +31782,26 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
     if let Some((section, elevation)) = vertical {
         let mut new = section.clone();
         new.name = name.clone();
+        new.graphics = take.graphics(&section.graphics);
+        // Set as a new one is: its line, its direction and how deep it sees are what it is a section of, and stay.
+        if !take.settings {
+            (new.crop, new.crop_visible, new.annotation_crop) = (None, true, None);
+            (new.underlay, new.scope_box) = (None, None);
+            new.level_heads.clear();
+        }
         let new = if elevation { Element::Elevation(new) } else { Element::Section(new) };
-        let annotations: Vec<_> = if mode == "detailing" {
-            m.elements.iter().filter(|(_, e)| m.annotation_plan(e) == Some(source)).map(|(id, e)| (m.guid(*id), e.clone())).collect()
-        } else {
-            Vec::new()
-        };
+        let annotations = own_annotation(m, source);
+        let notes: BTreeSet<Guid> = annotations.iter().map(|(g, _)| *g).collect();
+        let (annotations, left) = take.of(annotations);
         let copied = annotations.len();
         let m = s.model_mut();
         let id = m.insert(new);
+        let mut copy_of = BTreeMap::new();
         if copied != 0 {
             // Both ends of a reference may be copied, such as a dimension and its detail lines.
-            // Map every new GUID before retargeting references, including the view's element overrides.
+            // Map every new GUID before retargeting references.
             let mut remap = BTreeMap::from([(source, m.guid(id))]);
-            let mut inserted = vec![id];
+            let mut inserted = Vec::with_capacity(copied);
             for (old, annotation) in annotations {
                 let new = m.insert(annotation);
                 remap.insert(old, m.guid(new));
@@ -31761,15 +31816,24 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
                     });
                 }
             }
+            copy_of = remap;
         }
-        return Ok(json!({"id": id, "name": name, "annotations": copied}));
+        follow_copies(m, id, &notes, &copy_of);
+        return Ok(duplicated(json!({"id": id, "name": name, "annotations": copied}), left));
     }
     if let Some(Element::DraftingView(dv)) = m.elements.get(view) {
         if mode == "dependent" {
             return Err(bad(c, "a drafting view has no dependent copy: duplicate it, with its annotation"));
         }
+        // Its annotation is all it shows, so it comes along unless `include` says otherwise.
+        let take = include(true)?;
         let mut new = dv.clone();
         new.name = name.clone();
+        new.graphics = take.graphics(&dv.graphics);
+        // Its scale stays: its drawing was made for it.
+        if !take.settings {
+            new.crop = None;
+        }
         let taken: BTreeSet<&str> = m
             .elements
             .values()
@@ -31779,8 +31843,9 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
             })
             .collect();
         new.number = (1..).map(|n| format!("DR-{n:02}")).find(|n| !taken.contains(n.as_str())).unwrap_or_default();
-        let notes: Vec<(Guid, Element)> =
-            m.elements.iter().filter(|(_, e)| m.annotation_plan(e) == Some(source)).map(|(id, e)| (m.guid(*id), e.clone())).collect();
+        let notes = own_annotation(m, source);
+        let own: BTreeSet<Guid> = notes.iter().map(|(g, _)| *g).collect();
+        let (notes, left) = take.of(notes);
         let m = s.model_mut();
         let id = m.insert(Element::DraftingView(new));
         let mut made: BTreeMap<Guid, Guid> = BTreeMap::from([(source, m.guid(id))]);
@@ -31800,7 +31865,8 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
                 });
             }
         }
-        return Ok(json!({"id": id, "name": name, "annotations": copies.len()}));
+        follow_copies(m, id, &own, &made);
+        return Ok(duplicated(json!({"id": id, "name": name, "annotations": copies.len()}), left));
     }
     // A schedule's fields, filters, groups and look, as one of its own that stands on no sheet: the copy of one every project has
     // is no category's standard.
@@ -31823,25 +31889,26 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
         _ => Default::default(),
     };
     let dependent = mode == "dependent";
+    let set = take.settings;
     let new = PlanView {
         level,
         name: name.clone(),
         primary: false,
         ceiling: false,
-        view_range: if dependent { Default::default() } else { view_range },
-        crop: m.crop_of(view),
+        view_range: if dependent || !set { Default::default() } else { view_range },
+        crop: m.crop_of(view).filter(|_| set),
         crop_visible: true,
         // As the source shows it, whatever kind of plan that is.
-        annotation_crop: crate::annotation_crop::held(m, view),
-        graphics: if dependent { Graphics::default() } else { graphics },
+        annotation_crop: crate::annotation_crop::held(m, view).filter(|_| set),
+        graphics: if dependent { Graphics::default() } else { take.graphics(&graphics) },
         parent: dependent.then_some(source),
-        section_box: section_box && !dependent,
+        section_box: section_box && !dependent && set,
         // Its underlay as the view's own: a duplicate shows what the source does under it.
-        underlay: crate::underlay::of(m, view).cloned(),
+        underlay: crate::underlay::of(m, view).filter(|_| set).cloned(),
         // Cropped to the source's scope box, as Revit's duplicates and dependents are.
         scope_box: match held {
-            Some(Element::Level(l)) => l.view_scope_box,
-            Some(Element::PlanView(v)) => v.scope_box,
+            Some(Element::Level(l)) if set => l.view_scope_box,
+            Some(Element::PlanView(v)) if set => v.scope_box,
             _ => None,
         },
         // An area plan's duplicate is one too; a dependent follows its parent.
@@ -31852,8 +31919,9 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
     };
     // With detailing, what is annotated in the source itself (not in its parent) is copied into the new view, its own pictures too.
     let own = |e: &Element| m.annotation_plan(e) == Some(source) || matches!(e, Element::Image(im) if im.view == Some(source));
-    let notes: Vec<(Guid, Element)> =
-        m.elements.with_guids().filter(|(_, _, e)| mode == "detailing" && own(e)).map(|(_, g, e)| (g, e.clone())).collect();
+    let notes: Vec<(Guid, Element)> = m.elements.with_guids().filter(|(_, _, e)| own(e)).map(|(_, g, e)| (g, e.clone())).collect();
+    let all: BTreeSet<Guid> = notes.iter().map(|(g, _)| *g).collect();
+    let (notes, left) = take.of(notes);
     let cloud = |e: &Element| matches!(e, Element::DetailLine(l) if l.cloud.is_some());
     let clouds: BTreeSet<Guid> = notes.iter().filter(|(_, e)| cloud(e)).map(|(g, _)| *g).collect();
     let m = s.model_mut();
@@ -31900,7 +31968,28 @@ fn duplicate_view(s: &mut Session, p: &Value) -> R {
             });
         }
     }
-    Ok(json!({"id": id, "name": name, "level": m.elements.id(level), "annotations": copied}))
+    follow_copies(m, id, &all, &copy_of);
+    Ok(duplicated(json!({"id": id, "name": name, "level": m.elements.id(level), "annotations": copied}), left))
+}
+
+/// The annotation in view `source`, each by its GUID.
+fn own_annotation(m: &Model, source: Guid) -> Vec<(Guid, Element)> {
+    m.elements.with_guids().filter(|(_, _, e)| m.annotation_plan(e) == Some(source)).map(|(_, g, e)| (g, e.clone())).collect()
+}
+
+/// What the graphics of view `id`, a copy, say of its source's annotation `notes`, said of the copies of it.
+fn follow_copies(m: &mut Model, id: Id, notes: &BTreeSet<Guid>, copy_of: &BTreeMap<Guid, Guid>) {
+    if let Some(g) = m.elements.get_mut(id).and_then(graphics::graphics_mut) {
+        crate::duplicate::follow_copies(g, notes, copy_of);
+    }
+}
+
+/// `duplicate_view`'s reply, with how much annotation asked for stayed behind, where any did.
+fn duplicated(mut reply: Value, left: usize) -> Value {
+    if left > 0 {
+        reply["left_out"] = json!(left);
+    }
+    reply
 }
 
 /// Where a 3D view is looked at from on screen, which `duplicate_view` stands its copy at.
@@ -31919,7 +32008,7 @@ struct Seen {
 }
 
 /// `duplicate_view` of a 3D view: `view`, or the default one as it is before anything has made it.
-fn duplicate_3d(s: &mut Session, p: &Value, view: Option<Id>, mode: &str) -> R {
+fn duplicate_3d(s: &mut Session, p: &Value, view: Option<Id>, mode: &str, take: Include) -> R {
     let c = "duplicate_view";
     let m = &s.model;
     if mode == "dependent" {
@@ -31929,6 +32018,12 @@ fn duplicate_3d(s: &mut Session, p: &Value, view: Option<Id>, mode: &str) -> R {
         Some(Element::View3D(v)) => v.clone(),
         _ => View3D::default_view(),
     };
+    new.graphics = take.graphics(&new.graphics);
+    // Set as a new one is: where it is looked at from stays.
+    if !take.settings {
+        (new.section_box, new.scope_box, new.work_plane) = (None, None, None);
+        (new.display, new.background) = Default::default();
+    }
     let name = match string(c, p, "name")? {
         Some(n) => n,
         None => m.free_view_name(&format!("{} {}", new.name, m.language.word("Copy")), true),
@@ -31992,8 +32087,8 @@ fn duplicate_3d(s: &mut Session, p: &Value, view: Option<Id>, mode: &str) -> R {
             _ => return Err(bad(c, format!("{shape}: a parallel view needs its azimuth, elevation and height"))),
         }
     }
-    // With detailing, the dimensions the source holds are copied into the new view.
-    let notes: Vec<Element> = match view.filter(|_| mode == "detailing") {
+    // The dimensions the source holds, a 3D view's only annotation, copied into the new view.
+    let notes: Vec<Element> = match view.filter(|_| take.dimensions) {
         Some(v) => {
             let g = m.guid(v);
             m.lookup()

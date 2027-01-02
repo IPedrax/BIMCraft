@@ -52,6 +52,7 @@ mod dock;
 mod dormercut;
 mod double_click;
 mod draw;
+mod duplicate;
 mod editor;
 mod electrical;
 mod export;
@@ -71,6 +72,7 @@ mod framing_ui;
 mod gpu;
 mod halftone;
 pub mod keys;
+mod overrides;
 mod pictures;
 mod plant_pick;
 mod plants;
@@ -1882,6 +1884,13 @@ pub struct BimApp {
     pub(crate) paste_asked: Option<(clipboard::PasteMode, f64, Option<editor::tabs::DocId>)>,
     /// Aligned to Selected Levels' or Selected Views' list, while it's open.
     pub(crate) paste_choose: Option<clipboard::Choose>,
+    /// Advanced Duplicate's box while it is open, and what was last ticked in it, for the next one.
+    pub(crate) duplicate_dialog: Option<duplicate::DuplicateDialog>,
+    pub(crate) duplicate_include: bimcraft_core::duplicate::Include,
+    /// An element's graphic overrides copied, which Paste Graphic Overrides gives to others.
+    pub(crate) overrides_held: Option<bimcraft_core::graphics::Override>,
+    /// The view whose overrides of elements Paste View's Graphic Overrides gives to others.
+    pub(crate) view_overrides_held: Option<bimcraft_core::ids::Guid>,
     /// Ctrl+V's question in a 3D view, while it's asked: the clipboard it would paste.
     pub(crate) paste_where: Option<clipboard::Pasting>,
     /// Scale's popups: how it scales, the percentage and the length typed.
@@ -3476,6 +3485,10 @@ impl BimApp {
             copied_picture: None,
             family_clip: None,
             paste_choose: None,
+            duplicate_dialog: None,
+            duplicate_include: bimcraft_core::duplicate::Include::ALL,
+            overrides_held: None,
+            view_overrides_held: None,
             paste_where: None,
             scaling: scale::Options { percent: "100".into(), ..Default::default() },
             arraying: array::Options::default(),
@@ -9222,7 +9235,18 @@ impl BimApp {
     /// screen is copied as it is looked at now, so the copy keeps the angle and zoom the hand left it at, which the
     /// default view itself never stores.
     pub(crate) fn duplicate_3d(&mut self, view: Option<Id>, mode: &'static str) {
-        let mut p = json!({"view": view.map_or(json!("{3D}"), |id| json!(id)), "mode": mode});
+        self.duplicate_taking(view, json!({"mode": mode}));
+    }
+
+    /// A duplicate of `view` (none for the default `{3D}`), with what else `p` asks of the command, opened.
+    pub(crate) fn duplicate_taking(&mut self, view: Option<Id>, mut p: Value) {
+        if let Some(key) = view
+            && !matches!(self.session.model.elements.get(key), Some(Element::View3D(_)))
+        {
+            p["view"] = json!(key);
+            return self.duplicate_opened(p);
+        }
+        p["view"] = view.map_or(json!("{3D}"), |id| json!(id));
         if self.sheet == Sheet::View3D
             && self.active_3d() == view
             && let Some(cam) = self.orbit.camera
@@ -9258,10 +9282,12 @@ impl BimApp {
     /// A duplicate of view `key`: sections open as sections, elevations keep their type, plans the kind of plan (floor or
     /// ceiling) on screen.
     pub(crate) fn duplicate_view_of(&mut self, key: Id, mode: &'static str) {
-        if matches!(self.session.model.elements.get(key), Some(Element::View3D(_))) {
-            return self.duplicate_3d(Some(key), mode);
-        }
-        if let Some(id) = self.run("duplicate_view", json!({"view": key, "mode": mode})).and_then(|r| r["id"].as_u64()) {
+        self.duplicate_taking(Some(key), json!({"mode": mode}));
+    }
+
+    /// `duplicate_view` with `p`, of a view that isn't a 3D one, and the copy opened.
+    fn duplicate_opened(&mut self, p: Value) {
+        if let Some(id) = self.run("duplicate_view", p).and_then(|r| r["id"].as_u64()) {
             self.open_sheet(if matches!(self.session.model.elements.get(id), Some(Element::DraftingView(_))) {
                 Sheet::Drafting(id)
             } else if matches!(self.session.model.elements.get(id), Some(Element::Section(_) | Element::Elevation(_))) {
@@ -9368,6 +9394,9 @@ impl BimApp {
                     if ui.add_enabled(!table || mode == "duplicate", egui::Button::new(t(label))).clicked() {
                         self.duplicate_plan(mode);
                     }
+                }
+                if ui.add_enabled(!table, egui::Button::new(t(msg!("Advanced Duplicate…")))).clicked() {
+                    self.ask_duplicate(self.plan_key().or_else(|| self.active_3d()));
                 }
             });
             let tip = msg!(
@@ -12810,6 +12839,7 @@ impl BimApp {
         self.work_plane_window(ctx);
         self.ids_of_selection_window(ctx);
         self.paste_window(ctx);
+        self.duplicate_window(ctx);
         self.scale_window(ctx);
         self.array_window(ctx);
         self.selection_filter_window(ctx);
