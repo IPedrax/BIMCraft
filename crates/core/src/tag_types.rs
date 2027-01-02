@@ -720,6 +720,20 @@ impl TagType {
         said.collect::<Vec<_>>().join("\n")
     }
 
+    /// Whether its family draws a symbol with no label for `values`: a tag read by its shape, which has nothing to say and lacks
+    /// nothing. Not where it draws nothing that shows, nor where it has a label, whatever that says.
+    pub(crate) fn wordless(&self, m: &Model, values: &BTreeMap<String, Val>) -> bool {
+        let marks = self.drawn_by(m).and_then(|f| annotation::marks(f, values).ok()).unwrap_or_default();
+        let labelled = marks.iter().any(|mark| matches!(mark, PaperMark::Label { .. }));
+        let shows = marks.iter().any(|mark| match mark {
+            PaperMark::Line { pts, .. } => pts.iter().any(|p| Some(p) != pts.first()),
+            PaperMark::Fill { shape, .. } => !shape.regions.is_empty(),
+            PaperMark::Dot { .. } => true,
+            PaperMark::Label { .. } => false,
+        });
+        shows && !labelled
+    }
+
     /// The outline round what its family draws for `values`, from the family's origin, mm on paper, y up; none without a family,
     /// or one that draws nothing.
     pub(crate) fn family_outline(&self, m: &Model, values: &BTreeMap<String, Val>) -> Option<Vec<P2>> {

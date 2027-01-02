@@ -907,6 +907,8 @@ clears; an `offset` someone gave stays, unless the tag is among those selected (
 drawing; the Tag tool's preview keeps the spot it found until the tag or the model changes (`BimApp::tag_placed`). `tag_check` (Check Tags,
 `tagcheck.rs`) lists a plan's tags that lie over lettering, say nothing, are cut by the crop or whose leader ends off what they name, and, apart from the
 count, what has no tag among the kinds the plan tags (a room says its own label then, and the line says so) and what two tags of one type name.
+A tag whose family draws lines, fills or dots and no label is a symbol, not one that says nothing (`TagType::wordless`); one whose label
+comes out empty, or that draws nothing that shows, is listed.
 The Tag tool offers no second tag on a room that has one (`Model::room_has_tag`).
 
 A plan's tag is of the element's level, or of any other whose plan shows the element (issue 1408): a column that stands through several storeys is

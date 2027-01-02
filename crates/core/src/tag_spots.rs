@@ -312,7 +312,7 @@ fn among(m: &Model, tags: &[&Tag], spots: &[Vec<P2>], moving: &BTreeSet<Id>, d: 
 pub struct Checked {
     /// A tag, and the other tag, note or other lettering it lies over.
     pub overlapping: Vec<(Id, Id)>,
-    /// Tags with nothing to say.
+    /// Tags with nothing to say, but for those whose family draws a symbol without a label.
     pub empty: Vec<Id>,
     /// Tags the view's crop cuts.
     pub cut: Vec<Id>,
@@ -332,9 +332,13 @@ impl Checked {
     }
 }
 
-/// Whether element `id` is a tag with nothing to say.
+/// Whether element `id` is a tag with nothing to say that should say something: not one its family draws as a symbol without a label.
 pub(crate) fn silent(m: &Model, id: Id) -> bool {
-    matches!(m.elements.get(id), Some(Element::Tag(t)) if matches!(m.tag_text(t).trim(), "" | "?"))
+    let Some(Element::Tag(t)) = m.elements.get(id) else { return false };
+    if !matches!(m.tag_text(t).trim(), "" | "?") {
+        return false;
+    }
+    !m.tag_type(t).is_some_and(|ty| ty.wordless(m, &m.tag_words(t, &Rooms::new(m)).values))
 }
 
 /// The tags of plan `plan`, or of its ceiling plan, looked over; it changes nothing.

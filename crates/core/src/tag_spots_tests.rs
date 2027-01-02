@@ -152,6 +152,44 @@ fn the_check_finds_tags_over_each_other_empty_cut_and_pointing_at_nothing() {
 }
 
 #[test]
+fn a_tag_its_family_draws_as_a_symbol_without_a_label_is_not_empty() {
+    let mut s = Session::new();
+    let wall = id(&run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]]})));
+    let w = id(&run(&mut s, "window", json!({"wall": wall, "offset": 4000, "mark": ""})));
+    let level = s.model.levels()[0].0;
+    let triangle = json!([[-4, -2], [4, -2], [0, 4], [-4, -2]]);
+    let label = json!({"text": {"at": [0, 0], "height": 2.5, "value": "{Mark}"}});
+    let mut tag_of = |name: &str, symbols: Value, up: i32| {
+        run(
+            &mut s,
+            "family",
+            json!({"name": name, "category": "annotation", "types": {"Standard": {}}, "symbols": symbols, "parameters": [
+            {"name": "Mark", "kind": "text", "instance": true, "value": ""},
+            {"name": "Shown", "kind": "yesno", "instance": true, "value": false}]}),
+        );
+        run(&mut s, "tag_type", json!({"name": name, "of": "window", "family": name, "parts": [{"parameter": "Type"}], "leader": "never"}));
+        id(&run(&mut s, "tag", json!({"ids": [w], "type": name, "offset": [0, up]})))
+    };
+    tag_of("Triangle", json!([{"line": triangle}]), 800);
+    tag_of("Dot", json!([{"dot": {"centre": [0, 0], "radius": 2}}]), 3000);
+    // Its label is switched off: what shows is the symbol.
+    tag_of("Label off", json!([{"line": triangle}, {"text": label["text"], "visible": "Shown"}]), 5000);
+    // Nothing of it shows; it is a line with no length; its label has nothing to say, by itself or by a symbol.
+    let empty = [
+        tag_of("Hidden", json!([{"line": triangle, "visible": "Shown"}]), 7000),
+        tag_of("Point", json!([{"line": [[1, 1], [1, 1]]}]), 9000),
+        tag_of("Label", json!([label]), 11_000),
+        tag_of("Label by a symbol", json!([{"line": triangle}, label]), 13_000),
+    ];
+    let found = run(&mut s, "tag_check", json!({"view": level}));
+    assert_eq!(found["views"][0]["empty"], json!(empty), "{found}");
+    assert_eq!(found["count"], json!(empty.len()), "{found}");
+    // With a mark to say, those with a label say it.
+    run(&mut s, "modify", json!({"id": w, "mark": "W1"}));
+    assert_eq!(run(&mut s, "tag_check", json!({"view": level}))["views"][0]["empty"], json!(empty[..2]));
+}
+
+#[test]
 fn a_rooms_tag_stays_in_its_room_and_reads_over_furniture_where_all_of_it_is_furnished() {
     let mut s = Session::new();
     run(&mut s, "wall", json!({"points": [[0, 0], [3000, 0], [3000, 3000], [0, 3000]], "closed": true}));
