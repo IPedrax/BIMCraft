@@ -13,6 +13,8 @@ use super::{Accepted, Batch, Central, Changeset, Limits, MadeIn, Rejected};
 use crate::cowork::Delta;
 use crate::model::{FORMAT, Model};
 
+mod claim;
+pub use claim::Claim;
 mod content;
 #[cfg(test)]
 mod fake;
@@ -32,7 +34,8 @@ mod tests;
 
 pub use local::{LocalShare, probe};
 
-const FOLDER_FORMAT: u32 = 1;
+/// The newest layout. [`Claim`] lists them all.
+const FOLDER_FORMAT: u32 = 2;
 const APP: &str = env!("CARGO_PKG_VERSION");
 /// Until FORMAT 21 ships, the package version alone cannot distinguish incompatible builds.
 pub const BUILD: &str = env!("BIMCRAFT_BUILD_ID");
@@ -44,11 +47,13 @@ const RECOVERY_ENTRIES: u64 = 1024;
 const RECOVERY_BYTES: u64 = 64 << 20;
 
 /// All paths are relative to one folder. A share may delay visibility or lose the reply
-/// to a successful operation. Exclusive creation of a complete file must be reliable.
+/// to a successful operation. Exclusive publication of a complete file must be reliable.
 pub trait Share: Clone + Send + Sync {
     fn project_root(&self) -> Result<Option<std::path::PathBuf>, String> {
         Ok(None)
     }
+    /// Claim names the way this folder records from now on.
+    fn adopt(&mut self, _claim: Claim) {}
     fn prepare(&self, _writer: &str) -> Result<(), String> {
         Ok(())
     }
@@ -57,11 +62,18 @@ pub trait Share: Clone + Send + Sync {
     fn read_heartbeat(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
         self.read(name, SMALL)
     }
-    /// True if this writer claimed the name. Never replace an existing file.
+    /// True if this writer claimed the name. Never replace an existing file. False means that a complete file which
+    /// survives a power cut already has the name, so whatever is published next can rely on it.
     fn publish(&self, writer: &str, name: &str, bytes: &[u8]) -> Result<bool, String>;
     /// Implementations that stage locally can identify errors before the first publication attempt.
     fn publish_entry(&self, writer: &str, name: &str, bytes: &[u8]) -> Result<bool, PublishError> {
         self.publish(writer, name, bytes).map_err(PublishError::Uncertain)
+    }
+    /// Stop relying on a cached answer that this name is missing.
+    fn look_again(&self, _name: &str) {}
+    /// Make sure that an entry survives a power cut. Fails if it is gone, as after a power cut that came too soon.
+    fn make_durable(&self, _name: &str) -> Result<(), String> {
+        Ok(())
     }
     fn pause(&self, delay: std::time::Duration) {
         std::thread::sleep(delay);
@@ -82,26 +94,34 @@ struct Head {
 }
 
 impl Head {
-    fn new(version: u64, snapshot: u64) -> Self {
-        Self { folder_format: FOLDER_FORMAT, format: FORMAT, app: APP.into(), min_app: BUILD.into(), version, snapshot }
+    fn new(claim: Claim, version: u64, snapshot: u64) -> Self {
+        Self { folder_format: claim.layout(), format: FORMAT, app: APP.into(), min_app: BUILD.into(), version, snapshot }
     }
 
-    fn check(&self) -> Result<(), String> {
-        compatible(self.folder_format, self.format, &self.app, &self.min_app)?;
+    fn check(&self) -> Result<Claim, String> {
+        let claim = compatible(self.folder_format, self.format, &self.app, &self.min_app)?;
         if self.snapshot > self.version || !self.snapshot.is_multiple_of(EVERY) {
             return Err("invalid snapshot version in central folder".into());
         }
-        Ok(())
+        Ok(claim)
     }
 }
 
-fn compatible(layout: u32, format: u32, app: &str, build: &str) -> Result<(), String> {
-    if layout != FOLDER_FORMAT || format != FORMAT || app != APP || build != BUILD {
-        return Err(format!(
-            "incompatible central folder (layout {layout}, format {format}, app {app}, build {build}). This build requires layout {FOLDER_FORMAT}, format {FORMAT}, app {APP}, build {BUILD}"
-        ));
+fn compatible(layout: u32, format: u32, app: &str, build: &str) -> Result<Claim, String> {
+    match Claim::of(layout) {
+        Some(claim) if format == FORMAT && app == APP && build == BUILD => Ok(claim),
+        _ => Err(format!(
+            "incompatible central folder (layout {layout}, format {format}, app {app}, build {build}). This build requires layout 1 to {FOLDER_FORMAT}, format {FORMAT}, app {APP}, build {BUILD}"
+        )),
     }
-    Ok(())
+}
+
+/// The way a project's first record says its folder claims names, before any check of the build.
+fn recorded_claim(share: &impl Share) -> Result<Option<Claim>, String> {
+    let Some(bytes) = share.read(&record(0), ENTRY_LIMIT)? else { return Ok(None) };
+    let meta: serde_json::Value = parse(&bytes, "central snapshot record")?;
+    let layout = meta["head"]["folder_format"].as_u64().and_then(|layout| u32::try_from(layout).ok());
+    layout.and_then(Claim::of).map(Some).ok_or_else(|| format!("this central folder is not in layout 1 to {FOLDER_FORMAT}"))
 }
 
 /// The immutable companion to an ordinary project snapshot. Even at version zero
@@ -119,6 +139,7 @@ struct Checkpoint {
 }
 
 struct Restored {
+    claim: Claim,
     central: Central,
     previous: String,
     leases: BTreeMap<Guid, Lease>,
@@ -209,6 +230,7 @@ fn record(version: u64) -> String {
 /// A client-side authority with a verified prefix of the shared log.
 pub struct Folder<S = LocalShare> {
     share: S,
+    claim: Claim,
     writer: String,
     central: Central,
     /// Full-history deltas whose content must be read from the share before applying them.
@@ -218,6 +240,8 @@ pub struct Folder<S = LocalShare> {
     pending_borrow: Option<(u64, String, Vec<u8>)>,
     previous: String,
     snapshot: u64,
+    /// The newest version this writer knows to survive a power cut.
+    durable: Option<u64>,
     leases: BTreeMap<Guid, Lease>,
     heartbeat: Option<heartbeat::Heartbeat>,
     observations: heartbeat::Observations,
@@ -246,7 +270,12 @@ impl Folder<LocalShare> {
 impl<S: Share> Folder<S> {
     /// Create version zero, with the same exclusivity as a later log entry.
     pub fn create(share: S, writer: &str, model: Model) -> Result<Self, String> {
+        Self::create_claiming(share, writer, model, Claim::default())
+    }
+
+    fn create_claiming(mut share: S, writer: &str, model: Model, claim: Claim) -> Result<Self, String> {
         local::validate_writer(writer)?;
+        share.adopt(claim);
         for name in ["HEAD".to_string(), record(0), log(1)] {
             if share.read(&name, if name == log(1) { ENTRY_LIMIT } else { SMALL })?.is_some() {
                 return Err("this central folder already contains a project".into());
@@ -256,7 +285,7 @@ impl<S: Share> Folder<S> {
         let bytes = snapshot::encode(&central.head)?;
         let previous = hash(&bytes);
         let meta = Checkpoint {
-            head: Head::new(0, 0),
+            head: Head::new(claim, 0, 0),
             sha256: previous.clone(),
             anchor: previous.clone(),
             leases: BTreeMap::new(),
@@ -276,6 +305,7 @@ impl<S: Share> Folder<S> {
         }
         let folder = Self {
             share,
+            claim,
             writer: writer.into(),
             central,
             referenced_deltas: BTreeMap::new(),
@@ -284,6 +314,7 @@ impl<S: Share> Folder<S> {
             pending_borrow: None,
             previous,
             snapshot: 0,
+            durable: Some(0),
             leases: BTreeMap::new(),
             heartbeat: None,
             observations: Default::default(),
@@ -295,7 +326,7 @@ impl<S: Share> Folder<S> {
 
     /// The newest complete checkpoint named by HEAD, or the initial one.
     /// Always probe forward, even if HEAD names this exact version.
-    pub fn open(share: S, writer: &str) -> Result<Self, String> {
+    pub fn open(mut share: S, writer: &str) -> Result<Self, String> {
         local::validate_writer(writer)?;
         let hint = Self::read_hint(&share)?;
         let requested = hint.as_ref().map_or(0, |h| h.snapshot);
@@ -304,11 +335,13 @@ impl<S: Share> Folder<S> {
         if requested != 0 && checkpoint.is_none() {
             checkpoint = Self::checkpoint(&share, 0)?;
         }
-        let Restored { central, previous, leases } =
+        let Restored { claim, central, previous, leases } =
             checkpoint.ok_or_else(|| "the central folder has no complete initial snapshot".to_string())?;
+        share.adopt(claim);
         let snapshot = central.version();
         let mut folder = Self {
             share,
+            claim,
             writer: writer.into(),
             central,
             referenced_deltas: BTreeMap::new(),
@@ -317,6 +350,7 @@ impl<S: Share> Folder<S> {
             pending_borrow: None,
             previous,
             snapshot,
+            durable: None,
             leases,
             heartbeat: None,
             observations: Default::default(),
@@ -330,7 +364,7 @@ impl<S: Share> Folder<S> {
     fn checkpoint(share: &S, version: u64) -> Result<Option<Restored>, String> {
         let Some(data) = share.read(&record(version), ENTRY_LIMIT)? else { return Ok(None) };
         let meta: Checkpoint = parse(&data, "central snapshot record")?;
-        meta.head.check()?;
+        let claim = meta.head.check()?;
         if meta.head.version != version || meta.head.snapshot != version {
             return Err(format!("central snapshot {version} has the wrong version"));
         }
@@ -356,7 +390,7 @@ impl<S: Share> Folder<S> {
                 return Err(format!("invalid lease in snapshot {version} for {guid}"));
             }
         }
-        Ok(Some(Restored { central: Central::resume(model, version, Limits::default()), previous: anchor, leases: meta.leases }))
+        Ok(Some(Restored { claim, central: Central::resume(model, version, Limits::default()), previous: anchor, leases: meta.leases }))
     }
 
     pub fn central(&self) -> &Central {
@@ -383,7 +417,7 @@ impl<S: Share> Folder<S> {
     }
 
     fn hint(&self) {
-        if let Ok(bytes) = json(&Head::new(self.version(), self.snapshot), SMALL) {
+        if let Ok(bytes) = json(&Head::new(self.claim, self.version(), self.snapshot), SMALL) {
             let _ = self.share.replace(&self.writer, "HEAD", &bytes);
         }
     }
@@ -406,7 +440,8 @@ impl<S: Share> Folder<S> {
             }
             hash(&won)
         };
-        let meta = Checkpoint { head: Head::new(v, v), sha256, anchor: self.previous.clone(), leases: self.leases.clone(), links };
+        let meta =
+            Checkpoint { head: Head::new(self.claim, v, v), sha256, anchor: self.previous.clone(), leases: self.leases.clone(), links };
         let record_bytes = json(&meta, ENTRY_LIMIT)?;
         if !self.share.publish(&self.writer, &record(v), &record_bytes)? && self.winner(&record(v))? != record_bytes {
             return Err(format!("snapshot {v} has different ownership or contents"));
@@ -450,6 +485,10 @@ impl<S: Share> Folder<S> {
     }
 
     fn take(&mut self, entry: Entry, bytes: &[u8]) -> Result<(), String> {
+        // Writers who claim names in different ways could both win one.
+        if entry.folder_format != self.claim.layout() {
+            return Err(format!("central version {} was published for another folder layout", entry.change.version));
+        }
         let after = if let Some(delta) = &entry.change.delta {
             Arc::new(self.apply_delta(&self.central.head, entry.change.version, delta)?)
         } else {
@@ -486,8 +525,21 @@ impl<S: Share> Folder<S> {
                 return Ok(());
             };
             let entry = Entry::parse(&bytes, v, Some(&self.previous))?;
+            if entry.writer == self.writer {
+                // An attempt whose outcome is still open. It counts only once it survives a power cut.
+                self.settle(v)?;
+            }
             self.take(entry, &bytes)?;
         }
+    }
+
+    /// Make a version that is already in the folder survive a power cut.
+    fn settle(&mut self, version: u64) -> Result<(), String> {
+        if self.durable < Some(version) {
+            self.share.make_durable(&if version == 0 { record(0) } else { log(version) })?;
+            self.durable = Some(version);
+        }
+        Ok(())
     }
 
     /// Recover an older base on demand. A checkpoint saves replay work, but it does
@@ -608,7 +660,7 @@ impl<S: Share> Folder<S> {
         }
         let version = change.version;
         let mut entry = Entry {
-            folder_format: FOLDER_FORMAT,
+            folder_format: self.claim.layout(),
             format: FORMAT,
             app: APP.into(),
             build: BUILD.into(),
@@ -623,6 +675,8 @@ impl<S: Share> Folder<S> {
             content::store(&self.share, &self.writer, Arc::make_mut(delta))?;
         }
         let bytes = json(&entry, ENTRY_LIMIT)?;
+        // The writer of the version this one builds on may have stopped before its sync.
+        self.settle(self.version())?;
         match self.try_entry(version, nonce, &bytes) {
             Ok(None) => {}
             Ok(Some(visible)) => {

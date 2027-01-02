@@ -908,7 +908,7 @@ mod tests {
         tool_err(&mut s, "central_create", json!({"folder": fresh, "author":"Writer", "from": path.join("missing.bimc")}));
         assert!(!fresh.exists());
         tool(&mut s, "central_create", json!({"folder": fresh, "author":"Writer"}));
-        assert!(fresh.join("snapshots/00000000000000000000.json").is_file());
+        assert!(fresh.join("snapshots/00000000000000000000.json/entry.json").is_file());
     }
 
     #[test]

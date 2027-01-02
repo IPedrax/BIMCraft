@@ -1,6 +1,7 @@
 //! Only a local replica imports from the user's disk. The authority receives
 //! relative names and checks them again after script references are resolved.
 
+use super::claim::inside;
 use super::content::{ITEM_LIMIT, content_name_for_digest};
 use super::{LocalShare, Share, hash, hex};
 use crate::central::{Replica, folder::Folder};
@@ -59,7 +60,10 @@ fn verified_path(base: &Path, area: &str, rest: &str, name: &str, output: impl W
     if base.canonicalize().ok().as_deref() != Some(base) {
         return Err(bad());
     }
-    let target = base.join(rest);
+    let mut target = base.join(rest);
+    if area == "files" && target.is_dir() {
+        target = inside(&target);
+    }
     let path = target.canonicalize().map_err(|why| format!("cannot read {name} in the central folder: {why}"))?;
     if !path.starts_with(base) || !path.is_file() || (area == "files" && path != target) {
         return Err(bad());
@@ -408,9 +412,10 @@ mod tests {
         assert!(other_replica.run("import_fill_patterns", &json!({"path": name})).is_err());
         fs::remove_file(input).unwrap();
         replica.push_to(&mut folder).unwrap().unwrap();
+        let target = inside(&target);
         assert_eq!(fs::read(&target).unwrap(), bytes);
         assert!(!staging.exists());
-        let record = fs::read_to_string(root.path().join(super::super::log(1))).unwrap();
+        let record = fs::read_to_string(root.path().join(super::super::log(1)).join("entry.json")).unwrap();
         assert!(!record.contains("floor.PAT"));
         let reopened = Folder::open_at(root.path()).unwrap();
         assert!(reopened.central().head().fill_patterns.contains_key("Shared Diagonal"));
@@ -578,7 +583,7 @@ mod tests {
         assert!(replica.run("link", &json!({"path":"links/../HEAD"})).is_err());
         replica.run("link", &json!({"path":name})).unwrap();
         replica.push_to(&mut folder).unwrap().unwrap();
-        let raw = fs::read_to_string(root.path().join(super::super::log(1))).unwrap();
+        let raw = fs::read_to_string(root.path().join(super::super::log(1)).join("entry.json")).unwrap();
         assert!(raw.contains("files/"));
         fs::remove_file(&target).unwrap();
         let reopened = Folder::open_at(root.path()).unwrap();

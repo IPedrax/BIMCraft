@@ -276,7 +276,7 @@ mod tests {
 
         let push = a.tool("central_push", json!({}));
         assert_eq!(push["accepted"]["version"], 1, "{push}");
-        assert_eq!(fs::read(folder.join(&shared)).unwrap(), PAT);
+        assert_eq!(fs::read(folder.join(&shared).join("entry.pat")).unwrap(), PAT);
         assert_eq!(b.tool("central_pull", json!({}))["version"], 1);
         let patterns = b.execute("fill_pattern", json!({}));
         assert_eq!(patterns["patterns"][NAME]["lines"][0]["angle"], 45.0);

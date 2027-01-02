@@ -249,9 +249,12 @@ impl<S: Share> Folder<S> {
                 }
                 grants
             };
-            if grants.is_empty()
-                || self.publish_grants(author, Kind::Release, self.writer.clone(), grants, PublicationReceipt::Release(&requested))?
-            {
+            if grants.is_empty() {
+                // They may be gone because of another writer's entry, which has to survive a power cut too.
+                self.settle(self.version())?;
+                return Ok(self.version());
+            }
+            if self.publish_grants(author, Kind::Release, self.writer.clone(), grants, PublicationReceipt::Release(&requested))? {
                 return Ok(self.version());
             }
         }

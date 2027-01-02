@@ -26,6 +26,9 @@ type ShareHook = Box<dyn FnOnce() + Send>;
 struct State {
     files: BTreeMap<String, Vec<u8>>,
     invisible: BTreeMap<String, usize>,
+    /// Names a client takes for missing until it looks at their folder again.
+    cached_as_missing: BTreeSet<String>,
+    cannot_sync: bool,
     before_publish: BTreeMap<String, VecDeque<ShareHook>>,
     before_heartbeat_read: Option<ShareHook>,
     reply: Option<(PublishReply, usize)>,
@@ -61,6 +64,9 @@ impl Share for FakeShare {
         }
         let mut state = self.0.lock().unwrap();
         state.call();
+        if state.cached_as_missing.contains(name) {
+            return Ok(None);
+        }
         if let Some(reads) = state.invisible.get_mut(name)
             && *reads > 0
         {
@@ -85,6 +91,9 @@ impl Share for FakeShare {
         let mut state = self.0.lock().unwrap();
         state.call();
         if state.files.contains_key(name) {
+            if state.cannot_sync {
+                return Err("disk error".into());
+            }
             if is_log {
                 let writers = state.collisions.entry(name.into()).or_default();
                 let first = writers.is_empty();
@@ -102,8 +111,8 @@ impl Share for FakeShare {
                 state.invisible.insert(name.into(), hidden_reads);
             }
             return match reply {
-                PublishReply::Exists => Ok(false),
-                PublishReply::Lost | PublishReply::Dropped => Err("publication reply was lost".into()),
+                PublishReply::Exists if !state.cannot_sync => Ok(false),
+                _ => Err("publication reply was lost".into()),
             };
         }
         state.files.insert(name.into(), bytes.to_vec());
@@ -139,6 +148,15 @@ impl Share for FakeShare {
         }
         state.files.insert(name.into(), bytes.to_vec());
         Ok(())
+    }
+
+    fn look_again(&self, name: &str) {
+        self.0.lock().unwrap().cached_as_missing.remove(name);
+    }
+
+    fn make_durable(&self, name: &str) -> Result<(), String> {
+        let state = self.0.lock().unwrap();
+        if state.cannot_sync || !state.files.contains_key(name) { Err("disk error".into()) } else { Ok(()) }
     }
 
     fn pause(&self, _delay: std::time::Duration) {}
@@ -732,4 +750,186 @@ fn fake_share_resolves_an_uncertain_first_borrow_before_reporting_release() {
         assert!(error.contains(&entry.nonce));
         assert!(Folder::open(share, "reader").unwrap().leases().is_empty());
     }
+}
+
+#[test]
+fn fake_share_finds_the_winner_that_a_client_still_takes_for_missing() {
+    let (model, walls) = project();
+    let share = FakeShare::default();
+    let mut first = Folder::create(share.clone(), "first", model.clone()).unwrap();
+    let mut second = Folder::open(share.clone(), "second").unwrap();
+    first.submit("first", 0, move_wall(walls[0], 15)).unwrap().unwrap();
+    {
+        let mut state = share.0.lock().unwrap();
+        state.files.remove("HEAD");
+        state.cached_as_missing.insert(log(1));
+    }
+    assert_eq!(second.submit("second", 0, move_wall(walls[1], 15)).unwrap().unwrap().version, 2);
+    first.refresh().unwrap();
+    check_replay(&model, first.central(), &second);
+}
+
+#[test]
+fn fake_share_finds_content_that_a_client_still_takes_for_missing() {
+    let share = FakeShare::default();
+    let name = format!("files/{}", super::content_name(b"content", "json").unwrap());
+    share.publish("writer", &name, b"content").unwrap();
+    share.0.lock().unwrap().cached_as_missing.insert(name.clone());
+    assert_eq!(super::content::verified(&share, &name, 100, None).unwrap(), b"content");
+}
+
+#[test]
+fn fake_share_confirms_an_entry_only_once_it_survives_a_power_cut() {
+    let (model, walls) = project();
+    let share = FakeShare::default();
+    let mut writer = Folder::create(share.clone(), "writer", model).unwrap();
+    {
+        let mut state = share.0.lock().unwrap();
+        state.reply = Some((PublishReply::Lost, 0));
+        state.cannot_sync = true;
+    }
+    let batch = move_wall(walls[0], 15);
+    assert!(matches!(writer.submit("writer", 0, batch.clone()), Err(SubmitError::Unknown { version: 1, .. })));
+    // Reading the log finds the entry, but must not count it either.
+    assert!(writer.refresh_log().is_err());
+    assert!(writer.take_recovered().is_none());
+    assert_eq!(writer.version(), 0);
+    share.0.lock().unwrap().cannot_sync = false;
+    assert_eq!(writer.submit("writer", 0, batch).unwrap().unwrap().version, 1);
+    assert!(!share.0.lock().unwrap().files.contains_key(&log(2)));
+}
+
+#[test]
+fn fake_share_confirms_a_release_only_once_it_survives_a_power_cut() {
+    let (model, walls) = project();
+    let guid = model.guid(walls[0]);
+    let share = FakeShare::default();
+    let mut writer = Folder::create(share.clone(), "writer", model).unwrap();
+    writer.lease("writer", &[guid]).unwrap();
+    {
+        let mut state = share.0.lock().unwrap();
+        state.reply = Some((PublishReply::Lost, 0));
+        state.cannot_sync = true;
+    }
+    for _ in 0..2 {
+        assert!(writer.release("writer", &[]).is_err());
+        assert_eq!(writer.version(), 1);
+    }
+    share.0.lock().unwrap().cannot_sync = false;
+    assert_eq!(writer.release("writer", &[]).unwrap(), 2);
+}
+
+#[test]
+fn fake_share_confirms_a_borrow_only_once_it_survives_a_power_cut() {
+    let (model, walls) = project();
+    let guid = model.guid(walls[0]);
+    let share = FakeShare::default();
+    let mut writer = Folder::create(share.clone(), "writer", model).unwrap();
+    {
+        let mut state = share.0.lock().unwrap();
+        state.reply = Some((PublishReply::Lost, 0));
+        state.cannot_sync = true;
+    }
+    assert!(writer.lease("writer", &[guid]).is_err());
+    // The next attempt does not see the first one until it loses the same version to it.
+    share.0.lock().unwrap().cached_as_missing.insert(log(1));
+    assert!(writer.lease("writer", &[guid]).is_err());
+    assert_eq!(writer.version(), 0);
+    share.0.lock().unwrap().cannot_sync = false;
+    assert_eq!(writer.lease("writer", &[guid]).unwrap(), 1);
+}
+
+#[test]
+fn fake_share_builds_only_on_an_entry_that_survives_a_power_cut() {
+    let (model, walls) = project();
+    let share = FakeShare::default();
+    let mut first = Folder::create(share.clone(), "first", model).unwrap();
+    let mut second = Folder::open(share.clone(), "second").unwrap();
+    {
+        let mut state = share.0.lock().unwrap();
+        state.reply = Some((PublishReply::Lost, 0));
+        state.cannot_sync = true;
+    }
+    assert!(first.submit("first", 0, move_wall(walls[0], 15)).is_err());
+    drop(first);
+    let batch = move_wall(walls[1], 15);
+    assert!(matches!(second.submit("second", 0, batch.clone()), Err(SubmitError::Failed(_))));
+    assert!(second.release("second", &[]).is_err());
+    assert!(!share.0.lock().unwrap().files.contains_key(&log(2)));
+    share.0.lock().unwrap().cannot_sync = false;
+    assert_eq!(second.submit("second", 0, batch).unwrap().unwrap().version, 2);
+}
+
+#[test]
+fn fake_share_does_not_build_on_an_entry_that_a_power_cut_took_away() {
+    let (model, walls) = project();
+    let share = FakeShare::default();
+    let mut first = Folder::create(share.clone(), "first", model).unwrap();
+    let mut second = Folder::open(share.clone(), "second").unwrap();
+    first.submit("first", 0, move_wall(walls[0], 15)).unwrap().unwrap();
+    second.refresh().unwrap();
+    {
+        let mut state = share.0.lock().unwrap();
+        state.files.remove(&log(1));
+        state.files.remove("HEAD");
+    }
+    assert!(matches!(second.submit("second", 1, move_wall(walls[1], 15)), Err(SubmitError::Failed(_))));
+    assert!(!share.0.lock().unwrap().files.contains_key(&log(2)));
+}
+
+#[test]
+fn fake_share_builds_on_version_zero_only_once_it_survives_a_power_cut() {
+    let (model, walls) = project();
+    let share = FakeShare::default();
+    drop(Folder::create(share.clone(), "creator", model.clone()).unwrap());
+    let mut writer = Folder::open(share.clone(), "writer").unwrap();
+    share.0.lock().unwrap().cannot_sync = true;
+    let batch = move_wall(walls[0], 15);
+    assert!(matches!(writer.submit("writer", 0, batch.clone()), Err(SubmitError::Failed(_))));
+    assert!(!share.0.lock().unwrap().files.contains_key(&log(1)));
+    share.0.lock().unwrap().cannot_sync = false;
+    assert_eq!(writer.submit("writer", 0, batch).unwrap().unwrap().version, 1);
+    // What this writer knows to be safe isn't synced again.
+    share.0.lock().unwrap().cannot_sync = true;
+    assert_eq!(writer.submit("writer", 1, move_wall(walls[1], 15)).unwrap().unwrap().version, 2);
+
+    // A creator that stopped before its sync left the project, but not its record.
+    let share = FakeShare::default();
+    let bytes = super::snapshot::encode(&Central::new(model.clone()).unwrap().head).unwrap();
+    share.publish("first", &checkpoint_project(0), &bytes).unwrap();
+    share.0.lock().unwrap().cannot_sync = true;
+    assert!(Folder::create(share.clone(), "second", model.clone()).is_err());
+    assert!(!share.0.lock().unwrap().files.contains_key(&record(0)));
+    share.0.lock().unwrap().cannot_sync = false;
+    assert_eq!(Folder::create(share, "second", model).unwrap().version(), 0);
+}
+
+#[test]
+fn fake_share_knows_a_push_lost_even_if_the_winner_cannot_be_synced() {
+    let (model, walls) = project();
+    let share = FakeShare::default();
+    let mut first = Folder::create(share.clone(), "first", model).unwrap();
+    let mut second = Folder::open(share.clone(), "second").unwrap();
+    let (winner, state) = (move_wall(walls[0], 15), share.clone());
+    share.0.lock().unwrap().before_publish(log(1), move || {
+        first.submit("first", 0, winner).unwrap().unwrap();
+        state.0.lock().unwrap().cannot_sync = true;
+    });
+    let batch = move_wall(walls[1], 15);
+    assert!(matches!(second.submit("second", 0, batch.clone()), Err(SubmitError::Failed(_))));
+    assert!(second.pending_submission().is_none());
+    share.0.lock().unwrap().cannot_sync = false;
+    assert_eq!(second.submit("second", 0, batch).unwrap().unwrap().version, 2);
+}
+
+#[test]
+fn fake_share_names_content_in_an_entry_only_once_it_survives_a_power_cut() {
+    let share = FakeShare::default();
+    let name = format!("files/{}", super::content_name(b"content", "json").unwrap());
+    // Left by an attempt that stopped before its sync.
+    share.publish("first", &name, b"content").unwrap();
+    share.0.lock().unwrap().cannot_sync = true;
+    assert!(super::content::publish(&share, "second", &name, b"content").is_err());
+    share.0.lock().unwrap().cannot_sync = false;
+    super::content::publish(&share, "second", &name, b"content").unwrap();
 }
