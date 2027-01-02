@@ -25,6 +25,11 @@ finish-args:
   # reachable anywhere without broad filesystem access. Documents is granted so a project passed
   # by path (the command line, Open With) works in the usual place.
   - --filesystem=xdg-documents
+  # glibc keeps most of what the app frees, so a long session grows by a gigabyte in a detailed
+  # project. With fewer arenas and fixed thresholds of 128 KiB it gives the memory back (#1502).
+  - --env=MALLOC_ARENA_MAX=2
+  - --env=MALLOC_TRIM_THRESHOLD_=131072
+  - --env=MALLOC_MMAP_THRESHOLD_=131072
   # Deliberately not granted: network and the host filesystem.
 modules:
   - name: bimcraft
