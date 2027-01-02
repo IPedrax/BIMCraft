@@ -857,6 +857,7 @@ fn a_call_makes_three_requests_and_the_fourth_is_refused_before_the_network() {
         instance: Arc::new(std::sync::Mutex::new(None)),
         selection: Vec::new(),
         host: bimcraft_plugin::host::Host::session(Arc::clone(&log)),
+        error_hints: std::collections::BTreeMap::new(),
     };
     let reply = rt.invoke_call(&mut s, "test", "run", call).unwrap();
     assert_eq!(reply["error"]["code"], json!("net_budget"), "{reply}");
